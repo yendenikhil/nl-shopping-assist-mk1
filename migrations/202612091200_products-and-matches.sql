@@ -8,7 +8,7 @@ CREATE TABLE products (
   -- Normalised brand as the Matcher reads it from the name, e.g. 'campina'.
   brand TEXT NOT NULL,
   -- Brand, name words and attributes, without the Pack size: Products sharing it are the same
-  -- good in different Pack sizes (Upsize suggestions, #13).
+  -- good in different Pack sizes (Upsize suggestions, #20).
   good_key TEXT NOT NULL,
   -- ISO 8601, from the injected clock.
   created_at TEXT NOT NULL

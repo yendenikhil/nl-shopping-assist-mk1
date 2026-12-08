@@ -167,7 +167,7 @@ Match `status`:
 
 **For the review queue (#15).** List `pending` Matches. To confirm one, move the Listing to the candidate Product (`UPDATE listings SET product_id`), set the Match to `confirmed`, and delete the Listing's old Product if it has no Listings left. Keep "at most one Listing per Store" true. To reject, set `rejected`.
 
-**For Upsize suggestions (#13).** Products with the same `good_key` (brand + name words + attributes, without the Pack size) are the same good in different Pack sizes. For example, Calvé Pindakaas 350 g and 650 g share one `good_key`. Compare their Listings' `unitPrice`.
+**For Upsize suggestions (#20).** Products with the same `good_key` (brand + name words + attributes, without the Pack size) are the same good in different Pack sizes. For example, Calvé Pindakaas 350 g and 650 g share one `good_key`. Compare their Listings' `unitPrice`.
 
 **For Validation (#16).** A Product's Listings across Stores are `findListingsOfProducts(db, [productId])` in `src/features/catalogue/listings.ts`. A List Item stores a Listing id, so its Product is `listing.productId`.
 
