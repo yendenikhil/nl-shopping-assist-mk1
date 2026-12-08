@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
+import { autocomplete } from './autocomplete.ts';
 import {
   addItem,
   listItems,
@@ -15,6 +16,12 @@ export function listRoutes(deps: AppDeps): Hono {
 
   /** The shared List: GET /api/list -> { items }, oldest first. */
   routes.get('/list', (c) => c.json({ items: listItems(deps.db) }));
+
+  /**
+   * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { suggestions }.
+   * Products added before come first (`previouslyAdded: true`).
+   */
+  routes.get('/list/autocomplete', (c) => c.json({ suggestions: autocomplete(deps.db, c.req.query('q') ?? '') }));
 
   /** Add a Product picked from search: { listingId, quantity? } (quantity defaults to 1). */
   routes.post('/list/items', async (c) => {
