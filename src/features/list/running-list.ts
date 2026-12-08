@@ -3,7 +3,7 @@
  * there is exactly one List. Removed Items are kept (removed_at) but are no longer on the List.
  */
 import type { Clock } from '../../clock.ts';
-import type { Database } from '../../db/database.ts';
+import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
 
@@ -15,6 +15,8 @@ export interface ProductRef {
   listingId: number;
   name: string;
   sizeText: string;
+  /** Parsed Pack size; null when the size can't be read reliably. */
+  packSize: Listing['packSize'];
   store: Listing['store'];
   priceCents: number;
   url: string;
@@ -148,6 +150,48 @@ export function findItemOnList(db: Database, itemId: number): Item {
   return toItem(db, row);
 }
 
+/**
+ * Swaps the Item's chosen Listing for another variant (brand, bio or not, Pack size), keeping
+ * its quantity. If that variant is already on the List as another Item, the two are combined
+ * into that Item, so a Listing never appears twice.
+ *
+ * The Item's kind follows the new Listing: a recognised Store brand Listing makes it a Store
+ * brand item; a Store brand item stays one only when swapped within its own Store (an own label
+ * the shopper marked by hand). A Store brand item has no fallback, and a fallback equal to the
+ * new choice is dropped.
+ */
+export function swapProduct(db: Database, clock: Clock, itemId: number, listingId: number): Item {
+  const listing = findListingById(db, listingId);
+  if (!listing) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+
+  return transaction(db, () => {
+    const item = findItemOnList(db, itemId);
+    const kind: ItemKind =
+      isStoreBrand(listing.store.code, listing.name) ||
+      (item.kind === 'store_brand' && item.store.code === listing.store.code)
+        ? 'store_brand'
+        : 'product';
+    const fallbackListingId = item.kind === 'product' ? (item.fallback?.listingId ?? null) : null;
+
+    const twin = db
+      .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND listing_id = ? AND id != ?')
+      .get(listingId, itemId) as { id: number; quantity: number } | undefined;
+    if (twin) {
+      removeItem(db, clock, itemId);
+      return setQuantity(db, twin.id, Math.min(twin.quantity + item.quantity, MAX_QUANTITY));
+    }
+
+    const keepFallback = kind === 'product' && fallbackListingId !== listingId;
+    db.prepare('UPDATE items SET listing_id = ?, kind = ?, fallback_listing_id = ? WHERE id = ?').run(
+      listingId,
+      kind,
+      keepFallback ? fallbackListingId : null,
+      itemId,
+    );
+    return getItem(db, itemId);
+  });
+}
+
 /** Takes the Item off the List. */
 export function removeItem(db: Database, clock: Clock, itemId: number): void {
   const { changes } = db
@@ -176,6 +220,7 @@ function productRef(db: Database, listingId: number): ProductRef {
     listingId: listing.id,
     name: listing.name,
     sizeText: listing.sizeText,
+    packSize: listing.packSize,
     store: listing.store,
     priceCents: listing.priceCents,
     url: listing.url,

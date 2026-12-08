@@ -1,16 +1,18 @@
 import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { autocomplete } from './autocomplete.ts';
 import {
   addItem,
   InvalidItemError,
   type ItemKind,
+  findItemOnList,
   listItems,
   MAX_QUANTITY,
-  findItemOnList,
   removeItem,
   setFallback,
   setQuantity,
+  swapProduct,
   UnknownItemError,
   UnknownProductError,
 } from './running-list.ts';
@@ -20,6 +22,12 @@ export function listRoutes(deps: AppDeps): Hono {
 
   /** The shared List: GET /api/list -> { items }, oldest first. */
   routes.get('/list', (c) => c.json({ items: listItems(deps.db) }));
+
+  /**
+   * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { suggestions }.
+   * Products added before come first (`previouslyAdded: true`).
+   */
+  routes.get('/list/autocomplete', (c) => c.json({ suggestions: autocomplete(deps.db, c.req.query('q') ?? '') }));
 
   /**
    * Add a Product or Store brand item picked from search: { listingId, quantity?, kind? }.
@@ -56,6 +64,17 @@ export function listRoutes(deps: AppDeps): Hono {
           return findItemOnList(deps.db, id);
         }),
       );
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Swap an Item's Product for another variant, keeping its quantity: { listingId } */
+  routes.put('/list/items/:id/product', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
+      return c.json(swapProduct(deps.db, deps.clock, itemId(c.req.param('id')), body.listingId as number));
     } catch (error) {
       return errorResponse(error);
     }

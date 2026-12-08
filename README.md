@@ -180,13 +180,15 @@ A Store brand Listing is a Store's own label (GLOSSARY: Store brand item). It is
 
 ## Running List
 
-One shared List, no login (ADR-0003). Page: `public/list.html` (search to add, tick "Store brand" for an own label the app doesn't recognise, − / + quantity, "+ fallback" to pick a fallback Product from search, × to remove). Code: `src/features/list/`.
+One shared List, no login (ADR-0003). Page: `public/list.html` (type to get autocomplete and tap to add, tick "Store brand" for an own label the app doesn't recognise, tap an Item's name to swap its variant, "+ fallback" to pick a fallback Product the same way, − / + quantity, × to remove). Code: `src/features/list/`.
 
 | request | does |
 |---|---|
 | `GET /api/list` | `{ items }`, oldest first |
 | `POST /api/list/items` `{ listingId, quantity?, kind? }` | adds the Listing (quantity defaults to 1); if it is already on the List its quantity goes up. `kind` defaults to `'store_brand'` when `isStoreBrand` recognises the Listing, otherwise `'product'`; pass `'store_brand'` to mark an unrecognised own label. 201 with the Item; 400 for an unknown Listing, a bad quantity or kind, or `kind: 'product'` on a recognised Store brand Listing |
+| `GET /api/list/autocomplete?q=…` | `{ suggestions }`: up to 8 candidate Products (Listings plus `previouslyAdded`) |
 | `PATCH /api/list/items/:id` `{ quantity?, fallbackListingId? }` | at least one. Sets the quantity (whole number 1–99) and/or the fallback Product (`null` clears it). All or nothing: 400 if either part is invalid |
+| `PUT /api/list/items/:id/product` `{ listingId }` | swaps the Item's Listing for another variant, keeping its quantity. If that variant is already on the List, the two Items combine into that one. Swapping to a recognised Store brand Listing makes it a Store brand item; a Store brand item stays one only when swapped within its own Store. 400 for an unknown Product, 404 if the Item is not on the List |
 | `DELETE /api/list/items/:id` | takes the Item off the List (204; 404 if not on it) |
 
 An Item is discriminated on `kind`:
@@ -194,6 +196,10 @@ An Item is discriminated on `kind`:
 - `{ id, kind: 'product', product, fallback, quantity, addedAt }`: a chosen Product, compared across Stores. `fallback` is the Product to take if `product` isn't available (e.g. 1 L instead of 1,5 L), or `null`.
 - `{ id, kind: 'store_brand', store: { code, name }, listing, quantity, addedAt }`: a Store brand item, bought at `store` only. It has no fallback.
 
-`product`, `fallback` and `listing` are each `{ listingId, name, sizeText, store, priceCents, url }`. Until Matching introduces Products, a Listing stands in for its Product. A fallback must be a different Listing from the chosen one, and not a Store brand Listing; a Store brand item can't have one (all 400).
+`product`, `fallback` and `listing` are each `{ listingId, name, sizeText, packSize, store, priceCents, url }`. Until Matching introduces Products, a Listing stands in for its Product. A fallback must be a different Listing from the chosen one, and not a Store brand Listing; a Store brand item can't have one (all 400). Swapping an Item to its fallback, or into a Store brand item, drops the fallback.
 
 Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`, and switch on `kind` (a Store brand item has no `product`).
+
+### Autocomplete
+
+`GET /api/list/autocomplete` runs the same fuzzy search as `/api/search` (no LLM, ADR-0004), then puts every matching Product that has ever been an Item (on the List now, removed or bought) ahead of all other results, keeping search order within each group. It returns the top 8. An unbranded description such as `melk bio` gives candidate Products across brands, and the shopper picks one exact variant (brand, bio or not, Pack size) to add. The query is matched against Dutch catalogue names, so `milk` does not find `melk`. A Product that was swapped away no longer counts as added before.
