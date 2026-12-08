@@ -12,9 +12,10 @@ interface SearchResult {
 
 /** Imports one Listing and finds it again through search. */
 async function searched(listing: Partial<SourceListing> & { sizeText: string }): Promise<SearchResult> {
-  const api = createTestApp({ listings: [aListing({ name: 'Testproduct', ...listing })] });
+  const name = listing.name ?? 'Testproduct';
+  const api = createTestApp({ listings: [aListing({ ...listing, name })] });
   await api.post('/api/catalogue/import');
-  const res = await api.get('/api/search?q=testproduct');
+  const res = await api.get(`/api/search?q=${encodeURIComponent(name)}`);
   expect(res.body.results).toHaveLength(1);
   return res.body.results[0];
 }
@@ -120,5 +121,47 @@ describe('Pack size and Unit price in search results', () => {
   ])('keeps a Listing sized %j but marks it not comparable', async (sizeText) => {
     const result = await searched({ sizeText, priceCents: 299 });
     expect(result).toMatchObject({ name: 'Testproduct', packSize: null, unitPrice: null, comparable: false });
+  });
+
+  describe('when the size string is empty, the size at the end of the name is used', () => {
+    it.each([
+      ['Campina Botergoud Gezouten Roomboter 250 g', 339, { amount: 250, unit: 'g', text: '250 g' }, { cents: 1356, per: 'kg' }],
+      ['Coca-Cola Zero Sugar 3x 8x250 ml', 1947, { amount: 6000, unit: 'ml', text: '3x 8x250 ml' }, { cents: 325, per: 'l' }],
+      ['Alfa edel pils krat 24x30cl.', 1599, { amount: 7200, unit: 'ml', text: '24x30cl.' }, { cents: 222, per: 'l' }],
+      ['Grand Sud - Merlot - 1L', 499, { amount: 1000, unit: 'ml', text: '1L' }, { cents: 499, per: 'l' }],
+    ] as const)('%j', async (name, priceCents, packSize, expected) => {
+      const result = await searched({ name, sizeText: '', priceCents });
+      expect(result.packSize).toEqual(packSize);
+      expect(result.unitPrice).toEqual(expected);
+    });
+
+    it.each([['Campina halfv. melk'], ['Campina Halfvolle Melk 1L Pak'], ['Ariel Wasmiddel Color, 20 Wasbeurten']])(
+      'and %j has none, so it is not comparable',
+      async (name) => {
+        const result = await searched({ name, sizeText: '' });
+        expect(result).toMatchObject({ packSize: null, unitPrice: null, comparable: false });
+      },
+    );
+  });
+
+  it.each([
+    // Jumbo gives the size of one carton while the price is for the case.
+    ['Campina Langlekker Volle Melk 1,5 L', '8 x 1.5 liter', 2229],
+    // Jumbo gives the size of one bottle while the price is for the multipack.
+    ["Coca-Cola Zero Sugar Multipack Mini's 6 x 200 ml", '200 ml', 369],
+  ])('does not guess when %j disagrees with its size %j', async (name, sizeText, priceCents) => {
+    const result = await searched({ name, sizeText, priceCents });
+    expect(result).toMatchObject({ packSize: null, unitPrice: null, comparable: false });
+  });
+
+  it.each([
+    // Dirk gives the multipack's total.
+    ['Coca-Cola Zero 12x33 cl', '3,96 liter', 1188, { amount: 3960, unit: 'ml' }],
+    // The name counts cartons, the size string gives litres: different measures, no conflict.
+    ['1 de Beste Houdbare halfvolle melk 6 stuks', '6 liter', 534, { amount: 6000, unit: 'ml' }],
+  ] as const)('trusts the size string when %j agrees with %j', async (name, sizeText, priceCents, packSize) => {
+    const result = await searched({ name, sizeText, priceCents });
+    expect(result.packSize).toMatchObject(packSize);
+    expect(result.comparable).toBe(true);
   });
 });

@@ -2,7 +2,7 @@
 import type { Database } from '../../db/database.ts';
 import type { SourceListing } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
-import { type PackSize, parsePackSize, type UnitPrice, unitPrice } from './pack-size.ts';
+import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
 
 export interface Listing {
@@ -76,7 +76,7 @@ export interface ListingRow {
 }
 
 export function toListing(row: ListingRow): Listing {
-  const packSize = parsePackSize(row.size_text);
+  const packSize = listingPackSize(row.name, row.size_text);
   return {
     id: row.id,
     store: { code: row.store, name: row.store_name },

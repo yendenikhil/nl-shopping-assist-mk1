@@ -52,6 +52,27 @@ export function parsePackSize(sizeText: string): PackSize | null {
   return { amount, unit: unit.unit, text };
 }
 
+/** A size at the very end of a name: `… Roomboter 250 g`, `… 3x 8x250 ml`, `… krat 24x30cl.` */
+const SIZE_AT_END_OF_NAME = new RegExp(String.raw`(?:^|\s)((?:\d+\s*[x×*]\s*)*${NUMBER}\s*[a-z]+\.?)$`, 'i');
+
+/**
+ * A Listing's Pack size from its size string, or from the end of its name when the size string
+ * is empty (Jumbo often puts the size only in the name). When both give a size of the same kind
+ * but disagree (Jumbo's `8 x 1.5 liter` case named `… 1,5 L`), the Pack size is unknown rather
+ * than guessed.
+ */
+export function listingPackSize(name: string, sizeText: string): PackSize | null {
+  const nameSize = SIZE_AT_END_OF_NAME.exec(name.trim())?.[1];
+  const fromName = nameSize ? parsePackSize(nameSize) : null;
+  if (!sizeText.trim()) return fromName;
+
+  const fromSizeText = parsePackSize(sizeText);
+  if (fromSizeText && fromName && fromName.unit === fromSizeText.unit && fromName.amount !== fromSizeText.amount) {
+    return null;
+  }
+  return fromSizeText;
+}
+
 function parseNumber(text: string): number {
   return Number(text.replace(',', '.'));
 }
