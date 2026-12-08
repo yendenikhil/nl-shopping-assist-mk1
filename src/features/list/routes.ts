@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import {
   addItem,
@@ -6,7 +7,9 @@ import {
   type ItemKind,
   listItems,
   MAX_QUANTITY,
+  findItemOnList,
   removeItem,
+  setFallback,
   setQuantity,
   UnknownItemError,
   UnknownProductError,
@@ -33,11 +36,26 @@ export function listRoutes(deps: AppDeps): Hono {
     }
   });
 
-  /** Change an Item's quantity: { quantity } */
+  /**
+   * Change an Item: { quantity?, fallbackListingId? }, at least one. fallbackListingId sets
+   * the fallback Product to that Listing; null clears it. All or nothing.
+   */
   routes.patch('/list/items/:id', async (c) => {
     try {
       const body = await jsonBody(c.req.raw);
-      return c.json(setQuantity(deps.db, itemId(c.req.param('id')), parseQuantity(body.quantity)));
+      const id = itemId(c.req.param('id'));
+      const hasQuantity = body.quantity !== undefined;
+      const hasFallback = body.fallbackListingId !== undefined;
+      if (!hasQuantity && !hasFallback) throw new BadRequestError('Give a quantity or a fallbackListingId');
+      const quantity = hasQuantity ? parseQuantity(body.quantity) : undefined;
+      const fallbackListingId = hasFallback ? parseFallbackListingId(body.fallbackListingId) : undefined;
+      return c.json(
+        transaction(deps.db, () => {
+          if (fallbackListingId !== undefined) setFallback(deps.db, id, fallbackListingId);
+          if (quantity !== undefined) setQuantity(deps.db, id, quantity);
+          return findItemOnList(deps.db, id);
+        }),
+      );
     } catch (error) {
       return errorResponse(error);
     }
@@ -77,6 +95,11 @@ function parseQuantity(value: unknown): number {
     throw new BadRequestError(`quantity must be a whole number from 1 to ${MAX_QUANTITY}`);
   }
   return value;
+}
+
+function parseFallbackListingId(value: unknown): number | null {
+  if (value === null || Number.isInteger(value)) return value as number | null;
+  throw new BadRequestError('fallbackListingId must be an integer, or null to clear the fallback Product');
 }
 
 function parseKind(value: unknown): ItemKind | undefined {

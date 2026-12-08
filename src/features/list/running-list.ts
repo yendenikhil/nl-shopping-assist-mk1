@@ -25,6 +25,8 @@ export interface ProductItem {
   id: number;
   kind: 'product';
   product: ProductRef;
+  /** What to buy if `product` isn't available, e.g. 1 L if 1.5 L isn't; null when none is set. */
+  fallback: ProductRef | null;
   quantity: number;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
@@ -59,11 +61,12 @@ interface ItemRow {
   id: number;
   kind: ItemKind;
   listing_id: number;
+  fallback_listing_id: number | null;
   quantity: number;
   added_at: string;
 }
 
-const ITEM_COLUMNS = 'id, kind, listing_id, quantity, added_at';
+const ITEM_COLUMNS = 'id, kind, listing_id, fallback_listing_id, quantity, added_at';
 
 /** The Items on the List, oldest first. */
 export function listItems(db: Database): Item[] {
@@ -115,6 +118,36 @@ export function setQuantity(db: Database, itemId: number, quantity: number): Ite
   return getItem(db, itemId);
 }
 
+/**
+ * Sets the Item's fallback Product to the Listing `fallbackListingId`, or clears it with null.
+ * Only a Product has a fallback; it must be another Product, not a Store brand Listing.
+ */
+export function setFallback(db: Database, itemId: number, fallbackListingId: number | null): Item {
+  const item = findItemOnList(db, itemId);
+  if (fallbackListingId !== null) {
+    if (item.kind !== 'product') throw new InvalidItemError('A Store brand item has no fallback Product');
+    const fallback = findListingById(db, fallbackListingId);
+    if (!fallback) throw new UnknownProductError(`No Product with listing id ${fallbackListingId}`);
+    if (fallback.id === item.product.listingId) {
+      throw new InvalidItemError('The fallback Product must differ from the chosen Product');
+    }
+    if (isStoreBrand(fallback.store.code, fallback.name)) {
+      throw new InvalidItemError(`${fallback.name} is a Store brand item; a fallback must be a Product`);
+    }
+  }
+  db.prepare('UPDATE items SET fallback_listing_id = ? WHERE id = ?').run(fallbackListingId, itemId);
+  return getItem(db, itemId);
+}
+
+/** The Item, if it is on the List. */
+export function findItemOnList(db: Database, itemId: number): Item {
+  const row = db
+    .prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ? AND removed_at IS NULL`)
+    .get(itemId) as unknown as ItemRow | undefined;
+  if (!row) throw new UnknownItemError(`No Item ${itemId} on the List`);
+  return toItem(db, row);
+}
+
 /** Takes the Item off the List. */
 export function removeItem(db: Database, clock: Clock, itemId: number): void {
   const { changes } = db
@@ -132,7 +165,8 @@ function toItem(db: Database, row: ItemRow): Item {
   const listing = productRef(db, row.listing_id);
   const common = { id: row.id, quantity: row.quantity, addedAt: row.added_at };
   if (row.kind === 'store_brand') return { ...common, kind: 'store_brand', store: listing.store, listing };
-  return { ...common, kind: 'product', product: listing };
+  const fallback = row.fallback_listing_id === null ? null : productRef(db, row.fallback_listing_id);
+  return { ...common, kind: 'product', product: listing, fallback };
 }
 
 function productRef(db: Database, listingId: number): ProductRef {
