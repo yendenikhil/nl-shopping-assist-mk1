@@ -37,7 +37,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ```
 deploy/systemd/             Pi units: daily Baseline catalogue import timer
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), styles.css, <page>.js per page
+public/                     frontend: index.html (search), list.html, trip.html, styles.css, <page>.js per page
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -148,6 +148,8 @@ Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 
 
 `POST /api/catalogue/import` (or `npm run import:baseline`) upserts one Listing per Store entry and returns `{ listings, created, updated }`. Re-running it creates no duplicates. If the download fails, nothing is written and the API answers 502 (the CLI exits with code 1).
 
+Each import is also recorded in `baseline_imports`. A Listing that the latest import left out is no longer sold by its Store, so Validation does not offer it (`isSoldNow` in `src/features/catalogue/products.ts`).
+
 Each import also records one Price history point per Listing for the day. The day is the calendar day in Europe/Amsterdam, taken from the injected clock. A second import on the same day replaces that day's point, so the latest price wins and nothing is duplicated. `GET /api/listings/:id/price-history` returns `{ points: [{ date: 'YYYY-MM-DD', priceCents }] }`, oldest first (`src/features/catalogue/price-history.ts`).
 
 Checkjebon does not publish every day (gaps of 2 to 5 days happen). On those days the import records the unchanged prices again under the new date, so a point means "the price seen on that day", not "the price changed that day".
@@ -203,3 +205,55 @@ Removed Items stay in the `items` table with `removed_at` set, so autocomplete c
 ### Autocomplete
 
 `GET /api/list/autocomplete` runs the same fuzzy search as `/api/search` (no LLM, ADR-0004), then puts every matching Product that has ever been an Item (on the List now, removed or bought) ahead of all other results, keeping search order within each group. It returns the top 8. An unbranded description such as `melk bio` gives candidate Products across brands, and the shopper picks one exact variant (brand, bio or not, Pack size) to add. The query is matched against Dutch catalogue names, so `milk` does not find `melk`. A Product that was swapped away no longer counts as added before.
+
+## Validation and Trips
+
+Page: `public/trip.html` (the List page's "Validate the List" button opens it; the Trip tab shows the latest Trip). Code: `src/features/trips/`.
+
+| request | does |
+|---|---|
+| `POST /api/trips` | Validation: refreshes prices live (best effort), snapshots the List into a new draft Trip and returns it (201). It replaces an earlier unconfirmed draft, but never a confirmed Trip. 409 if the List is empty |
+| `GET /api/trips/:id` | the Trip (404 if there is none) |
+| `GET /api/trips/latest` | the most recently created Trip (404 before the first Validation) |
+| `POST /api/trips/:id/confirm` | freezes the plan and makes the Store lists. 409 if the Trip is not a draft |
+
+A Trip is `{ id, status: 'draft' | 'confirmed', createdAt, confirmedAt, items, notMatched, storeLists, totalCents }`:
+
+- `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there (`'cheapest'` or `'store_brand'`), and `options` are all options, best first.
+- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', url }`. The Effective price is quantity × shelf price until Offers arrive (#22).
+- `notMatched`: `{ itemId, name, quantity }` for each Item that no Store sells now. The page links each one to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
+- `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option }], totalCents }`. It is empty while the Trip is a draft.
+
+### The model
+
+- **Draft**: `trips` holds the Trip, and `trip_items` holds the List's Items with their quantities at the moment of Validation. Nothing else is stored. Each time a draft is shown, the comparison engine replans it from current prices. Trip-scoped choices (a rejected option or excluded Store in #19, an accepted Upsize suggestion in #20, a raised quantity in #23) should be stored as more Trip inputs, so the next replan respects them.
+- **Confirmed**: each `trip_items` row stores the assignment that was shown: `listing_id`, `store`, `product`, `price_cents` and `effective_price_cents`. These are NULL for a not matched Item. Store lists are read from these columns, so later imports do not change them. The Items stay on the List until bought. #17 adds ticking, the `'closed'` status (already allowed by the schema) and returning unticked Items to the List.
+- `trips.id` is `AUTOINCREMENT`, so the id of a discarded draft is never reused.
+
+### The comparison engine
+
+`src/features/trips/comparison-engine.ts` is deterministic and does no I/O. `trips.ts` loads everything it needs and calls `planTrip({ items })`. Like the Matcher, it is tested through the API, not as its own seam. The engine has two stages:
+
+1. `compareItem`, per Item. The candidate Listings become options, ranked by Effective price, then by Store order (`STORE_CODES`), then by Listing id. All options for the chosen Product come before all options for the fallback Product. So the fallback is used only when no Store sells the chosen Product (or, after #19, when every option for it has been rejected).
+2. `assignStores`, over the whole Trip. Each Item takes its best option, or is not matched if it has none. A Store brand item has only its own Listing, so it goes straight to its Store with reason `'store_brand'`, or is not matched when that Store no longer sells it.
+
+An engine Item is `{ itemId, kind, quantity, productListings, fallbackListings }`, built by `toEngineItem` in `trips.ts`:
+
+- `productListings` comes from `productListings(db, listingId)` in `src/features/catalogue/products.ts`. Before Matching it is the Item's own Listing, or nothing if that Listing is no longer sold. #14 changes only that function, to return the matched Listings at every Store.
+- `fallbackListings` is `productListings` of the Item's fallback Product, or empty when it has none.
+- A Store brand item gets only its own Listing at its own Store (while sold), and no fallback.
+
+Where the remaining tickets slot in:
+
+| ticket | change |
+|---|---|
+| #18 Store assignment rules | add `rules` (move threshold, Store cap) to `PlanInput`, and replace `assignStores`. It already sees every Item at once. Add reasons such as staying at a main Store |
+| #19 rejections and exclusions | add `excludedStores` and per-Item rejected Listing ids to `PlanInput`, and have `rank` drop them, so the next best option moves up. Store them on the Trip |
+| #20 / #23 suggestions | add a stage after `compareItem` that attaches `suggestions` to an assignment. A larger Pack size is just another candidate Listing |
+| #21 hand-entered prices | give them to the engine as ordinary candidate Listings |
+| #22 Offers | add the running Offers to `PlanInput`, and pass a Listing's Offer to `effectivePriceCents` (`effective-price.ts`), which every caller already uses |
+
+### Live refresh
+
+Validation calls `refreshListingsLive(deps, refs)` (`src/features/trips/live-refresh.ts`) with the List's Listings before it plans. For now it does nothing, because the Baseline catalogue is refreshed only by the daily import. The Connector tickets fill it in. A failure is logged and Validation carries on with the last known prices.
+

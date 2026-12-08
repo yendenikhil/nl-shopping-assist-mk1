@@ -2,7 +2,7 @@
  * Imports the Baseline catalogue: one Listing per Store entry, upserted, plus one Price history
  * point per Listing for the day. Safe to re-run: a same-day re-run adds no points.
  */
-import { transaction } from '../../db/database.ts';
+import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { countListings, upsertListing } from './listings.ts';
 import { recordPricePoint } from './price-history.ts';
@@ -33,6 +33,16 @@ export async function importBaselineCatalogue({ db, clock, priceSources }: AppDe
       recordPricePoint(db, listing, seenAt);
     }
     const created = countListings(db) - before;
+    db.prepare('INSERT INTO baseline_imports (imported_at, listings) VALUES (?, ?)').run(
+      seenAt.toISOString(),
+      sourceListings.length,
+    );
     return { listings: sourceListings.length, created, updated: sourceListings.length - created };
   });
+}
+
+/** When the Baseline catalogue was last imported (ISO 8601), or undefined if it never was. */
+export function latestBaselineImportAt(db: Database): string | undefined {
+  const row = db.prepare('SELECT MAX(imported_at) AS at FROM baseline_imports').get() as { at: string | null };
+  return row.at ?? undefined;
 }

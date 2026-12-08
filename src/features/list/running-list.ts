@@ -205,6 +205,14 @@ function getItem(db: Database, itemId: number): Item {
   return toItem(db, row);
 }
 
+/** The Item with this id, even if it has since left the List (a Trip keeps referring to it). */
+export function findItem(db: Database, itemId: number): Item | undefined {
+  const row = db.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ?`).get(itemId) as unknown as
+    | ItemRow
+    | undefined;
+  return row && toItem(db, row);
+}
+
 function toItem(db: Database, row: ItemRow): Item {
   const listing = productRef(db, row.listing_id);
   const { id, quantity, added_at: addedAt } = row;
