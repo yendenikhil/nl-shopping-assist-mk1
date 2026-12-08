@@ -47,7 +47,9 @@ export function parsePackSize(sizeText: string): PackSize | null {
   const unit = UNITS.get(match[3]!.toLowerCase());
   if (!unit) return null;
   const count = (match[1]!.match(/\d+/g) ?? []).reduce((product, n) => product * Number(n), 1);
-  return { amount: round(count * parseNumber(match[2]!) * unit.factor), unit: unit.unit, text };
+  const amount = round(count * parseNumber(match[2]!) * unit.factor);
+  if (amount <= 0) return null;
+  return { amount, unit: unit.unit, text };
 }
 
 function parseNumber(text: string): number {

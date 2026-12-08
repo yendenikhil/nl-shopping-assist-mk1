@@ -96,4 +96,29 @@ describe('Pack size and Unit price in search results', () => {
     expect(result.packSize).toMatchObject(packSize);
     expect(result.unitPrice).toEqual(expected);
   });
+
+  it.each([
+    [''],
+    ['per stuk'],
+    ['Per stuk'],
+    ['per pakket'],
+    ['per bos'],
+    ['2 pers | 30 min'],
+    ['2-3 pers|15 min'],
+    ['los per kilo'],
+    ['los per 500 g'],
+    ['ca. 500 g'],
+    ['1 kg (ca. 5 stuks)'],
+    ['. CL'],
+    ['. G'],
+    ['4 + 2 stuks'],
+    ['2 m x 6 cm'],
+    ['20 wasbeurten'],
+    ['12 rollen'],
+    ['Tros'],
+    ['0 g'],
+  ])('keeps a Listing sized %j but marks it not comparable', async (sizeText) => {
+    const result = await searched({ sizeText, priceCents: 299 });
+    expect(result).toMatchObject({ name: 'Testproduct', packSize: null, unitPrice: null, comparable: false });
+  });
 });
