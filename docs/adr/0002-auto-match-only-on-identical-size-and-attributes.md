@@ -1,0 +1,3 @@
+# Auto-Match Listings only when Pack size and attributes are identical
+
+Listings rarely carry an EAN in our sources, so cross-Store Matches are made by fuzzy matching on brand, name and Pack size. Matches above a confidence threshold are linked automatically, but **only** when the Pack size and attributes (bio, salted, fat %, etc.) are identical. Any Match with a difference, or below the threshold, waits for the user to confirm it, and the confirmation is remembered. Silently comparing bio with non-bio milk would make every comparison untrustworthy, so we accept more manual confirmations as the price of avoiding that. Store brand items are never matched.
