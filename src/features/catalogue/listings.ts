@@ -2,6 +2,7 @@
 import type { Database } from '../../db/database.ts';
 import type { SourceListing } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
+import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
 
 export interface Listing {
@@ -11,6 +12,12 @@ export interface Listing {
   name: string;
   priceCents: number;
   sizeText: string;
+  /** Parsed Pack size; null when the size can't be read reliably. */
+  packSize: PackSize | null;
+  /** Price per kg, per L or per piece; null when the Listing is not comparable. */
+  unitPrice: UnitPrice | null;
+  /** False when the Pack size is unknown, so the Listing must not be compared on Unit price. */
+  comparable: boolean;
   url: string;
   /** When this price was last seen (ISO 8601). */
   updatedAt: string;
@@ -69,6 +76,7 @@ export interface ListingRow {
 }
 
 export function toListing(row: ListingRow): Listing {
+  const packSize = listingPackSize(row.name, row.size_text);
   return {
     id: row.id,
     store: { code: row.store, name: row.store_name },
@@ -76,6 +84,9 @@ export function toListing(row: ListingRow): Listing {
     name: row.name,
     priceCents: row.price_cents,
     sizeText: row.size_text,
+    packSize,
+    unitPrice: packSize ? unitPrice(row.price_cents, packSize) : null,
+    comparable: packSize !== null,
     url: row.url,
     updatedAt: row.updated_at,
   };

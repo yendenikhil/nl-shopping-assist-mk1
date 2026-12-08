@@ -1,4 +1,4 @@
-// Search page: queries GET /api/search as the shopper types and lists Store, name and price.
+// Search page: queries GET /api/search as the shopper types and lists Store, name, Pack size, price and Unit price.
 const form = document.querySelector('#search-form');
 const input = document.querySelector('#search-input');
 const status = document.querySelector('#search-status');
@@ -54,10 +54,11 @@ function renderListing(listing) {
   name.target = '_blank';
   name.rel = 'noopener';
   name.textContent = listing.name;
-  if (listing.sizeText) {
+  const packSizeText = listing.packSize?.text ?? listing.sizeText;
+  if (packSizeText) {
     const size = document.createElement('span');
     size.className = 'size';
-    size.textContent = listing.sizeText;
+    size.textContent = packSizeText;
     name.append(size);
   }
 
@@ -65,8 +66,20 @@ function renderListing(listing) {
   price.className = 'price';
   price.textContent = euro.format(listing.priceCents / 100);
 
+  const unitPrice = document.createElement('span');
+  if (listing.unitPrice) {
+    unitPrice.className = 'unit-price';
+    unitPrice.textContent = `${euro.format(listing.unitPrice.cents / 100)} / ${UNIT_LABELS[listing.unitPrice.per]}`;
+  } else {
+    unitPrice.className = 'unit-price not-comparable';
+    unitPrice.textContent = 'not comparable';
+  }
+  price.append(unitPrice);
+
   li.append(store, name, price);
   return li;
 }
+
+const UNIT_LABELS = { kg: 'kg', l: 'L', piece: 'st' };
 
 input.focus();
