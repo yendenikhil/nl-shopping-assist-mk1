@@ -7,6 +7,7 @@ const addResults = document.querySelector('#add-results');
 const listStatus = document.querySelector('#list-status');
 const itemsEl = document.querySelector('#items');
 const itemCount = document.querySelector('#item-count');
+const validateButton = document.querySelector('#validate');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const MAX_QUANTITY = 99;
@@ -134,6 +135,7 @@ function clearSearch() {
 async function loadList() {
   try {
     const { items } = await api('GET', '/api/list');
+    validateButton.hidden = items.length === 0;
     itemCount.textContent = items.length ? `(${items.length})` : '';
     listStatus.textContent = items.length ? '' : 'The List is empty. Search above to add something.';
     itemsEl.replaceChildren(...items.map(renderItem));
@@ -228,4 +230,26 @@ function priceEl(priceCents) {
   return el;
 }
 
-loadList();
+// Validation: plan a Trip from the List, then review it on the Trip page.
+validateButton.addEventListener('click', async () => {
+  validateButton.disabled = true;
+  try {
+    const trip = await api('POST', '/api/trips');
+    location.href = `/trip.html?id=${trip.id}`;
+  } catch (error) {
+    listStatus.textContent = `Could not validate: ${error.message}`;
+    validateButton.disabled = false;
+  }
+});
+
+// The Trip page links a not matched Item here as /list.html?swap=<itemId> to pick a substitute.
+async function start() {
+  await loadList();
+  const swapId = Number(new URLSearchParams(location.search).get('swap'));
+  if (!swapId) return;
+  const { items } = await api('GET', '/api/list');
+  const item = items.find((i) => i.id === swapId);
+  if (item) startSwapping(item);
+}
+
+start();

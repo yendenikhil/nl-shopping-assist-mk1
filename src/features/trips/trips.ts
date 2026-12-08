@@ -125,6 +125,13 @@ export function confirmTrip(db: Database, clock: Clock, tripId: number): TripVie
   return getTrip(db, tripId);
 }
 
+/** The most recently created Trip, draft or not. */
+export function latestTrip(db: Database): TripView {
+  const row = db.prepare('SELECT MAX(id) AS id FROM trips').get() as { id: number | null };
+  if (row.id === null) throw new UnknownTripError('No Trip yet');
+  return getTrip(db, row.id);
+}
+
 export function getTrip(db: Database, tripId: number): TripView {
   const trip = db.prepare('SELECT id, status, created_at, confirmed_at FROM trips WHERE id = ?').get(tripId) as
     | TripRow

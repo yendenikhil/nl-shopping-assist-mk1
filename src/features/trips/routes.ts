@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { confirmTrip, EmptyListError, getTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
+import { confirmTrip, EmptyListError, getTrip, latestTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
 
 export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
@@ -9,6 +9,15 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips', async (c) => {
     try {
       return c.json(await validateList(deps), 201);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** The most recent Trip (404 before the first Validation). */
+  routes.get('/trips/latest', (c) => {
+    try {
+      return c.json(latestTrip(deps.db));
     } catch (error) {
       return errorResponse(error);
     }

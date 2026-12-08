@@ -189,4 +189,17 @@ describe('Confirming a Trip', () => {
 
     expect((await api.get(`/api/trips/${confirmed.body.id}`)).body.status).toBe('confirmed');
   });
+
+  it('is the latest Trip until the List is validated again', async () => {
+    const api = await aShopper();
+    expect((await api.get('/api/trips/latest')).status).toBe(404);
+
+    await addToList(api, 'botergoud');
+    const confirmed = await api.post('/api/trips');
+    await api.post(`/api/trips/${confirmed.body.id}/confirm`);
+    expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: confirmed.body.id, status: 'confirmed' });
+
+    const draft = await api.post('/api/trips');
+    expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: draft.body.id, status: 'draft' });
+  });
 });
