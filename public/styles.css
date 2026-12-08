@@ -199,7 +199,7 @@ main {
 }
 
 /* An Item's name is a button: tap it to swap the variant. */
-.name.swap {
+.swap {
   padding: 0;
   border: 0;
   background: none;
@@ -209,6 +209,31 @@ main {
   cursor: pointer;
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 0.2em;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.link {
+  font: inherit;
+  padding: 0.25rem 0.1rem;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .search-bar.swapping input {
