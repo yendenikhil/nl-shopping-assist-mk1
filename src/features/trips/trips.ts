@@ -13,6 +13,7 @@ import { productListings } from '../catalogue/products.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { findItem, type Item, listItems } from '../list/running-list.ts';
+import { getSettings } from '../settings/settings.ts';
 import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
 
@@ -170,10 +171,11 @@ function tripItemRows(db: Database, tripId: number): TripItemRow[] {
     .all(tripId) as unknown as TripItemRow[];
 }
 
-/** Runs the comparison engine over the Trip's Items at current prices. */
+/** Runs the comparison engine over the Trip's Items at current prices and current settings. */
 function planDraft(db: Database, rows: readonly TripItemRow[]): Assignment[] {
   const items = rows.map((row) => toEngineItem(db, itemOf(db, row.item_id), row.quantity));
-  return planTrip({ items }).assignments;
+  const { moveThresholdCents, storeCap } = getSettings(db);
+  return planTrip({ items, rules: { moveThresholdCents, storeCap } }).assignments;
 }
 
 /**
