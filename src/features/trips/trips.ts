@@ -177,17 +177,28 @@ function planDraft(db: Database, rows: readonly TripItemRow[]): Assignment[] {
 }
 
 /**
- * What the engine needs to know about an Item. #13 adds Store brand items (kind 'store_brand',
- * their own Listing only) and the fallback Product's Listings here.
+ * What the engine needs to know about an Item: the Listings it may be bought as. A Store brand
+ * item is never compared, so only its own Listing counts, at its own Store, and only while sold.
  */
 function toEngineItem(db: Database, item: Item, quantity: number): EngineItem {
+  if (item.kind === 'store_brand') {
+    const ownListing = productListings(db, item.listing.listingId).filter(
+      (listing) => listing.id === item.listing.listingId && listing.store.code === item.store.code,
+    );
+    return { itemId: item.id, kind: item.kind, quantity, productListings: ownListing, fallbackListings: [] };
+  }
   return {
     itemId: item.id,
     kind: item.kind,
     quantity,
     productListings: productListings(db, item.product.listingId),
-    fallbackListings: [],
+    fallbackListings: item.fallback ? productListings(db, item.fallback.listingId) : [],
   };
+}
+
+/** The name the shopper knows the Item by. */
+function itemName(item: Item): string {
+  return item.kind === 'store_brand' ? item.listing.name : item.product.name;
 }
 
 /** The Listings the live refresh should update: every Listing the engine may compare for the Items. */
@@ -233,7 +244,7 @@ function toTripView(
   const notMatched: NotMatchedView[] = [];
   rows.forEach((row, index) => {
     const assignment = assignments[index]!;
-    const base = { itemId: row.item_id, name: itemOf(db, row.item_id).product.name, quantity: row.quantity };
+    const base = { itemId: row.item_id, name: itemName(itemOf(db, row.item_id)), quantity: row.quantity };
     if (assignment.status === 'not_matched') notMatched.push(base);
     else {
       items.push({

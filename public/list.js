@@ -1,5 +1,6 @@
 // List page: the shared running List. Type to get autocomplete suggestions (Products added before
-// first) and tap one to add it; tap an Item's name to swap its variant; change quantities or remove.
+// first) and tap one to add it (tick "Store brand" for an own label); tap an Item's name to swap its
+// variant; "+ fallback" picks a fallback Product the same way; change quantities or remove.
 const form = document.querySelector('#add-form');
 const input = document.querySelector('#add-input');
 const addStatus = document.querySelector('#add-status');
@@ -8,13 +9,15 @@ const listStatus = document.querySelector('#list-status');
 const itemsEl = document.querySelector('#items');
 const itemCount = document.querySelector('#item-count');
 const validateButton = document.querySelector('#validate');
+const storeBrandBox = document.querySelector('#add-store-brand');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const MAX_QUANTITY = 99;
 let debounce;
 let latestQuery = '';
-// The Item whose variant is being swapped, or null when tapping a suggestion adds a new Item.
-let swapping = null;
+// What tapping a suggestion does: null adds a new Item; { item, mode: 'swap' | 'fallback' } swaps
+// that Item's variant or sets its fallback Product.
+let picking = null;
 
 input.addEventListener('input', () => {
   clearTimeout(debounce);
@@ -42,18 +45,21 @@ async function api(method, path, body) {
 }
 
 input.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && swapping) stopSwapping('');
+  if (event.key === 'Escape' && picking) stopPicking('');
 });
 
 function idleStatus() {
-  return swapping ? `Pick a variant to swap ${swapping.product.name} for (Esc or clear to cancel)` : '';
+  if (!picking) return '';
+  const name = itemListing(picking.item).name;
+  const what = picking.mode === 'swap' ? `a variant to swap ${name} for` : `a fallback for ${name}`;
+  return `Pick ${what} (Esc or clear to cancel)`;
 }
 
 async function search(query) {
   latestQuery = query;
   if (!query.trim()) {
     addResults.replaceChildren();
-    if (swapping && !query) stopSwapping('');
+    if (picking && !query) stopPicking('');
     addStatus.textContent = idleStatus();
     return;
   }
@@ -61,7 +67,8 @@ async function search(query) {
   try {
     const { suggestions } = await api('GET', `/api/list/autocomplete?q=${encodeURIComponent(query)}`);
     if (query !== latestQuery) return;
-    const action = swapping ? `swap ${swapping.product.name} for it` : 'add it';
+    const name = picking && itemListing(picking.item).name;
+    const action = !picking ? 'add it' : picking.mode === 'swap' ? `swap ${name} for it` : `make it the fallback for ${name}`;
     addStatus.textContent = suggestions.length ? `Tap a product to ${action}` : 'No products found';
     addResults.replaceChildren(...suggestions.map(renderSuggestion));
   } catch (error) {
@@ -82,16 +89,23 @@ function renderSuggestion(listing) {
     name.append(badge);
   }
   button.append(storeBadge(listing.store), name, priceEl(listing.priceCents));
-  button.addEventListener('click', () => (swapping ? swapTo(listing) : add(listing)));
+  button.addEventListener('click', () => {
+    if (!picking) add(listing);
+    else if (picking.mode === 'swap') swapTo(listing);
+    else setFallbackTo(listing);
+  });
   li.append(button);
   return li;
 }
 
 async function add(listing) {
   try {
-    await api('POST', '/api/list/items', { listingId: listing.id, quantity: 1 });
+    const body = { listingId: listing.id, quantity: 1 };
+    if (storeBrandBox.checked) body.kind = 'store_brand';
+    const item = await api('POST', '/api/list/items', body);
     clearSearch();
-    addStatus.textContent = `Added ${listing.name}`;
+    storeBrandBox.checked = false;
+    addStatus.textContent = item.kind === 'store_brand' ? `Added ${listing.name} (Store brand)` : `Added ${listing.name}`;
     await loadList();
   } catch (error) {
     addStatus.textContent = `Could not add: ${error.message}`;
@@ -99,28 +113,42 @@ async function add(listing) {
 }
 
 async function swapTo(listing) {
-  const item = swapping;
+  const { item } = picking;
   try {
     await api('PUT', `/api/list/items/${item.id}/product`, { listingId: listing.id });
-    stopSwapping(`Swapped ${item.product.name} for ${listing.name}`);
+    stopPicking(`Swapped ${itemListing(item).name} for ${listing.name}`);
     await loadList();
   } catch (error) {
     addStatus.textContent = `Could not swap: ${error.message}`;
   }
 }
 
-/** Swap mode: the search box now finds the variant to swap this Item's Product for. */
-function startSwapping(item) {
-  swapping = item;
+async function setFallbackTo(listing) {
+  const { item } = picking;
+  try {
+    await api('PATCH', `/api/list/items/${item.id}`, { fallbackListingId: listing.id });
+    stopPicking(`Fallback for ${item.product.name}: ${listing.name}`);
+    await loadList();
+  } catch (error) {
+    addStatus.textContent = `Could not set the fallback: ${error.message}`;
+  }
+}
+
+/**
+ * Pick mode: the search box now finds the variant to swap this Item's Product for ('swap'), or
+ * its fallback Product ('fallback'). Both start from the Item's name.
+ */
+function startPicking(item, mode) {
+  picking = { item, mode };
   form.classList.add('swapping');
-  input.value = item.product.name;
+  input.value = itemListing(item).name;
   input.focus();
   input.select();
   search(input.value);
 }
 
-function stopSwapping(message) {
-  swapping = null;
+function stopPicking(message) {
+  picking = null;
   form.classList.remove('swapping');
   clearSearch();
   addStatus.textContent = message;
@@ -148,7 +176,7 @@ function renderItem(item) {
   const li = document.createElement('li');
   li.className = 'result item';
 
-  const { product } = item;
+  const product = itemListing(item);
   const quantity = document.createElement('div');
   quantity.className = 'stepper';
   const minus = stepButton('−', `One less ${product.name}`, item.quantity <= 1, () => setQuantity(item, item.quantity - 1));
@@ -165,14 +193,58 @@ function renderItem(item) {
   remove.setAttribute('aria-label', `Remove ${product.name}`);
   remove.addEventListener('click', () => removeItem(item));
 
-  const name = nameWithSize(product.name, product.packSize?.text ?? product.sizeText, 'button');
-  name.type = 'button';
-  name.classList.add('swap');
-  name.setAttribute('aria-label', `Swap variant of ${product.name}`);
-  name.addEventListener('click', () => startSwapping(item));
+  const swap = nameWithSize(product.name, product.packSize?.text ?? product.sizeText, 'button');
+  swap.type = 'button';
+  swap.className = 'swap';
+  swap.setAttribute('aria-label', `Swap variant of ${product.name}`);
+  swap.addEventListener('click', () => startPicking(item, 'swap'));
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.append(swap, item.kind === 'store_brand' ? note(`Store brand, only at ${item.store.name}`) : fallbackNote(item));
 
   li.append(storeBadge(product.store), name, quantity, remove);
   return li;
+}
+
+/** The Listing an Item stands for: its chosen Product, or its Store brand Listing. */
+function itemListing(item) {
+  return item.kind === 'store_brand' ? item.listing : item.product;
+}
+
+function note(text) {
+  const el = document.createElement('span');
+  el.className = 'note';
+  el.textContent = text;
+  return el;
+}
+
+/** "Fallback: …" with a button to clear it, or a button to pick one. */
+function fallbackNote(item) {
+  const { fallback } = item;
+  const el = note(fallback ? `Fallback: ${fallback.store.name} ${fallback.name} ${fallback.packSize?.text ?? fallback.sizeText}` : '');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link';
+  if (fallback) {
+    button.textContent = 'clear';
+    button.setAttribute('aria-label', `Clear the fallback for ${item.product.name}`);
+    button.addEventListener('click', () => clearFallback(item));
+  } else {
+    button.textContent = '+ fallback';
+    button.setAttribute('aria-label', `Pick a fallback for ${item.product.name}`);
+    button.addEventListener('click', () => startPicking(item, 'fallback'));
+  }
+  el.append(' ', button);
+  return el;
+}
+
+async function clearFallback(item) {
+  try {
+    await api('PATCH', `/api/list/items/${item.id}`, { fallbackListingId: null });
+  } catch (error) {
+    listStatus.textContent = `Could not clear the fallback: ${error.message}`;
+  }
+  await loadList();
 }
 
 function stepButton(label, ariaLabel, disabled, onClick) {
@@ -249,7 +321,7 @@ async function start() {
   if (!swapId) return;
   const { items } = await api('GET', '/api/list');
   const item = items.find((i) => i.id === swapId);
-  if (item) startSwapping(item);
+  if (item) startPicking(item, 'swap');
 }
 
 start();

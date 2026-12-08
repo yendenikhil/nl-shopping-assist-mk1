@@ -5,6 +5,7 @@
 import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
+import { isStoreBrand } from '../catalogue/store-brand.ts';
 
 /**
  * A Product as an Item refers to it. Until Matching introduces Products, the Listing the
@@ -21,36 +22,53 @@ export interface ProductRef {
   url: string;
 }
 
-/**
- * An Item for a chosen Product. Items are discriminated on `kind` so a Store brand item
- * (`kind: 'store_brand'`) can join the union, and an optional fallback Product can be added
- * as a field, without reshaping this one (#13).
- */
+/** An Item for a chosen Product, compared across Stores. */
 export interface ProductItem {
   id: number;
   kind: 'product';
   product: ProductRef;
+  /** What to buy if `product` isn't available, e.g. 1 L if 1.5 L isn't; null when none is set. */
+  fallback: ProductRef | null;
   quantity: number;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
 }
 
-export type Item = ProductItem;
+/**
+ * A Store brand item (GLOSSARY): a Store's own-label Listing, pinned to that Store and never
+ * compared, so it carries its `listing` and `store` rather than a Product.
+ */
+export interface StoreBrandItem {
+  id: number;
+  kind: 'store_brand';
+  store: Listing['store'];
+  listing: ProductRef;
+  quantity: number;
+  /** When the Item was put on the List (ISO 8601). */
+  addedAt: string;
+}
+
+/** Discriminated on `kind`. */
+export type Item = ProductItem | StoreBrandItem;
+export type ItemKind = Item['kind'];
 
 export const MAX_QUANTITY = 99;
 
 export class UnknownProductError extends Error {}
+/** The request contradicts what the Item or Listing is (e.g. a Store brand Listing as a Product). */
+export class InvalidItemError extends Error {}
 export class UnknownItemError extends Error {}
 
 interface ItemRow {
   id: number;
-  kind: 'product';
+  kind: ItemKind;
   listing_id: number;
+  fallback_listing_id: number | null;
   quantity: number;
   added_at: string;
 }
 
-const ITEM_COLUMNS = 'id, kind, listing_id, quantity, added_at';
+const ITEM_COLUMNS = 'id, kind, listing_id, fallback_listing_id, quantity, added_at';
 
 /** The Items on the List, oldest first. */
 export function listItems(db: Database): Item[] {
@@ -61,20 +79,36 @@ export function listItems(db: Database): Item[] {
 }
 
 /**
- * Puts a Product on the List. If it is already on the List, its quantity goes up instead of
- * the Product appearing twice.
+ * Puts a Product, or a Store brand item, on the List. If that Listing is already on the List,
+ * its quantity goes up instead of it appearing twice.
+ *
+ * The kind follows from the Listing: a recognised own label (`isStoreBrand`) becomes a Store
+ * brand item. `kind: 'store_brand'` marks an own label the name doesn't give away (Lidl's
+ * `Verse halfvolle melk`); a recognised own label can't be added as a compared Product.
  */
-export function addItem(db: Database, clock: Clock, listingId: number, quantity: number): Item {
-  if (!findListingById(db, listingId)) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+export function addItem(
+  db: Database,
+  clock: Clock,
+  listingId: number,
+  quantity: number,
+  requestedKind?: ItemKind,
+): Item {
+  const listing = findListingById(db, listingId);
+  if (!listing) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+  const storeBrand = isStoreBrand(listing.store.code, listing.name);
+  if (storeBrand && requestedKind === 'product') {
+    throw new InvalidItemError(`${listing.name} is a Store brand item of ${listing.store.name}; it is never compared`);
+  }
+  const kind: ItemKind = storeBrand ? 'store_brand' : (requestedKind ?? 'product');
 
   const existing = db
-    .prepare("SELECT id, quantity FROM items WHERE removed_at IS NULL AND kind = 'product' AND listing_id = ?")
+    .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND listing_id = ?')
     .get(listingId) as { id: number; quantity: number } | undefined;
   if (existing) return setQuantity(db, existing.id, Math.min(existing.quantity + quantity, MAX_QUANTITY));
 
   const { lastInsertRowid } = db
-    .prepare("INSERT INTO items (kind, listing_id, quantity, added_at) VALUES ('product', ?, ?, ?)")
-    .run(listingId, quantity, clock.now().toISOString());
+    .prepare('INSERT INTO items (kind, listing_id, quantity, added_at) VALUES (?, ?, ?, ?)')
+    .run(kind, listingId, quantity, clock.now().toISOString());
   return getItem(db, Number(lastInsertRowid));
 }
 
@@ -87,28 +121,73 @@ export function setQuantity(db: Database, itemId: number, quantity: number): Ite
 }
 
 /**
- * Swaps the Item's Product for another variant (brand, bio or not, Pack size), keeping its
- * quantity. If that variant is already on the List as another Item, the two are combined into
- * that Item, so a Product never appears twice.
+ * Sets the Item's fallback Product to the Listing `fallbackListingId`, or clears it with null.
+ * Only a Product has a fallback; it must be another Product, not a Store brand Listing.
+ */
+export function setFallback(db: Database, itemId: number, fallbackListingId: number | null): Item {
+  const item = findItemOnList(db, itemId);
+  if (fallbackListingId !== null) {
+    if (item.kind !== 'product') throw new InvalidItemError('A Store brand item has no fallback Product');
+    const fallback = findListingById(db, fallbackListingId);
+    if (!fallback) throw new UnknownProductError(`No Product with listing id ${fallbackListingId}`);
+    if (fallback.id === item.product.listingId) {
+      throw new InvalidItemError('The fallback Product must differ from the chosen Product');
+    }
+    if (isStoreBrand(fallback.store.code, fallback.name)) {
+      throw new InvalidItemError(`${fallback.name} is a Store brand item; a fallback must be a Product`);
+    }
+  }
+  db.prepare('UPDATE items SET fallback_listing_id = ? WHERE id = ?').run(fallbackListingId, itemId);
+  return getItem(db, itemId);
+}
+
+/** The Item, if it is on the List. */
+export function findItemOnList(db: Database, itemId: number): Item {
+  const row = db
+    .prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ? AND removed_at IS NULL`)
+    .get(itemId) as unknown as ItemRow | undefined;
+  if (!row) throw new UnknownItemError(`No Item ${itemId} on the List`);
+  return toItem(db, row);
+}
+
+/**
+ * Swaps the Item's chosen Listing for another variant (brand, bio or not, Pack size), keeping
+ * its quantity. If that variant is already on the List as another Item, the two are combined
+ * into that Item, so a Listing never appears twice.
+ *
+ * The Item's kind follows the new Listing: a recognised Store brand Listing makes it a Store
+ * brand item; a Store brand item stays one only when swapped within its own Store (an own label
+ * the shopper marked by hand). A Store brand item has no fallback, and a fallback equal to the
+ * new choice is dropped.
  */
 export function swapProduct(db: Database, clock: Clock, itemId: number, listingId: number): Item {
-  if (!findListingById(db, listingId)) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+  const listing = findListingById(db, listingId);
+  if (!listing) throw new UnknownProductError(`No Product with listing id ${listingId}`);
 
   return transaction(db, () => {
-    const item = db
-      .prepare('SELECT id, kind, quantity FROM items WHERE id = ? AND removed_at IS NULL')
-      .get(itemId) as { id: number; kind: ItemRow['kind']; quantity: number } | undefined;
-    if (!item) throw new UnknownItemError(`No Item ${itemId} on the List`);
+    const item = findItemOnList(db, itemId);
+    const kind: ItemKind =
+      isStoreBrand(listing.store.code, listing.name) ||
+      (item.kind === 'store_brand' && item.store.code === listing.store.code)
+        ? 'store_brand'
+        : 'product';
+    const fallbackListingId = item.kind === 'product' ? (item.fallback?.listingId ?? null) : null;
 
     const twin = db
-      .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND kind = ? AND listing_id = ? AND id != ?')
-      .get(item.kind, listingId, itemId) as { id: number; quantity: number } | undefined;
+      .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND listing_id = ? AND id != ?')
+      .get(listingId, itemId) as { id: number; quantity: number } | undefined;
     if (twin) {
       removeItem(db, clock, itemId);
       return setQuantity(db, twin.id, Math.min(twin.quantity + item.quantity, MAX_QUANTITY));
     }
 
-    db.prepare('UPDATE items SET listing_id = ? WHERE id = ?').run(listingId, itemId);
+    const keepFallback = kind === 'product' && fallbackListingId !== listingId;
+    db.prepare('UPDATE items SET listing_id = ?, kind = ?, fallback_listing_id = ? WHERE id = ?').run(
+      listingId,
+      kind,
+      keepFallback ? fallbackListingId : null,
+      itemId,
+    );
     return getItem(db, itemId);
   });
 }
@@ -135,21 +214,23 @@ export function findItem(db: Database, itemId: number): Item | undefined {
 }
 
 function toItem(db: Database, row: ItemRow): Item {
-  const listing = findListingById(db, row.listing_id);
-  if (!listing) throw new Error(`Item ${row.id} refers to missing Listing ${row.listing_id}`);
+  const listing = productRef(db, row.listing_id);
+  const { id, quantity, added_at: addedAt } = row;
+  if (row.kind === 'store_brand') return { id, kind: 'store_brand', store: listing.store, listing, quantity, addedAt };
+  const fallback = row.fallback_listing_id === null ? null : productRef(db, row.fallback_listing_id);
+  return { id, kind: 'product', product: listing, fallback, quantity, addedAt };
+}
+
+function productRef(db: Database, listingId: number): ProductRef {
+  const listing = findListingById(db, listingId);
+  if (!listing) throw new Error(`An Item refers to missing Listing ${listingId}`);
   return {
-    id: row.id,
-    kind: row.kind,
-    product: {
-      listingId: listing.id,
-      name: listing.name,
-      sizeText: listing.sizeText,
-      packSize: listing.packSize,
-      store: listing.store,
-      priceCents: listing.priceCents,
-      url: listing.url,
-    },
-    quantity: row.quantity,
-    addedAt: row.added_at,
+    listingId: listing.id,
+    name: listing.name,
+    sizeText: listing.sizeText,
+    packSize: listing.packSize,
+    store: listing.store,
+    priceCents: listing.priceCents,
+    url: listing.url,
   };
 }

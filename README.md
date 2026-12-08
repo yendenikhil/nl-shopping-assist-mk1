@@ -171,20 +171,36 @@ journalctl -u nl-shopping-assist-import.service -n 20     # last result, e.g. "6
 
 `DATABASE_PATH` in the service must point at the same database as the server. The `node` on the service's `PATH` must be 22.18 or later. If it is installed through nvm, put its absolute path in `ExecStart=` instead of `/usr/bin/env node`.
 
+## Store brands
+
+A Store brand Listing is a Store's own label (GLOSSARY: Store brand item). It is pinned to its Store, never compared and never matched. Ask `isStoreBrand(store, name)` in `src/features/catalogue/store-brand.ts`; do not re-derive it.
+
+- It is true when the name starts with one of that Store's labels in `STORE_BRAND_LABELS`, as a whole word or phrase, ignoring case: AH `AH …` (covers `AH Biologisch`, `AH Terra`, `AH Excellent`), Jumbo `Jumbo …` / `Jumbo's …`, Dirk `1 de Beste`, `Bio+`, `G'woon`, Vomar `Vomar`, `G'woon`, and Lidl's labels (`Milbona`, `Pilos`, `Cien`, …).
+- Labels are per Store: `AH …` sold at Jumbo would not count. Add labels to the list as they turn up.
+- It cannot see own labels with no brand in the name (most of Lidl: `Verse halfvolle melk`). The shopper marks those by hand when adding them to the List (`kind: 'store_brand'`), so for an Item, `kind` is the source of truth, not `isStoreBrand`.
+- The Matcher must skip every Listing for which `isStoreBrand` is true.
+
 ## Running List
 
-One shared List, no login (ADR-0003). Page: `public/list.html` (type to get autocomplete and tap to add, tap an Item's name to swap its variant, − / + quantity, × to remove). Code: `src/features/list/`.
+One shared List, no login (ADR-0003). Page: `public/list.html` (type to get autocomplete and tap to add, tick "Store brand" for an own label the app doesn't recognise, tap an Item's name to swap its variant, "+ fallback" to pick a fallback Product the same way, − / + quantity, × to remove). Code: `src/features/list/`.
 
 | request | does |
 |---|---|
 | `GET /api/list` | `{ items }`, oldest first |
-| `POST /api/list/items` `{ listingId, quantity? }` | adds the Product (quantity defaults to 1); if it is already on the List its quantity goes up. 201 with the Item; 400 for an unknown Product or bad quantity |
+| `POST /api/list/items` `{ listingId, quantity?, kind? }` | adds the Listing (quantity defaults to 1); if it is already on the List its quantity goes up. `kind` defaults to `'store_brand'` when `isStoreBrand` recognises the Listing, otherwise `'product'`; pass `'store_brand'` to mark an unrecognised own label. 201 with the Item; 400 for an unknown Listing, a bad quantity or kind, or `kind: 'product'` on a recognised Store brand Listing |
 | `GET /api/list/autocomplete?q=…` | `{ suggestions }`: up to 8 candidate Products (Listings plus `previouslyAdded`) |
-| `PATCH /api/list/items/:id` `{ quantity }` | sets the quantity (whole number 1–99) |
-| `PUT /api/list/items/:id/product` `{ listingId }` | swaps the Item's Product for another variant, keeping its quantity. If that variant is already on the List, the two Items combine into that one. 400 for an unknown Product, 404 if the Item is not on the List |
+| `PATCH /api/list/items/:id` `{ quantity?, fallbackListingId? }` | at least one. Sets the quantity (whole number 1–99) and/or the fallback Product (`null` clears it). All or nothing: 400 if either part is invalid |
+| `PUT /api/list/items/:id/product` `{ listingId }` | swaps the Item's Listing for another variant, keeping its quantity. If that variant is already on the List, the two Items combine into that one. Swapping to a recognised Store brand Listing makes it a Store brand item; a Store brand item stays one only when swapped within its own Store. 400 for an unknown Product, 404 if the Item is not on the List |
 | `DELETE /api/list/items/:id` | takes the Item off the List (204; 404 if not on it) |
 
-An Item is `{ id, kind: 'product', product: { listingId, name, sizeText, packSize, store, priceCents, url }, quantity, addedAt }`. Until Matching introduces Products, the Listing picked from search stands in for its Product. `kind` is a discriminator: a Store brand item joins as another `kind`, and a fallback Product as an extra field (#13). Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`.
+An Item is discriminated on `kind`:
+
+- `{ id, kind: 'product', product, fallback, quantity, addedAt }`: a chosen Product, compared across Stores. `fallback` is the Product to take if `product` isn't available (e.g. 1 L instead of 1,5 L), or `null`.
+- `{ id, kind: 'store_brand', store: { code, name }, listing, quantity, addedAt }`: a Store brand item, bought at `store` only. It has no fallback.
+
+`product`, `fallback` and `listing` are each `{ listingId, name, sizeText, packSize, store, priceCents, url }`. Until Matching introduces Products, a Listing stands in for its Product. A fallback must be a different Listing from the chosen one, and not a Store brand Listing; a Store brand item can't have one (all 400). Swapping an Item to its fallback, or into a Store brand item, drops the fallback.
+
+Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`, and switch on `kind` (a Store brand item has no `product`).
 
 ### Autocomplete
 
@@ -219,12 +235,13 @@ A Trip is `{ id, status: 'draft' | 'confirmed', createdAt, confirmedAt, items, n
 `src/features/trips/comparison-engine.ts` is deterministic and does no I/O. `trips.ts` loads everything it needs and calls `planTrip({ items })`. Like the Matcher, it is tested through the API, not as its own seam. The engine has two stages:
 
 1. `compareItem`, per Item. The candidate Listings become options, ranked by Effective price, then by Store order (`STORE_CODES`), then by Listing id. All options for the chosen Product come before all options for the fallback Product. So the fallback is used only when no Store sells the chosen Product (or, after #19, when every option for it has been rejected).
-2. `assignStores`, over the whole Trip. Each Item takes its best option, or is not matched if it has none. A Store brand item has only its own Listing, so it goes straight to its Store with reason `'store_brand'`.
+2. `assignStores`, over the whole Trip. Each Item takes its best option, or is not matched if it has none. A Store brand item has only its own Listing, so it goes straight to its Store with reason `'store_brand'`, or is not matched when that Store no longer sells it.
 
 An engine Item is `{ itemId, kind, quantity, productListings, fallbackListings }`, built by `toEngineItem` in `trips.ts`:
 
 - `productListings` comes from `productListings(db, listingId)` in `src/features/catalogue/products.ts`. Before Matching it is the Item's own Listing, or nothing if that Listing is no longer sold. #14 changes only that function, to return the matched Listings at every Store.
-- #13 sets `kind: 'store_brand'` and fills `fallbackListings` with the fallback Product's `productListings`, in `toEngineItem`.
+- `fallbackListings` is `productListings` of the Item's fallback Product, or empty when it has none.
+- A Store brand item gets only its own Listing at its own Store (while sold), and no fallback.
 
 Where the remaining tickets slot in:
 

@@ -101,14 +101,90 @@ describe('Validation', () => {
   });
 });
 
-// These need an API to create what they test: Store brand items and fallback Products arrive
-// with #13, and Listings of one Product at several Stores with Matching (#14). The engine already
-// handles them (README, Validation and Trips); the ticket that adds the API turns these into tests.
-describe('Validation, once Store brand items, fallback Products and Matching exist', () => {
-  it.todo('ranks an Item\'s options by Effective price and assigns it to the cheapest Store (#14)');
-  it.todo('sends a Store brand item straight to its own Store, with reason store_brand (#13)');
-  it.todo('uses the fallback Product when no Store sells the chosen Product (#13)');
-  it.todo('puts an Item in "not matched" only when neither its Product nor its fallback is sold (#13)');
+describe('Validation of Store brand items and fallback Products', () => {
+  const ahMelk = aListing({ store: 'ah', name: 'AH Biologisch Halfvolle melk', priceCents: 135, sizeText: '1 l' });
+  const boterLiter = aListing({ store: 'ah', name: 'Campina Botergoud gezouten', storeListingId: 'boter-500', priceCents: 649, sizeText: '500 g' });
+
+  it('sends a Store brand item straight to its own Store', async () => {
+    const api = await aShopper([boter, ahMelk]);
+    const itemId = await addToList(api, 'ah biologisch', 2);
+
+    const res = await api.post('/api/trips');
+
+    expect(res.body.items).toEqual([
+      expect.objectContaining({
+        itemId,
+        name: 'AH Biologisch Halfvolle melk',
+        reason: 'store_brand',
+        best: expect.objectContaining({ store: { code: 'ah', name: 'AH' }, effectivePriceCents: 270 }),
+      }),
+    ]);
+
+    const confirmed = await api.post(`/api/trips/${res.body.id}/confirm`);
+    expect(confirmed.body.storeLists).toEqual([
+      expect.objectContaining({ store: { code: 'ah', name: 'AH' }, items: [expect.objectContaining({ itemId })] }),
+    ]);
+    expect(confirmed.body.items[0].reason).toBe('store_brand');
+  });
+
+  it('puts a Store brand item its Store no longer sells in "not matched"', async () => {
+    const api = await aShopper([boter, ahMelk]);
+    const itemId = await addToList(api, 'ah biologisch');
+    api.clock.advanceDays(1);
+    api.baseline.listings = [boter];
+    await api.post('/api/catalogue/import');
+
+    const res = await api.post('/api/trips');
+    expect(res.body.notMatched).toEqual([expect.objectContaining({ itemId })]);
+  });
+
+  it('uses the fallback Product when no Store sells the chosen Product', async () => {
+    const api = await aShopper([boter, boterLiter]);
+    const itemId = await addToList(api, 'botergoud', 2);
+    const fallbackId = (await api.get('/api/search?q=botergoud')).body.results.find(
+      (r: { store: { code: string } }) => r.store.code === 'ah',
+    ).id;
+    await api.patch(`/api/list/items/${itemId}`, { fallbackListingId: fallbackId });
+
+    const withChosen = await api.post('/api/trips');
+    expect(withChosen.body.items[0].best).toMatchObject({ product: 'chosen', store: { code: 'dirk', name: 'Dirk' } });
+
+    api.clock.advanceDays(1);
+    api.baseline.listings = [boterLiter];
+    await api.post('/api/catalogue/import');
+    const res = await api.post('/api/trips');
+
+    expect(res.body.notMatched).toEqual([]);
+    expect(res.body.items).toEqual([
+      expect.objectContaining({
+        itemId,
+        name: 'Campina Botergoud gezouten',
+        best: expect.objectContaining({ listingId: fallbackId, product: 'fallback', priceCents: 649, effectivePriceCents: 1298 }),
+      }),
+    ]);
+  });
+
+  it('puts an Item in "not matched" only when neither its Product nor its fallback is sold', async () => {
+    const api = await aShopper([boter, boterLiter, melk]);
+    const itemId = await addToList(api, 'botergoud');
+    const fallbackId = (await api.get('/api/search?q=botergoud')).body.results.find(
+      (r: { store: { code: string } }) => r.store.code === 'ah',
+    ).id;
+    await api.patch(`/api/list/items/${itemId}`, { fallbackListingId: fallbackId });
+
+    api.clock.advanceDays(1);
+    api.baseline.listings = [melk];
+    await api.post('/api/catalogue/import');
+    const res = await api.post('/api/trips');
+
+    expect(res.body.notMatched).toEqual([{ itemId, name: 'Campina Botergoud gezouten', quantity: 1 }]);
+  });
+});
+
+// Listings of one Product at several Stores arrive with Matching (#14). The engine already ranks
+// them (README, Validation and Trips); #14 turns this into a test.
+describe('Validation once Matching exists', () => {
+  it.todo("ranks an Item's options by Effective price and assigns it to the cheapest Store (#14)");
 });
 
 describe('Confirming a Trip', () => {
