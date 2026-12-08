@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { BaselineImportError, importBaselineCatalogue } from './baseline-import.ts';
+import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
 
 export function catalogueRoutes(deps: AppDeps): Hono {
@@ -20,6 +21,13 @@ export function catalogueRoutes(deps: AppDeps): Hono {
   routes.get('/search', (c) => {
     const query = c.req.query('q') ?? '';
     return c.json({ results: searchListings(deps.db, query) });
+  });
+
+  /** A Listing's Price history, oldest first: GET /api/listings/12/price-history */
+  routes.get('/listings/:id/price-history', (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id)) return c.json({ error: 'Listing id must be a number' }, 400);
+    return c.json({ points: priceHistoryOf(deps.db, id) });
   });
 
   return routes;
