@@ -27,10 +27,22 @@ const RAW_STORE_BRAND_PREFIXES = ['bio+'];
 const ATTRIBUTE_WORDS = new Map<string, string>([
   ['bio', 'bio'], ['biologisch', 'bio'], ['biologische', 'bio'], ['organic', 'bio'], ['eko', 'bio'],
   ['gezouten', 'gezouten'], ['ongezouten', 'ongezouten'], ['zoutloos', 'ongezouten'],
+  ['salted', 'gezouten'], ['unsalted', 'ongezouten'],
   ['vol', 'vol'], ['volle', 'vol'], ['halfvol', 'halfvol'], ['halfvolle', 'halfvol'],
   ['mager', 'mager'], ['magere', 'mager'],
   ['light', 'light'], ['lite', 'light'], ['zero', 'zero'], ['suikervrij', 'suikervrij'],
   ['lactosevrij', 'lactosevrij'], ['glutenvrij', 'glutenvrij'], ['cafeinevrij', 'cafeinevrij'], ['decafe', 'cafeinevrij'],
+  ['koolzuurhoudend', 'bruisend'], ['bruisend', 'bruisend'], ['sparkling', 'bruisend'],
+  ['koolzuurvrij', 'plat'], ['plat', 'plat'], ['still', 'plat'],
+]);
+
+/** Two-word phrases that state an attribute, checked before single words. */
+const ATTRIBUTE_PHRASES = new Map<string, string>([
+  ['licht gezouten', 'licht gezouten'], ['zonder zout', 'ongezouten'],
+  ['zero sugar', 'zero'], ['zonder suiker', 'suikervrij'], ['no sugar', 'suikervrij'],
+  ['minder zout', 'minder zout'], ['minder suiker', 'minder suiker'], ['minder suikers', 'minder suiker'],
+  ['zonder koolzuur', 'plat'], ['met koolzuur', 'bruisend'],
+  ['no fluoride', 'zonder fluoride'], ['zonder fluoride', 'zonder fluoride'],
 ]);
 
 /** Receipt-style abbreviations (mostly Lidl) to the full word. */
@@ -39,13 +51,14 @@ const ABBREVIATIONS = new Map<string, string>([
 ]);
 
 /** Words that say nothing about which good it is. */
-const FILLER_WORDS = new Set(['de', 'het', 'een', 'en', 'met', 'van', 'in', 'op', 'voor', 'per', 'x', 'pak', 'fles', 'blik', 'doos', 'stuk', 'stuks']);
+const FILLER_WORDS = new Set(['de', 'het', 'een', 'en', 'met', 'van', 'in', 'op', 'voor', 'per', 'x', 'pak', 'fles', 'blik', 'doos', 'stuk', 'stuks', 'tray', 'krat', 'wikkel', 'pack']);
 
 const SIZE_IN_NAME =
   /(?<![\p{L}\p{N}])(?:\d+\s*[x×*]\s*)*\d+(?:[.,]\d+)?\s*(?:g|gr|grm|gram|grams|kg|kilo|ml|cl|l|lt|ltr|liter|liters|litre|st|stk|stuk|stuks)\.?(?![\p{L}\p{N}])/giu;
 const PERCENTAGE = /(?<![\p{N}.,])(\d+(?:[.,]\d+)?)\s*%/gu;
 
 const WEIGHTS = { brand: 0.25, name: 0.5, packSize: 0.25 };
+const SUBSTITUTION_PENALTY = 0.8;
 
 interface ReadName extends ListingFeatures {
   /** Name words other than brand and attributes. */
@@ -83,8 +96,9 @@ function readNameUncached(listing: MatchableListing): ReadName | null {
   const words: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     const token = rest[i]!;
-    if (token === 'licht' && rest[i + 1] === 'gezouten') {
-      attributes.add('licht gezouten');
+    const phrase = ATTRIBUTE_PHRASES.get(`${token} ${rest[i + 1]}`);
+    if (phrase) {
+      attributes.add(phrase);
       i++;
     } else if (ATTRIBUTE_WORDS.has(token)) {
       attributes.add(ATTRIBUTE_WORDS.get(token)!);
@@ -135,31 +149,39 @@ export const fuzzyMatcher: Matcher = {
   },
 };
 
-/** Order-free Dice similarity of two word lists, where each word pairs with its most alike unused word. */
+/**
+ * Order-free Dice similarity of two word lists, where each word pairs with its most alike unused
+ * word. Only a name's last word may be a truncated form of the other's (Lidl cuts names short).
+ * One name having extra words is common (Jumbo's long names); both having words the other lacks
+ * usually means another flavour or variant (`latte caramel` / `latte macchiato`), so it costs more.
+ */
 function wordSimilarity(a: readonly string[], b: readonly string[]): number {
   if (a.length === 0 && b.length === 0) return 1;
-  const unused = [...b];
+  const unused = b.map((word, index) => ({ word, last: index === b.length - 1 }));
   let total = 0;
-  for (const word of a) {
+  let pairs = 0;
+  for (const [i, word] of a.entries()) {
     let bestIndex = -1;
     let best = 0;
     unused.forEach((other, index) => {
-      const similarity = wordAlike(word, other);
+      const similarity = wordAlike({ word, last: i === a.length - 1 }, other);
       if (similarity > best) [best, bestIndex] = [similarity, index];
     });
     if (bestIndex >= 0) {
       total += best;
+      pairs++;
       unused.splice(bestIndex, 1);
     }
   }
-  return (2 * total) / (a.length + b.length);
+  const dice = (2 * total) / (a.length + b.length);
+  return pairs < a.length && pairs < b.length ? dice * SUBSTITUTION_PENALTY : dice;
 }
 
-/** 1 for the same word; less for a truncated word (`langlekker` / `langl`) or a one-letter typo. */
-function wordAlike(a: string, b: string): number {
-  if (a === b) return 1;
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (short.length >= 4 && long.startsWith(short)) return 0.9;
-  if (short.length >= 5 && editDistance(a, b) === 1) return 0.8;
+/** 1 for the same word; less for a truncated last word (`langlekker` / `langl`) or a one-letter typo. */
+function wordAlike(a: { word: string; last: boolean }, b: { word: string; last: boolean }): number {
+  if (a.word === b.word) return 1;
+  const [short, long] = a.word.length <= b.word.length ? [a, b] : [b, a];
+  if (short.last && short.word.length >= 4 && long.word.startsWith(short.word)) return 0.9;
+  if (short.word.length >= 5 && editDistance(a.word, b.word) === 1) return 0.8;
   return 0;
 }

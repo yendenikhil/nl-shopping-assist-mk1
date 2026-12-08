@@ -48,7 +48,7 @@ export interface Matcher {
 }
 
 /** Score from which a Match with no differences is linked without asking (ADR-0002). */
-export const AUTO_LINK_THRESHOLD = 0.85;
+export const AUTO_LINK_THRESHOLD = 0.9;
 /** Score from which a Match that can't be linked automatically is queued for review (#15). */
 export const REVIEW_THRESHOLD = 0.6;
 
