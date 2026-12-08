@@ -90,6 +90,32 @@ describe('Fallback Product', () => {
     ]);
   });
 
+  it('keeps the fallback Product when the Item is swapped to another variant', async () => {
+    const api = await aShopper();
+    const itemId = await aListWithLanglekker(api);
+    const fallbackId = await pickFromSearch(api, 'langlekker halfvolle');
+    await api.patch(`/api/list/items/${itemId}`, { fallbackListingId: fallbackId });
+
+    await api.put(`/api/list/items/${itemId}/product`, { listingId: await pickFromSearch(api, 'campina halfvolle melk') });
+
+    expect((await api.get('/api/list')).body.items).toEqual([
+      expect.objectContaining({ kind: 'product', fallback: expect.objectContaining({ listingId: fallbackId }) }),
+    ]);
+  });
+
+  it('drops the fallback Product when the Item is swapped to it', async () => {
+    const api = await aShopper();
+    const itemId = await aListWithLanglekker(api);
+    const fallbackId = await pickFromSearch(api, 'langlekker halfvolle');
+    await api.patch(`/api/list/items/${itemId}`, { fallbackListingId: fallbackId });
+
+    await api.put(`/api/list/items/${itemId}/product`, { listingId: fallbackId });
+
+    expect((await api.get('/api/list')).body.items).toEqual([
+      expect.objectContaining({ product: expect.objectContaining({ listingId: fallbackId }), fallback: null }),
+    ]);
+  });
+
   describe('refuses', () => {
     it('a fallback Product that is not in the catalogue', async () => {
       const api = await aShopper();

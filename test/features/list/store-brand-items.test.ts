@@ -86,6 +86,24 @@ describe('Store brand items', () => {
     expect((await api.get('/api/list')).body.items).toEqual([]);
   });
 
+  it('becomes a Store brand item when a Product is swapped to its Store brand variant', async () => {
+    const api = await aShopper();
+    const added = await api.post('/api/list/items', { listingId: await pickFromSearch(api, 'campina') });
+
+    const swapped = await api.put(`/api/list/items/${added.body.id}/product`, {
+      listingId: await pickFromSearch(api, 'ah biologisch halfvolle'),
+    });
+    expect(swapped.body).toEqual(expect.objectContaining({ kind: 'store_brand', store: { code: 'ah', name: 'AH' } }));
+  });
+
+  it('becomes a Product when a Store brand item is swapped to a branded variant at another Store', async () => {
+    const api = await aShopper();
+    const added = await api.post('/api/list/items', { listingId: await pickFromSearch(api, 'verse halfvolle'), kind: 'store_brand' });
+
+    const swapped = await api.put(`/api/list/items/${added.body.id}/product`, { listingId: await pickFromSearch(api, 'campina') });
+    expect(swapped.body).toEqual(expect.objectContaining({ kind: 'product', fallback: null }));
+  });
+
   describe('refuses', () => {
     it('a Store brand Listing as a compared Product', async () => {
       const api = await aShopper();
