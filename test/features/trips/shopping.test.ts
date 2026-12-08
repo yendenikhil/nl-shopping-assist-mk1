@@ -192,3 +192,53 @@ describe('Closing a Trip', () => {
     expect((await api.get(`/api/trips/${tripId}`)).body.status).toBe('closed');
   });
 });
+
+describe('Purchases', () => {
+  it('are the ticked Items of closed Trips, with when they were bought', async () => {
+    const api = await aShopper();
+    const boterId = await addToList(api, 'botergoud', 2);
+    await addToList(api, 'halfvolle');
+    const tripId = await aConfirmedTrip(api);
+    api.clock.set('2026-12-08T10:15:00Z');
+    await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
+    expect((await api.get('/api/purchases')).body.purchases).toEqual([]);
+
+    api.clock.set('2026-12-08T10:40:00Z');
+    await api.post(`/api/trips/${tripId}/close`);
+
+    expect((await api.get('/api/purchases')).body.purchases).toEqual([
+      {
+        tripId,
+        itemId: boterId,
+        name: 'Campina Botergoud gezouten',
+        listingId: expect.any(Number),
+        store: { code: 'dirk', name: 'Dirk' },
+        product: 'chosen',
+        quantity: 2,
+        priceCents: 355,
+        effectivePriceCents: 710,
+        tickedAt: '2026-12-08T10:15:00.000Z',
+        closedAt: '2026-12-08T10:40:00.000Z',
+      },
+    ]);
+  });
+
+  it('are newest first, and can be limited to those since a given time', async () => {
+    const api = await aShopper();
+    const boterId = await addToList(api, 'botergoud');
+    const first = await aConfirmedTrip(api);
+    await api.patch(`/api/trips/${first}/items/${boterId}`, { ticked: true });
+    await api.post(`/api/trips/${first}/close`);
+
+    api.clock.advanceDays(14);
+    const againId = await addToList(api, 'botergoud');
+    const second = await aConfirmedTrip(api);
+    await api.patch(`/api/trips/${second}/items/${againId}`, { ticked: true });
+    await api.post(`/api/trips/${second}/close`);
+
+    const tripIds = (res: { body: { purchases: Array<{ tripId: number }> } }) => res.body.purchases.map((p) => p.tripId);
+    expect(tripIds(await api.get('/api/purchases'))).toEqual([second, first]);
+    expect(tripIds(await api.get('/api/purchases?since=2026-12-15T00:00:00.000Z'))).toEqual([second]);
+    expect((await api.get('/api/purchases?since=yesterday')).status).toBe(400);
+  });
+});

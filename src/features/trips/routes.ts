@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
+import { listPurchases } from './purchases.ts';
 import { closeTrip, NotOnStoreListError, setTicked, TripNotConfirmedError } from './shopping.ts';
 import { confirmTrip, EmptyListError, getTrip, latestTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
 
@@ -59,6 +60,15 @@ export function tripRoutes(deps: AppDeps): Hono {
     } catch (error) {
       return errorResponse(error);
     }
+  });
+
+  /** The purchase record: ticked Items of closed Trips, newest first; `?since=<ISO 8601>` limits it. */
+  routes.get('/purchases', (c) => {
+    const since = c.req.query('since');
+    if (since === undefined) return c.json({ purchases: listPurchases(deps.db) });
+    const time = Date.parse(since);
+    if (Number.isNaN(time)) return c.json({ error: 'since must be an ISO 8601 time' }, 400);
+    return c.json({ purchases: listPurchases(deps.db, { since: new Date(time).toISOString() }) });
   });
 
   return routes;
