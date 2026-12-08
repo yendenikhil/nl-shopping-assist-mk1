@@ -137,3 +137,66 @@ main {
 .unit-price.not-comparable {
   font-style: italic;
 }
+
+/* List page */
+.section-title {
+  margin: 1.5rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.result-button {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item {
+  grid-template-columns: 4.5rem 1fr auto auto;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.stepper button,
+.remove {
+  width: 2.5rem;
+  height: 2.5rem; /* comfortable tap target */
+  font-size: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+}
+
+.count {
+  min-width: 1.6rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.remove {
+  color: var(--muted);
+}
+
+@media (max-width: 24rem) {
+  .item {
+    grid-template-columns: 1fr auto auto;
+  }
+  .item .store {
+    justify-self: start;
+  }
+  .item .name {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

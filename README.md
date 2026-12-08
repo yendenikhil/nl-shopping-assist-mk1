@@ -168,3 +168,16 @@ journalctl -u nl-shopping-assist-import.service -n 20     # last result, e.g. "6
 ```
 
 `DATABASE_PATH` in the service must point at the same database as the server. The `node` on the service's `PATH` must be 22.18 or later. If it is installed through nvm, put its absolute path in `ExecStart=` instead of `/usr/bin/env node`.
+
+## Running List
+
+One shared List, no login (ADR-0003). Page: `public/list.html` (search to add, − / + quantity, × to remove). Code: `src/features/list/`.
+
+| request | does |
+|---|---|
+| `GET /api/list` | `{ items }`, oldest first |
+| `POST /api/list/items` `{ listingId, quantity? }` | adds the Product (quantity defaults to 1); if it is already on the List its quantity goes up. 201 with the Item; 400 for an unknown Product or bad quantity |
+| `PATCH /api/list/items/:id` `{ quantity }` | sets the quantity (whole number 1–99) |
+| `DELETE /api/list/items/:id` | takes the Item off the List (204; 404 if not on it) |
+
+An Item is `{ id, kind: 'product', product: { listingId, name, sizeText, store, priceCents, url }, quantity, addedAt }`. Until Matching introduces Products, the Listing picked from search stands in for its Product. `kind` is a discriminator: a Store brand item joins as another `kind`, and a fallback Product as an extra field (#13). Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`.

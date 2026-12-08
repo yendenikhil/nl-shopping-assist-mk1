@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppDeps } from './deps.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
+import { listRoutes } from './features/list/routes.ts';
 
 /**
  * Builds the HTTP app. Each feature area lives in src/features/<area>/ and exposes a
@@ -11,6 +12,7 @@ export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
 
   app.route('/api', catalogueRoutes(deps));
+  app.route('/api', listRoutes(deps));
 
   app.onError((error, c) => {
     console.error(error);
