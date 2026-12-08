@@ -4,7 +4,8 @@
 -- Store lists are read from that.
 
 CREATE TABLE trips (
-  id INTEGER PRIMARY KEY,
+  -- AUTOINCREMENT: a discarded draft's id is never reused, so an old link can't show another Trip.
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   -- 'draft' while being validated, 'confirmed' once Store lists exist, 'closed' after shopping (#17).
   status TEXT NOT NULL CHECK (status IN ('draft', 'confirmed', 'closed')),
   -- ISO 8601, from the injected clock.

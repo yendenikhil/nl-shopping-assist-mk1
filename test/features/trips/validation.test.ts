@@ -89,4 +89,104 @@ describe('Validation', () => {
     expect(res.status).toBe(201);
     expect(res.body.items[0].best).toMatchObject({ priceCents: 355 });
   });
+
+  it('replaces an earlier draft when the List is validated again', async () => {
+    const api = await aShopper();
+    await addToList(api, 'botergoud');
+    const first = await api.post('/api/trips');
+    const second = await api.post('/api/trips');
+
+    expect(second.body.id).not.toBe(first.body.id);
+    expect((await api.get(`/api/trips/${first.body.id}`)).status).toBe(404);
+  });
+});
+
+describe('Confirming a Trip', () => {
+  const kaas = aListing({ store: 'dirk', name: 'Old Amsterdam plakken', priceCents: 429, sizeText: '150 g' });
+
+  it('produces one Store list per Store', async () => {
+    const api = await aShopper([boter, melk, kaas]);
+    const boterId = await addToList(api, 'botergoud', 2);
+    const melkId = await addToList(api, 'halfvolle', 3);
+    const kaasId = await addToList(api, 'old amsterdam');
+    const draft = await api.post('/api/trips');
+    expect(draft.body.storeLists).toEqual([]);
+
+    api.clock.set('2026-12-08T09:05:00Z');
+    const res = await api.post(`/api/trips/${draft.body.id}/confirm`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: 'confirmed', confirmedAt: '2026-12-08T09:05:00.000Z', totalCents: 1586 });
+    expect(res.body.storeLists).toEqual([
+      {
+        store: { code: 'ah', name: 'AH' },
+        items: [
+          expect.objectContaining({
+            itemId: melkId,
+            name: 'Campina Halfvolle melk',
+            quantity: 3,
+            option: expect.objectContaining({ priceCents: 149, effectivePriceCents: 447 }),
+          }),
+        ],
+        totalCents: 447,
+      },
+      {
+        store: { code: 'dirk', name: 'Dirk' },
+        items: [
+          expect.objectContaining({ itemId: boterId, quantity: 2, option: expect.objectContaining({ effectivePriceCents: 710 }) }),
+          expect.objectContaining({ itemId: kaasId, quantity: 1, option: expect.objectContaining({ effectivePriceCents: 429 }) }),
+        ],
+        totalCents: 1139,
+      },
+    ]);
+  });
+
+  it('keeps its Store lists at the prices confirmed, whatever the catalogue does next', async () => {
+    const api = await aShopper();
+    await addToList(api, 'botergoud');
+    const draft = await api.post('/api/trips');
+    await api.post(`/api/trips/${draft.body.id}/confirm`);
+
+    api.clock.advanceDays(1);
+    api.baseline.listings = [{ ...boter, priceCents: 399 }];
+    await api.post('/api/catalogue/import');
+
+    const shown = await api.get(`/api/trips/${draft.body.id}`);
+    expect(shown.body.storeLists[0].items[0].option).toMatchObject({ priceCents: 355, effectivePriceCents: 355 });
+  });
+
+  it('leaves not matched Items off every Store list', async () => {
+    const api = await aShopper();
+    const boterId = await addToList(api, 'botergoud');
+    await addToList(api, 'halfvolle');
+    api.clock.advanceDays(1);
+    api.baseline.listings = [melk];
+    await api.post('/api/catalogue/import');
+    const draft = await api.post('/api/trips');
+
+    const res = await api.post(`/api/trips/${draft.body.id}/confirm`);
+
+    expect(res.body.storeLists.map((l: { store: { code: string } }) => l.store.code)).toEqual(['ah']);
+    expect(res.body.notMatched).toEqual([expect.objectContaining({ itemId: boterId })]);
+  });
+
+  it('can only be done once', async () => {
+    const api = await aShopper();
+    await addToList(api, 'botergoud');
+    const draft = await api.post('/api/trips');
+    await api.post(`/api/trips/${draft.body.id}/confirm`);
+
+    expect((await api.post(`/api/trips/${draft.body.id}/confirm`)).status).toBe(409);
+    expect((await api.post('/api/trips/999/confirm')).status).toBe(404);
+  });
+
+  it('is kept when the List is validated again', async () => {
+    const api = await aShopper();
+    await addToList(api, 'botergoud');
+    const confirmed = await api.post('/api/trips');
+    await api.post(`/api/trips/${confirmed.body.id}/confirm`);
+    await api.post('/api/trips');
+
+    expect((await api.get(`/api/trips/${confirmed.body.id}`)).body.status).toBe('confirmed');
+  });
 });

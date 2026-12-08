@@ -4,10 +4,11 @@
  * prices every time it is shown, so Trip-scoped choices (#19, #20) only have to be stored as
  * inputs. Confirming freezes each Item's assignment, and the Store lists are read from that.
  */
+import type { Clock } from '../../clock.ts';
 import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
-import type { StoreCode } from '../../stores.ts';
+import { STORE_CODES, type StoreCode } from '../../stores.ts';
 import { productListings } from '../catalogue/products.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
@@ -98,6 +99,30 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
     return id;
   });
   return getTrip(deps.db, tripId);
+}
+
+/**
+ * Confirms a draft Trip: each Item's assignment is frozen at today's prices, and the Trip's
+ * Store lists are made from it. The Items stay on the List until bought (#17 closes the Trip).
+ */
+export function confirmTrip(db: Database, clock: Clock, tripId: number): TripView {
+  const trip = getTrip(db, tripId);
+  if (trip.status !== 'draft') throw new TripNotDraftError(`Trip ${tripId} is already ${trip.status}`);
+
+  transaction(db, () => {
+    const freeze = db.prepare(
+      `UPDATE trip_items SET listing_id = ?, store = ?, product = ?, price_cents = ?, effective_price_cents = ?
+       WHERE trip_id = ? AND item_id = ?`,
+    );
+    for (const { itemId, best } of trip.items) {
+      freeze.run(best.listingId, best.store.code, best.product, best.priceCents, best.effectivePriceCents, tripId, itemId);
+    }
+    db.prepare("UPDATE trips SET status = 'confirmed', confirmed_at = ? WHERE id = ?").run(
+      clock.now().toISOString(),
+      tripId,
+    );
+  });
+  return getTrip(db, tripId);
 }
 
 export function getTrip(db: Database, tripId: number): TripView {
@@ -222,6 +247,7 @@ function toTripView(
   };
 }
 
+/** Store lists in the fixed Store order, each with its Items in List order. */
 function toStoreLists(items: readonly TripItemView[]): StoreListView[] {
   const byStore = new Map<StoreCode, StoreListView>();
   for (const item of items) {
@@ -231,7 +257,7 @@ function toStoreLists(items: readonly TripItemView[]): StoreListView[] {
     list.totalCents += item.best.effectivePriceCents;
     byStore.set(store.code, list);
   }
-  return [...byStore.values()];
+  return STORE_CODES.flatMap((code) => byStore.get(code) ?? []);
 }
 
 function toOptionView(option: Option): OptionView {

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { EmptyListError, getTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
+import { confirmTrip, EmptyListError, getTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
 
 export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
@@ -17,6 +17,15 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.get('/trips/:id', (c) => {
     try {
       return c.json(getTrip(deps.db, tripId(c.req.param('id'))));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Confirm a draft Trip: freezes the plan and produces one Store list per Store. */
+  routes.post('/trips/:id/confirm', (c) => {
+    try {
+      return c.json(confirmTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
