@@ -1,4 +1,5 @@
-// List page: the shared running List. Search to add a Product, then change quantities or remove.
+// List page: the shared running List. Type to get autocomplete suggestions (Products added before
+// first) and tap one to add it; tap an Item's name to swap its variant; change quantities or remove.
 const form = document.querySelector('#add-form');
 const input = document.querySelector('#add-input');
 const addStatus = document.querySelector('#add-status');
@@ -11,6 +12,8 @@ const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR'
 const MAX_QUANTITY = 99;
 let debounce;
 let latestQuery = '';
+// The Item whose variant is being swapped, or null when tapping a suggestion adds a new Item.
+let swapping = null;
 
 input.addEventListener('input', () => {
   clearTimeout(debounce);
@@ -37,48 +40,95 @@ async function api(method, path, body) {
   return data;
 }
 
+input.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && swapping) stopSwapping('');
+});
+
+function idleStatus() {
+  return swapping ? `Pick a variant to swap ${swapping.product.name} for (Esc or clear to cancel)` : '';
+}
+
 async function search(query) {
   latestQuery = query;
   if (!query.trim()) {
     addResults.replaceChildren();
-    addStatus.textContent = '';
+    if (swapping && !query) stopSwapping('');
+    addStatus.textContent = idleStatus();
     return;
   }
   addStatus.textContent = 'Searching…';
   try {
-    const { results } = await api('GET', `/api/search?q=${encodeURIComponent(query)}`);
+    const { suggestions } = await api('GET', `/api/list/autocomplete?q=${encodeURIComponent(query)}`);
     if (query !== latestQuery) return;
-    addStatus.textContent = results.length ? 'Tap a product to add it' : 'No products found';
-    addResults.replaceChildren(...results.map(renderSearchResult));
+    const action = swapping ? `swap ${swapping.product.name} for it` : 'add it';
+    addStatus.textContent = suggestions.length ? `Tap a product to ${action}` : 'No products found';
+    addResults.replaceChildren(...suggestions.map(renderSuggestion));
   } catch (error) {
     addStatus.textContent = `Search failed: ${error.message}`;
   }
 }
 
-function renderSearchResult(listing) {
+function renderSuggestion(listing) {
   const li = document.createElement('li');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'result result-button';
-  button.append(
-    storeBadge(listing.store),
-    nameWithSize(listing.name, listing.sizeText),
-    priceEl(listing.priceCents),
-  );
-  button.addEventListener('click', async () => {
-    try {
-      await api('POST', '/api/list/items', { listingId: listing.id, quantity: 1 });
-      input.value = '';
-      latestQuery = '';
-      addResults.replaceChildren();
-      addStatus.textContent = `Added ${listing.name}`;
-      await loadList();
-    } catch (error) {
-      addStatus.textContent = `Could not add: ${error.message}`;
-    }
-  });
+  const name = nameWithSize(listing.name, listing.packSize?.text ?? listing.sizeText);
+  if (listing.previouslyAdded) {
+    const badge = document.createElement('span');
+    badge.className = 'previously-added';
+    badge.textContent = 'added before';
+    name.append(badge);
+  }
+  button.append(storeBadge(listing.store), name, priceEl(listing.priceCents));
+  button.addEventListener('click', () => (swapping ? swapTo(listing) : add(listing)));
   li.append(button);
   return li;
+}
+
+async function add(listing) {
+  try {
+    await api('POST', '/api/list/items', { listingId: listing.id, quantity: 1 });
+    clearSearch();
+    addStatus.textContent = `Added ${listing.name}`;
+    await loadList();
+  } catch (error) {
+    addStatus.textContent = `Could not add: ${error.message}`;
+  }
+}
+
+async function swapTo(listing) {
+  const item = swapping;
+  try {
+    await api('PUT', `/api/list/items/${item.id}/product`, { listingId: listing.id });
+    stopSwapping(`Swapped ${item.product.name} for ${listing.name}`);
+    await loadList();
+  } catch (error) {
+    addStatus.textContent = `Could not swap: ${error.message}`;
+  }
+}
+
+/** Swap mode: the search box now finds the variant to swap this Item's Product for. */
+function startSwapping(item) {
+  swapping = item;
+  form.classList.add('swapping');
+  input.value = item.product.name;
+  input.focus();
+  input.select();
+  search(input.value);
+}
+
+function stopSwapping(message) {
+  swapping = null;
+  form.classList.remove('swapping');
+  clearSearch();
+  addStatus.textContent = message;
+}
+
+function clearSearch() {
+  input.value = '';
+  latestQuery = '';
+  addResults.replaceChildren();
 }
 
 async function loadList() {
@@ -113,7 +163,13 @@ function renderItem(item) {
   remove.setAttribute('aria-label', `Remove ${product.name}`);
   remove.addEventListener('click', () => removeItem(item));
 
-  li.append(storeBadge(product.store), nameWithSize(product.name, product.sizeText), quantity, remove);
+  const name = nameWithSize(product.name, product.packSize?.text ?? product.sizeText, 'button');
+  name.type = 'button';
+  name.classList.add('swap');
+  name.setAttribute('aria-label', `Swap variant of ${product.name}`);
+  name.addEventListener('click', () => startSwapping(item));
+
+  li.append(storeBadge(product.store), name, quantity, remove);
   return li;
 }
 
@@ -152,8 +208,8 @@ function storeBadge(store) {
   return el;
 }
 
-function nameWithSize(name, sizeText) {
-  const el = document.createElement('span');
+function nameWithSize(name, sizeText, tag = 'span') {
+  const el = document.createElement(tag);
   el.className = 'name';
   el.textContent = name;
   if (sizeText) {
