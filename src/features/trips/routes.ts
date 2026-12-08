@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
+import { closeTrip, NotOnStoreListError, setTicked, TripNotConfirmedError } from './shopping.ts';
 import { confirmTrip, EmptyListError, getTrip, latestTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
 
 export function tripRoutes(deps: AppDeps): Hono {
@@ -40,6 +41,26 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** Tick an Item off its Store list in the shop, or untick it: `{ ticked: boolean }`. */
+  routes.patch('/trips/:id/items/:itemId', async (c) => {
+    const body = (await c.req.json().catch(() => undefined)) as { ticked?: unknown } | undefined;
+    if (typeof body?.ticked !== 'boolean') return c.json({ error: 'Send { ticked: true | false }' }, 400);
+    try {
+      return c.json(setTicked(deps.db, deps.clock, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.ticked));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Close a confirmed Trip after shopping: ticked Items leave the List, unticked ones stay on it. */
+  routes.post('/trips/:id/close', (c) => {
+    try {
+      return c.json(closeTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
   return routes;
 }
 
@@ -50,8 +71,8 @@ function tripId(param: string): number {
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof UnknownTripError) return Response.json({ error: error.message }, { status: 404 });
-  if (error instanceof EmptyListError || error instanceof TripNotDraftError) {
+  if (error instanceof UnknownTripError || error instanceof NotOnStoreListError) return Response.json({ error: error.message }, { status: 404 });
+  if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {
     return Response.json({ error: error.message }, { status: 409 });
   }
   throw error;

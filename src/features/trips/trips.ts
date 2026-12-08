@@ -16,7 +16,8 @@ import { findItem, type Item, listItems } from '../list/running-list.ts';
 import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
 
-export type TripStatus = 'draft' | 'confirmed';
+/** 'draft' while validated, 'confirmed' once it has Store lists, 'closed' after shopping (#17). */
+export type TripStatus = 'draft' | 'confirmed' | 'closed';
 
 /** An option as the API shows it: a Listing at one Store and what the Item's quantity costs there. */
 export interface OptionView {
@@ -52,9 +53,20 @@ export interface NotMatchedView {
   quantity: number;
 }
 
+export interface StoreListItemView {
+  itemId: number;
+  name: string;
+  quantity: number;
+  option: OptionView;
+  /** Ticked off in the shop. */
+  ticked: boolean;
+  /** When it was ticked (ISO 8601); null while unticked. */
+  tickedAt: string | null;
+}
+
 export interface StoreListView {
   store: { code: StoreCode; name: string };
-  items: Array<{ itemId: number; name: string; quantity: number; option: OptionView }>;
+  items: StoreListItemView[];
   totalCents: number;
 }
 
@@ -63,6 +75,8 @@ export interface TripView {
   status: TripStatus;
   createdAt: string;
   confirmedAt: string | null;
+  /** When the Trip was closed after shopping (ISO 8601); null until then. */
+  closedAt: string | null;
   items: TripItemView[];
   notMatched: NotMatchedView[];
   /** One per Store with something to buy there. Empty until the Trip is confirmed. */
@@ -135,7 +149,9 @@ export function latestTrip(db: Database): TripView {
 }
 
 export function getTrip(db: Database, tripId: number): TripView {
-  const trip = db.prepare('SELECT id, status, created_at, confirmed_at FROM trips WHERE id = ?').get(tripId) as
+  const trip = db
+    .prepare('SELECT id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?')
+    .get(tripId) as
     | TripRow
     | undefined;
   if (!trip) throw new UnknownTripError(`No Trip ${tripId}`);
@@ -149,6 +165,7 @@ interface TripRow {
   status: TripStatus;
   created_at: string;
   confirmed_at: string | null;
+  closed_at: string | null;
 }
 
 interface TripItemRow {
@@ -159,12 +176,13 @@ interface TripItemRow {
   reason: AssignmentReason | null;
   price_cents: number | null;
   effective_price_cents: number | null;
+  ticked_at: string | null;
 }
 
 function tripItemRows(db: Database, tripId: number): TripItemRow[] {
   return db
     .prepare(
-      `SELECT item_id, quantity, listing_id, product, reason, price_cents, effective_price_cents
+      `SELECT item_id, quantity, listing_id, product, reason, price_cents, effective_price_cents, ticked_at
        FROM trip_items WHERE trip_id = ? ORDER BY id`,
     )
     .all(tripId) as unknown as TripItemRow[];
@@ -255,12 +273,14 @@ function toTripView(
       });
     }
   });
-  const storeLists = trip.status === 'draft' ? [] : toStoreLists(items);
+  const tickedAt = new Map(rows.map((row) => [row.item_id, row.ticked_at]));
+  const storeLists = trip.status === 'draft' ? [] : toStoreLists(items, tickedAt);
   return {
     id: trip.id,
     status: trip.status,
     createdAt: trip.created_at,
     confirmedAt: trip.confirmed_at,
+    closedAt: trip.closed_at,
     items,
     notMatched,
     storeLists,
@@ -269,12 +289,20 @@ function toTripView(
 }
 
 /** Store lists in the fixed Store order, each with its Items in List order. */
-function toStoreLists(items: readonly TripItemView[]): StoreListView[] {
+function toStoreLists(items: readonly TripItemView[], tickedAt: ReadonlyMap<number, string | null>): StoreListView[] {
   const byStore = new Map<StoreCode, StoreListView>();
   for (const item of items) {
     const { store } = item.best;
     const list = byStore.get(store.code) ?? { store, items: [], totalCents: 0 };
-    list.items.push({ itemId: item.itemId, name: item.name, quantity: item.quantity, option: item.best });
+    const ticked = tickedAt.get(item.itemId) ?? null;
+    list.items.push({
+      itemId: item.itemId,
+      name: item.name,
+      quantity: item.quantity,
+      option: item.best,
+      ticked: ticked !== null,
+      tickedAt: ticked,
+    });
     list.totalCents += item.best.effectivePriceCents;
     byStore.set(store.code, list);
   }
