@@ -126,6 +126,86 @@ describe('Running List', () => {
     expect(res.body.items).toHaveLength(1);
   });
 
+  describe("swapping an Item's variant", () => {
+    const variants = [
+      aListing({ store: 'ah', storeListingId: 'hv-1l', name: 'Campina Halfvolle melk', sizeText: '1 l' }),
+      aListing({ store: 'ah', storeListingId: 'hv-15l', name: 'Campina Halfvolle melk', sizeText: '1,5 l' }),
+      aListing({ store: 'ah', storeListingId: 'bio-1l', name: 'Campina Biologische halfvolle melk', sizeText: '1 l' }),
+    ];
+
+    async function withVariants() {
+      const api = createTestApp({ listings: variants });
+      await api.post('/api/catalogue/import');
+      const results = (await api.get('/api/search?q=halfvolle%20melk')).body.results as Array<{
+        id: number;
+        name: string;
+        sizeText: string;
+      }>;
+      const id = (name: string, sizeText: string) => results.find((l) => l.name === name && l.sizeText === sizeText)!.id;
+      return {
+        api,
+        oneLitre: id('Campina Halfvolle melk', '1 l'),
+        oneAndAHalf: id('Campina Halfvolle melk', '1,5 l'),
+        bio: id('Campina Biologische halfvolle melk', '1 l'),
+      };
+    }
+
+    it('swaps the Product for another variant, keeping the quantity', async () => {
+      const { api, oneLitre, bio } = await withVariants();
+      const added = await api.post('/api/list/items', { listingId: oneLitre, quantity: 3 });
+
+      const swapped = await api.put(`/api/list/items/${added.body.id}/product`, { listingId: bio });
+      expect(swapped.status).toBe(200);
+
+      const list = await api.get('/api/list');
+      expect(list.body.items).toEqual([
+        expect.objectContaining({
+          id: added.body.id,
+          quantity: 3,
+          product: expect.objectContaining({ listingId: bio, name: 'Campina Biologische halfvolle melk' }),
+        }),
+      ]);
+    });
+
+    it('swaps to a different Pack size', async () => {
+      const { api, oneLitre, oneAndAHalf } = await withVariants();
+      const added = await api.post('/api/list/items', { listingId: oneLitre, quantity: 2 });
+
+      await api.put(`/api/list/items/${added.body.id}/product`, { listingId: oneAndAHalf });
+
+      const list = await api.get('/api/list');
+      expect(list.body.items).toEqual([
+        expect.objectContaining({ quantity: 2, product: expect.objectContaining({ sizeText: '1,5 l' }) }),
+      ]);
+    });
+
+    it('combines with the Item already on the List for that variant', async () => {
+      const { api, oneLitre, bio } = await withVariants();
+      const plain = await api.post('/api/list/items', { listingId: oneLitre, quantity: 2 });
+      await api.post('/api/list/items', { listingId: bio, quantity: 1 });
+
+      const swapped = await api.put(`/api/list/items/${plain.body.id}/product`, { listingId: bio });
+      expect(swapped.status).toBe(200);
+
+      const list = await api.get('/api/list');
+      expect(list.body.items).toEqual([
+        expect.objectContaining({ quantity: 3, product: expect.objectContaining({ listingId: bio }) }),
+      ]);
+    });
+
+    it('refuses a Product that is not in the catalogue, or an Item not on the List', async () => {
+      const { api, oneLitre, bio } = await withVariants();
+      const added = await api.post('/api/list/items', { listingId: oneLitre });
+
+      expect((await api.put(`/api/list/items/${added.body.id}/product`, { listingId: 999999 })).status).toBe(400);
+      expect((await api.put(`/api/list/items/${added.body.id}/product`, {})).status).toBe(400);
+      expect((await api.put('/api/list/items/424242/product', { listingId: bio })).status).toBe(404);
+      expect((await api.get('/api/list')).body.items).toEqual([
+        expect.objectContaining({ product: expect.objectContaining({ listingId: oneLitre }) }),
+      ]);
+    });
+  });
+
   describe('refuses', () => {
     it('a Product that is not in the catalogue', async () => {
       const api = await aShopper();

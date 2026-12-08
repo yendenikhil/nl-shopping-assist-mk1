@@ -3,7 +3,7 @@
  * there is exactly one List. Removed Items are kept (removed_at) but are no longer on the List.
  */
 import type { Clock } from '../../clock.ts';
-import type { Database } from '../../db/database.ts';
+import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 
 /**
@@ -82,6 +82,33 @@ export function setQuantity(db: Database, itemId: number, quantity: number): Ite
     .run(quantity, itemId);
   if (changes === 0) throw new UnknownItemError(`No Item ${itemId} on the List`);
   return getItem(db, itemId);
+}
+
+/**
+ * Swaps the Item's Product for another variant (brand, bio or not, Pack size), keeping its
+ * quantity. If that variant is already on the List as another Item, the two are combined into
+ * that Item, so a Product never appears twice.
+ */
+export function swapProduct(db: Database, clock: Clock, itemId: number, listingId: number): Item {
+  if (!findListingById(db, listingId)) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+
+  return transaction(db, () => {
+    const item = db
+      .prepare('SELECT id, kind, quantity FROM items WHERE id = ? AND removed_at IS NULL')
+      .get(itemId) as { id: number; kind: ItemRow['kind']; quantity: number } | undefined;
+    if (!item) throw new UnknownItemError(`No Item ${itemId} on the List`);
+
+    const twin = db
+      .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND kind = ? AND listing_id = ? AND id != ?')
+      .get(item.kind, listingId, itemId) as { id: number; quantity: number } | undefined;
+    if (twin) {
+      removeItem(db, clock, itemId);
+      return setQuantity(db, twin.id, Math.min(twin.quantity + item.quantity, MAX_QUANTITY));
+    }
+
+    db.prepare('UPDATE items SET listing_id = ? WHERE id = ?').run(listingId, itemId);
+    return getItem(db, itemId);
+  });
 }
 
 /** Takes the Item off the List. */

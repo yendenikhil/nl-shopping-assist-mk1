@@ -7,6 +7,7 @@ import {
   MAX_QUANTITY,
   removeItem,
   setQuantity,
+  swapProduct,
   UnknownItemError,
   UnknownProductError,
 } from './running-list.ts';
@@ -40,6 +41,17 @@ export function listRoutes(deps: AppDeps): Hono {
     try {
       const body = await jsonBody(c.req.raw);
       return c.json(setQuantity(deps.db, itemId(c.req.param('id')), parseQuantity(body.quantity)));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Swap an Item's Product for another variant, keeping its quantity: { listingId } */
+  routes.put('/list/items/:id/product', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
+      return c.json(swapProduct(deps.db, deps.clock, itemId(c.req.param('id')), body.listingId as number));
     } catch (error) {
       return errorResponse(error);
     }
