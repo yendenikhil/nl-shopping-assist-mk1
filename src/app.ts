@@ -1,0 +1,20 @@
+import { Hono } from 'hono';
+import type { AppDeps } from './deps.ts';
+import { catalogueRoutes } from './features/catalogue/routes.ts';
+
+/**
+ * Builds the HTTP app. Each feature area lives in src/features/<area>/ and exposes a
+ * `<area>Routes(deps)` Hono router; mount it here with one line, under /api/<area>-ish paths.
+ * Static frontend files are served by src/server.ts, so tests exercise the API only.
+ */
+export function createApp(deps: AppDeps): Hono {
+  const app = new Hono();
+
+  app.route('/api', catalogueRoutes(deps));
+
+  app.onError((error, c) => {
+    console.error(error);
+    return c.json({ error: error.message }, 500);
+  });
+  return app;
+}
