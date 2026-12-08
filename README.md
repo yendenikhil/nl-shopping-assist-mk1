@@ -1,0 +1,139 @@
+# NL Shopping Assist
+
+A household grocery List with cross-Store price comparison, for one household, running on a Raspberry Pi and reached over Tailscale (ADR-0003). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`. Spec: issue #1.
+
+## Run it
+
+Needs Node.js 22.18 or later. Node runs the TypeScript directly, so there is no build step. SQLite is Node's built-in `node:sqlite`, so nothing native has to compile on the Pi.
+
+```sh
+npm install
+npm run dev        # API + phone frontend + SQLite on http://localhost:3000, restarts on change
+npm run check      # typecheck + full test suite (what must stay green)
+```
+
+Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi).
+
+The catalogue starts empty. Fill it once:
+
+```sh
+npm run import:baseline                                                  # live Checkjebon dataset (~10 MB)
+npm run import:baseline -- --recording test/recordings/checkjebon-sample.json   # offline, 184 Listings
+```
+
+Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can connect), `DATABASE_PATH` (`data/shopping.db`, git-ignored).
+
+## Stack
+
+- **Backend**: TypeScript on Node, [Hono](https://hono.dev) for HTTP (`@hono/node-server`).
+- **Database**: SQLite through `node:sqlite` (`DatabaseSync`, synchronous).
+- **Frontend**: static HTML, CSS and plain ES modules in `public/`, with no framework and no build. It is phone first. There are no frontend tests in mk1.
+- **Tests**: Vitest.
+
+TypeScript runs through Node's type stripping, so source files must only use erasable syntax: no `enum`, no `namespace`, no constructor parameter properties. Import local files with their `.ts` extension. `tsconfig.json` enforces both rules.
+
+## Layout
+
+```
+migrations/                 one .sql file per schema change (see Migrations)
+public/                     frontend: index.html (search), styles.css, <page>.js per page
+src/
+  server.ts                 entry point: real deps, serves /api and public/
+  app.ts                    createApp(deps): mounts each feature router
+  config.ts                 env settings + productionDeps()
+  deps.ts                   AppDeps: { db, clock, priceSources }
+  clock.ts                  Clock interface, systemClock, FakeClock
+  stores.ts                 the Store codes in scope
+  db/                       openDatabase(), transaction(), migration runner
+  price-sources/
+    price-source.ts         THE price source interface (+ PriceSources wiring type)
+    checkjebon/             Baseline catalogue: parser + PriceSource implementation
+  features/<area>/          one folder per feature area
+    routes.ts               <area>Routes(deps): Hono router
+    *.ts                    the feature's logic and persistence
+  cli/                      one-off commands (import-baseline.ts)
+test/
+  support/                  test-app.ts, fake-price-source.ts, recordings.ts
+  recordings/               recorded real responses (Seam 2)
+  features/<area>/          API tests (Seam 1), mirroring src/features
+  price-sources/            parser and Connector tests (Seam 2)
+```
+
+### Adding a feature area
+
+1. Create `src/features/<area>/routes.ts` exporting `<area>Routes(deps: AppDeps): Hono`, and keep its logic in sibling files.
+2. Mount it with one line in `src/app.ts`: `app.route('/api', <area>Routes(deps));`.
+3. If it needs tables, add a migration file.
+4. If it needs a page, add `public/<page>.html` and `public/<page>.js`, and add a link to the `<nav>` in each page.
+5. Put its tests in `test/features/<area>/`.
+
+Read other areas' data through their modules (for example `src/features/catalogue/listings.ts`), not with raw SQL against their tables.
+
+### Migrations
+
+These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g. `202612080900_stores-and-listings.sql`). At startup, `openDatabase()` applies every file not yet recorded in `schema_migrations`, in file-name order, each in its own transaction. Files are tracked by name, so tickets built in parallel can each add one without conflict, and a file that sorts before one already applied still runs. To keep that safe:
+
+- Use the current time in the name, plus a slug specific to your ticket.
+- Never edit a migration after it has been merged. Add a new one instead.
+- Only depend on tables from migrations that are already merged, not on another in-flight ticket's migration.
+
+## The price source interface
+
+`src/price-sources/price-source.ts`. The Baseline catalogue and every Store Connector implement `PriceSource`:
+
+| method | meaning |
+|---|---|
+| `search(query)` | free-text search at the source |
+| `fetchListings(refs?)` | current Listings for those `{ store, storeListingId }` refs. With no refs it returns everything the source has, which is how the Baseline catalogue import gets the whole dataset |
+| `fetchOffers()` | Offers running now (the Baseline catalogue has none) |
+| `healthCheck()` | one cheap real request: `{ ok: true }` or `{ ok: false, error }` |
+
+The app receives its sources as `deps.priceSources` (`PriceSources` in the same file; add Connectors there). Nothing outside `src/price-sources/` and `src/config.ts` imports a concrete source. Prices are integer euro cents throughout.
+
+`CheckjebonPriceSource` (`src/price-sources/checkjebon/`) is the Baseline catalogue. `parseCheckjebonDataset` turns the raw `supermarkets.json` into `SourceListing`s. It derives a stable `storeListingId` per Store: AH `wi…`, Jumbo SKU+suffix, Vomar's trailing number, and the whole value for Dirk and Lidl. Listings are unique on `(store, storeListingId)`.
+
+## The clock
+
+Read time only through `deps.clock.now()`. `src/clock.ts` is the only file allowed to touch the system time, and `test/clock-guard.test.ts` fails if any other file calls `Date.now()`, `new Date()`, or SQL `CURRENT_TIMESTAMP`/`'now'`. Store timestamps as ISO 8601 strings.
+
+## Writing tests
+
+There are two seams (spec, Testing Decisions). Test behaviour a shopper would recognise, not tables or internal calls.
+
+**Seam 1, the HTTP API (the default).** `createTestApp()` builds the real app on a fresh in-memory SQLite database. Only the price sources (a `FakePriceSource`) and the clock (a `FakeClock`) are substituted.
+
+```ts
+import { expect, it } from 'vitest';
+import { aListing } from '../../support/fake-price-source.ts';
+import { createTestApp } from '../../support/test-app.ts';
+
+it('updates a Listing with the next day\'s price', async () => {
+  const api = createTestApp({
+    now: '2026-12-08T06:30:00Z',                       // injected clock start
+    listings: [aListing({ store: 'dirk', storeListingId: '1341', name: 'Campina Botergoud gezouten', priceCents: 355 })],
+  });
+  await api.post('/api/catalogue/import');
+
+  api.clock.set('2026-12-09T06:30:00Z');               // or api.clock.advanceDays(1)
+  api.baseline.listings = [aListing({ store: 'dirk', storeListingId: '1341', name: 'Campina Botergoud gezouten', priceCents: 329 })];
+  await api.post('/api/catalogue/import');
+
+  const res = await api.get('/api/search?q=botergoud');
+  expect(res.body.results).toEqual([expect.objectContaining({ priceCents: 329 })]);
+});
+```
+
+- `api.get/post/put/patch/delete(path, body?)` returns `{ status, body }` with the JSON already parsed.
+- `api.baseline` is the fake Baseline catalogue. Change its `listings` or `offers` between calls, or set `failWith = new Error(...)` to simulate an outage.
+- `aListing({ name, ...overrides })` fills in defaults, so a test only spells out what it cares about.
+- To run the real Checkjebon code over a recording, pass `baseline: new CheckjebonPriceSource({ download: async () => readRecording('checkjebon-sample.json') })`.
+
+**Seam 2, Connectors and parsers.** Raw recorded response in, Listings and Offers out (see `test/price-sources/checkjebon-parser.test.ts`). Put recordings in `test/recordings/` and load them with `readRecording(fileName)`. Tests never touch the network.
+
+## Search
+
+`GET /api/search?q=…` searches the names of every Store's Listings, which covers brands because the brand starts the name. Matching ignores case, accents and punctuation (`calve` finds `Calvé`, `coca-cola` finds `Coca cola`). Every query word must match a word in the name: exactly, as the start of a word, inside a word, or with one typo (two for words of 8 or more letters; not within the first three letters). Results are ranked by match quality, then shorter name, then price, and capped at 50.
+
+## Baseline catalogue import
+
+`POST /api/catalogue/import` (or `npm run import:baseline`) upserts one Listing per Store entry and returns `{ listings, created, updated }`. Re-running it creates no duplicates. If the download fails, nothing is written and the API answers 502.
