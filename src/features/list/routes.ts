@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import {
   addItem,
+  InvalidItemError,
+  type ItemKind,
   listItems,
   MAX_QUANTITY,
   removeItem,
@@ -16,13 +18,16 @@ export function listRoutes(deps: AppDeps): Hono {
   /** The shared List: GET /api/list -> { items }, oldest first. */
   routes.get('/list', (c) => c.json({ items: listItems(deps.db) }));
 
-  /** Add a Product picked from search: { listingId, quantity? } (quantity defaults to 1). */
+  /**
+   * Add a Product or Store brand item picked from search: { listingId, quantity?, kind? }.
+   * quantity defaults to 1; kind ('product' | 'store_brand') defaults to what the Listing is.
+   */
   routes.post('/list/items', async (c) => {
     try {
       const body = await jsonBody(c.req.raw);
       if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
       const quantity = body.quantity === undefined ? 1 : parseQuantity(body.quantity);
-      return c.json(addItem(deps.db, deps.clock, body.listingId as number, quantity), 201);
+      return c.json(addItem(deps.db, deps.clock, body.listingId as number, quantity, parseKind(body.kind)), 201);
     } catch (error) {
       return errorResponse(error);
     }
@@ -55,7 +60,7 @@ class BadRequestError extends Error {}
 
 function errorResponse(error: unknown): Response {
   if (error instanceof UnknownItemError) return Response.json({ error: error.message }, { status: 404 });
-  if (error instanceof UnknownProductError || error instanceof BadRequestError) {
+  if (error instanceof UnknownProductError || error instanceof InvalidItemError || error instanceof BadRequestError) {
     return Response.json({ error: error.message }, { status: 400 });
   }
   throw error;
@@ -72,6 +77,11 @@ function parseQuantity(value: unknown): number {
     throw new BadRequestError(`quantity must be a whole number from 1 to ${MAX_QUANTITY}`);
   }
   return value;
+}
+
+function parseKind(value: unknown): ItemKind | undefined {
+  if (value === undefined || value === 'product' || value === 'store_brand') return value;
+  throw new BadRequestError("kind must be 'product' or 'store_brand'");
 }
 
 function itemId(param: string): number {

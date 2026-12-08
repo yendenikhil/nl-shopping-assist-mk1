@@ -5,6 +5,7 @@
 import type { Clock } from '../../clock.ts';
 import type { Database } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
+import { isStoreBrand } from '../catalogue/store-brand.ts';
 
 /**
  * A Product as an Item refers to it. Until Matching introduces Products, the Listing the
@@ -19,11 +20,7 @@ export interface ProductRef {
   url: string;
 }
 
-/**
- * An Item for a chosen Product. Items are discriminated on `kind` so a Store brand item
- * (`kind: 'store_brand'`) can join the union, and an optional fallback Product can be added
- * as a field, without reshaping this one (#13).
- */
+/** An Item for a chosen Product, compared across Stores. */
 export interface ProductItem {
   id: number;
   kind: 'product';
@@ -33,16 +30,34 @@ export interface ProductItem {
   addedAt: string;
 }
 
-export type Item = ProductItem;
+/**
+ * A Store brand item (GLOSSARY): a Store's own-label Listing, pinned to that Store and never
+ * compared, so it carries its `listing` and `store` rather than a Product.
+ */
+export interface StoreBrandItem {
+  id: number;
+  kind: 'store_brand';
+  store: Listing['store'];
+  listing: ProductRef;
+  quantity: number;
+  /** When the Item was put on the List (ISO 8601). */
+  addedAt: string;
+}
+
+/** Discriminated on `kind`. */
+export type Item = ProductItem | StoreBrandItem;
+export type ItemKind = Item['kind'];
 
 export const MAX_QUANTITY = 99;
 
 export class UnknownProductError extends Error {}
+/** The request contradicts what the Item or Listing is (e.g. a Store brand Listing as a Product). */
+export class InvalidItemError extends Error {}
 export class UnknownItemError extends Error {}
 
 interface ItemRow {
   id: number;
-  kind: 'product';
+  kind: ItemKind;
   listing_id: number;
   quantity: number;
   added_at: string;
@@ -59,20 +74,36 @@ export function listItems(db: Database): Item[] {
 }
 
 /**
- * Puts a Product on the List. If it is already on the List, its quantity goes up instead of
- * the Product appearing twice.
+ * Puts a Product, or a Store brand item, on the List. If that Listing is already on the List,
+ * its quantity goes up instead of it appearing twice.
+ *
+ * The kind follows from the Listing: a recognised own label (`isStoreBrand`) becomes a Store
+ * brand item. `kind: 'store_brand'` marks an own label the name doesn't give away (Lidl's
+ * `Verse halfvolle melk`); a recognised own label can't be added as a compared Product.
  */
-export function addItem(db: Database, clock: Clock, listingId: number, quantity: number): Item {
-  if (!findListingById(db, listingId)) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+export function addItem(
+  db: Database,
+  clock: Clock,
+  listingId: number,
+  quantity: number,
+  requestedKind?: ItemKind,
+): Item {
+  const listing = findListingById(db, listingId);
+  if (!listing) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+  const storeBrand = isStoreBrand(listing.store.code, listing.name);
+  if (storeBrand && requestedKind === 'product') {
+    throw new InvalidItemError(`${listing.name} is a Store brand item of ${listing.store.name}; it is never compared`);
+  }
+  const kind: ItemKind = storeBrand ? 'store_brand' : (requestedKind ?? 'product');
 
   const existing = db
-    .prepare("SELECT id, quantity FROM items WHERE removed_at IS NULL AND kind = 'product' AND listing_id = ?")
+    .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND listing_id = ?')
     .get(listingId) as { id: number; quantity: number } | undefined;
   if (existing) return setQuantity(db, existing.id, Math.min(existing.quantity + quantity, MAX_QUANTITY));
 
   const { lastInsertRowid } = db
-    .prepare("INSERT INTO items (kind, listing_id, quantity, added_at) VALUES ('product', ?, ?, ?)")
-    .run(listingId, quantity, clock.now().toISOString());
+    .prepare('INSERT INTO items (kind, listing_id, quantity, added_at) VALUES (?, ?, ?, ?)')
+    .run(kind, listingId, quantity, clock.now().toISOString());
   return getItem(db, Number(lastInsertRowid));
 }
 
@@ -98,20 +129,21 @@ function getItem(db: Database, itemId: number): Item {
 }
 
 function toItem(db: Database, row: ItemRow): Item {
-  const listing = findListingById(db, row.listing_id);
-  if (!listing) throw new Error(`Item ${row.id} refers to missing Listing ${row.listing_id}`);
+  const listing = productRef(db, row.listing_id);
+  const common = { id: row.id, quantity: row.quantity, addedAt: row.added_at };
+  if (row.kind === 'store_brand') return { ...common, kind: 'store_brand', store: listing.store, listing };
+  return { ...common, kind: 'product', product: listing };
+}
+
+function productRef(db: Database, listingId: number): ProductRef {
+  const listing = findListingById(db, listingId);
+  if (!listing) throw new Error(`An Item refers to missing Listing ${listingId}`);
   return {
-    id: row.id,
-    kind: row.kind,
-    product: {
-      listingId: listing.id,
-      name: listing.name,
-      sizeText: listing.sizeText,
-      store: listing.store,
-      priceCents: listing.priceCents,
-      url: listing.url,
-    },
-    quantity: row.quantity,
-    addedAt: row.added_at,
+    listingId: listing.id,
+    name: listing.name,
+    sizeText: listing.sizeText,
+    store: listing.store,
+    priceCents: listing.priceCents,
+    url: listing.url,
   };
 }
