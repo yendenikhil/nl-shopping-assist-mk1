@@ -134,6 +134,15 @@ it('updates a Listing with the next day\'s price', async () => {
 
 `GET /api/search?q=…` searches the names of every Store's Listings, which covers brands because the brand starts the name. Matching ignores case, accents and punctuation (`calve` finds `Calvé`, `coca-cola` finds `Coca cola`). Every query word must match a word in the name: exactly, as the start of a word, inside a word, or with one typo (two for words of 8 or more letters; not within the first three letters). Results are ranked by match quality, then shorter name, then price, and capped at 50.
 
+## Pack size and Unit price
+
+Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 'piece', text }`, the total with multipacks multiplied out), `unitPrice` (`{ cents, per: 'kg' | 'l' | 'piece' }`) and `comparable`. Both are computed when a Listing is read (`src/features/catalogue/pack-size.ts`, `listingPackSize`), not stored, so improving the parser needs no migration.
+
+- Reads g/kg/ml/cl/l and stuks in the spellings Checkjebon uses (`gr.`, `GRM`, `KILO`, `Mililiters`, `lt`, `ST`, `330GR`…), Dutch decimal commas, nested multipacks (`4 x 6 x 330 ml`) and packaging notes (`• Zonder doos`, `- met doos`).
+- An empty size string falls back to a size at the very end of the name (Jumbo: `… Roomboter 250 g`).
+- If the name's size and the size string are both mass, or both volume, and they disagree (Jumbo's `8 x 1.5 liter` case named `… 1,5 L`), the Pack size is unknown.
+- Anything else (`per stuk`, `ca. 500 g`, `los per kilo`, `2 pers | 30 min`, `20 wasbeurten`, `. CL`, empty) gives `packSize: null`, `unitPrice: null`, `comparable: false`. The Listing still appears in search, marked "not comparable".
+
 ## Baseline catalogue import
 
 `POST /api/catalogue/import` (or `npm run import:baseline`) upserts one Listing per Store entry and returns `{ listings, created, updated }`. Re-running it creates no duplicates. If the download fails, nothing is written and the API answers 502.

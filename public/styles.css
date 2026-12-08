@@ -124,4 +124,16 @@ main {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  text-align: right;
+}
+
+.unit-price {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.unit-price.not-comparable {
+  font-style: italic;
 }
