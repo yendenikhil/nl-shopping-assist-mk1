@@ -13,7 +13,7 @@ import { productListings } from '../catalogue/products.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { findItem, type Item, listItems } from '../list/running-list.ts';
-import { type Assignment, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
+import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
 
 export type TripStatus = 'draft' | 'confirmed';
@@ -39,8 +39,8 @@ export interface TripItemView {
   quantity: number;
   /** The option the Item is assigned to. */
   best: OptionView;
-  /** Why it went to that Store: 'cheapest' or 'store_brand'. */
-  reason: string;
+  /** Why it went to that Store. */
+  reason: AssignmentReason;
   /** Every option, best first (just the frozen one once the Trip is confirmed). */
   options: OptionView[];
 }
@@ -111,11 +111,13 @@ export function confirmTrip(db: Database, clock: Clock, tripId: number): TripVie
 
   transaction(db, () => {
     const freeze = db.prepare(
-      `UPDATE trip_items SET listing_id = ?, store = ?, product = ?, price_cents = ?, effective_price_cents = ?
+      `UPDATE trip_items
+       SET listing_id = ?, store = ?, product = ?, reason = ?, price_cents = ?, effective_price_cents = ?
        WHERE trip_id = ? AND item_id = ?`,
     );
-    for (const { itemId, best } of trip.items) {
-      freeze.run(best.listingId, best.store.code, best.product, best.priceCents, best.effectivePriceCents, tripId, itemId);
+    for (const { itemId, best, reason } of trip.items) {
+      const { listingId, store, product, priceCents, effectivePriceCents } = best;
+      freeze.run(listingId, store.code, product, reason, priceCents, effectivePriceCents, tripId, itemId);
     }
     db.prepare("UPDATE trips SET status = 'confirmed', confirmed_at = ? WHERE id = ?").run(
       clock.now().toISOString(),
@@ -154,6 +156,7 @@ interface TripItemRow {
   quantity: number;
   listing_id: number | null;
   product: Option['product'] | null;
+  reason: AssignmentReason | null;
   price_cents: number | null;
   effective_price_cents: number | null;
 }
@@ -161,7 +164,7 @@ interface TripItemRow {
 function tripItemRows(db: Database, tripId: number): TripItemRow[] {
   return db
     .prepare(
-      `SELECT item_id, quantity, listing_id, product, price_cents, effective_price_cents
+      `SELECT item_id, quantity, listing_id, product, reason, price_cents, effective_price_cents
        FROM trip_items WHERE trip_id = ? ORDER BY id`,
     )
     .all(tripId) as unknown as TripItemRow[];
@@ -207,7 +210,7 @@ function frozenAssignments(db: Database, rows: readonly TripItemRow[]): Assignme
       product: row.product,
       effectivePriceCents: row.effective_price_cents,
     };
-    return { itemId: row.item_id, status: 'assigned', option, reason: 'cheapest', options: [option] };
+    return { itemId: row.item_id, status: 'assigned', option, reason: row.reason ?? 'cheapest', options: [option] };
   });
 }
 

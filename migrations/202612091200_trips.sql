@@ -24,6 +24,8 @@ CREATE TABLE trip_items (
   store TEXT REFERENCES stores (code),
   -- 'chosen' or 'fallback': which of the Item's Products is bought.
   product TEXT CHECK (product IN ('chosen', 'fallback')),
+  -- Why the Item went to that Store, e.g. 'cheapest' or 'store_brand'.
+  reason TEXT,
   price_cents INTEGER,
   effective_price_cents INTEGER,
   UNIQUE (trip_id, item_id)
