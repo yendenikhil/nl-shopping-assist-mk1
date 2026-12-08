@@ -32,15 +32,22 @@ spellings(['st', 'stk', 'stuk', 'stuks', 'piece', 'pieces'], 'piece', 1);
 
 /** A number with a Dutch decimal comma or a decimal point: `1,5`, `1.5`, `330`. */
 const NUMBER = String.raw`\d+(?:[.,]\d+)?`;
-const SINGLE = new RegExp(String.raw`^(${NUMBER})\s*([a-z]+)\.?$`, 'i');
+/**
+ * Optional multipack counts (`6 x`, `4 x 6 x`, `3x`, `6 ×`), then one amount and its unit,
+ * then an optional trailing dot. `6 x 1,5 l` → counts `6 x `, amount `1,5`, unit `l`.
+ */
+const PACK = new RegExp(String.raw`^((?:\d+\s*[x×*]\s*)*)(${NUMBER})\s*([a-z]+)\.?$`, 'i');
+/** Packaging notes after the size: `6 x 1 L • Zonder doos`, `12 x 10 st - met doos`. */
+const PACKAGING_NOTE = /\s*(?:•|\s-\s).*$/;
 
 export function parsePackSize(sizeText: string): PackSize | null {
-  const text = sizeText.trim();
-  const match = SINGLE.exec(text);
+  const text = sizeText.trim().replace(/\s+/g, ' ');
+  const match = PACK.exec(text.replace(PACKAGING_NOTE, ''));
   if (!match) return null;
-  const unit = UNITS.get(match[2]!.toLowerCase());
+  const unit = UNITS.get(match[3]!.toLowerCase());
   if (!unit) return null;
-  return { amount: round(parseNumber(match[1]!) * unit.factor), unit: unit.unit, text };
+  const count = (match[1]!.match(/\d+/g) ?? []).reduce((product, n) => product * Number(n), 1);
+  return { amount: round(count * parseNumber(match[2]!) * unit.factor), unit: unit.unit, text };
 }
 
 function parseNumber(text: string): number {

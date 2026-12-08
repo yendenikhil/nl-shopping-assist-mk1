@@ -62,4 +62,38 @@ describe('Pack size and Unit price in search results', () => {
     expect(result.packSize).toMatchObject(packSize);
     expect(result.unitPrice).toEqual(expected);
   });
+
+  it.each([
+    ['1,5 l', 279, 1500, { cents: 186, per: 'l' }],
+    ['0,75 l', 600, 750, { cents: 800, per: 'l' }],
+    ['3,96 liter', 1188, 3960, { cents: 300, per: 'l' }],
+    ['1,1 kilo', 1100, 1100, { cents: 1000, per: 'kg' }],
+    ['217,5 g', 435, 217.5, { cents: 2000, per: 'kg' }],
+    ['1,5L', 300, 1500, { cents: 200, per: 'l' }],
+    ['1.5 L', 279, 1500, { cents: 186, per: 'l' }],
+  ] as const)('reads the Dutch decimal comma (and the point) in %j', async (sizeText, priceCents, amount, expected) => {
+    const result = await searched({ sizeText, priceCents });
+    expect(result.packSize?.amount).toBe(amount);
+    expect(result.unitPrice).toEqual(expected);
+  });
+
+  it.each([
+    ['6 x 1,5 l', 1500, { amount: 9000, unit: 'ml' }, { cents: 167, per: 'l' }],
+    ['6 × 1.5 L', 1500, { amount: 9000, unit: 'ml' }, { cents: 167, per: 'l' }],
+    ['24 x 0,33 l', 1955, { amount: 7920, unit: 'ml' }, { cents: 247, per: 'l' }],
+    ['24 x 330 ml', 1979, { amount: 7920, unit: 'ml' }, { cents: 250, per: 'l' }],
+    ['4x 0,33 l', 400, { amount: 1320, unit: 'ml' }, { cents: 303, per: 'l' }],
+    ['3 X 8 g', 120, { amount: 24, unit: 'g' }, { cents: 5000, per: 'kg' }],
+    ['5 x 70gr', 350, { amount: 350, unit: 'g' }, { cents: 1000, per: 'kg' }],
+    ['12x33cl', 1188, { amount: 3960, unit: 'ml' }, { cents: 300, per: 'l' }],
+    ['4 x 6 x 330 ml', 2400, { amount: 7920, unit: 'ml' }, { cents: 303, per: 'l' }],
+    ['6 x 1 L • Zonder doos', 3589, { amount: 6000, unit: 'ml' }, { cents: 598, per: 'l' }],
+    ['12 x 10 st - met doos', 1200, { amount: 120, unit: 'piece' }, { cents: 10, per: 'piece' }],
+    ['6 x 2 x 500 g • Zonder doos', 1200, { amount: 6000, unit: 'g' }, { cents: 200, per: 'kg' }],
+    ['2 x 6 stuks', 300, { amount: 12, unit: 'piece' }, { cents: 25, per: 'piece' }],
+  ] as const)('multiplies out the multipack %j', async (sizeText, priceCents, packSize, expected) => {
+    const result = await searched({ sizeText, priceCents });
+    expect(result.packSize).toMatchObject(packSize);
+    expect(result.unitPrice).toEqual(expected);
+  });
 });
