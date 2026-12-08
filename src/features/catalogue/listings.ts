@@ -84,3 +84,11 @@ export function toListing(row: ListingRow): Listing {
 function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
+
+/** The Listing with this id, or undefined if there is none. */
+export function findListingById(db: Database, id: number): Listing | undefined {
+  const row = db
+    .prepare(`SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store WHERE l.id = ?`)
+    .get(id) as unknown as ListingRow | undefined;
+  return row && toListing(row);
+}
