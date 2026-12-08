@@ -14,6 +14,8 @@ export interface ProductRef {
   listingId: number;
   name: string;
   sizeText: string;
+  /** Parsed Pack size; null when the size can't be read reliably. */
+  packSize: Listing['packSize'];
   store: Listing['store'];
   priceCents: number;
   url: string;
@@ -134,6 +136,7 @@ function toItem(db: Database, row: ItemRow): Item {
       listingId: listing.id,
       name: listing.name,
       sizeText: listing.sizeText,
+      packSize: listing.packSize,
       store: listing.store,
       priceCents: listing.priceCents,
       url: listing.url,

@@ -175,7 +175,10 @@ describe('Running List', () => {
 
       const list = await api.get('/api/list');
       expect(list.body.items).toEqual([
-        expect.objectContaining({ quantity: 2, product: expect.objectContaining({ sizeText: '1,5 l' }) }),
+        expect.objectContaining({
+          quantity: 2,
+          product: expect.objectContaining({ sizeText: '1,5 l', packSize: expect.objectContaining({ amount: 1500, unit: 'ml' }) }),
+        }),
       ]);
     });
 
