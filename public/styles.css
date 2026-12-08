@@ -188,6 +188,34 @@ main {
   color: var(--muted);
 }
 
+.previously-added {
+  display: inline-block;
+  margin-top: 0.2rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.4rem;
+  background: #e3f1dc;
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+
+/* An Item's name is a button: tap it to swap the variant. */
+.name.swap {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 0.2em;
+}
+
+.search-bar.swapping input {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+}
+
 @media (max-width: 24rem) {
   .item {
     grid-template-columns: 1fr auto auto;

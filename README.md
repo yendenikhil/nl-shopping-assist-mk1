@@ -171,13 +171,19 @@ journalctl -u nl-shopping-assist-import.service -n 20     # last result, e.g. "6
 
 ## Running List
 
-One shared List, no login (ADR-0003). Page: `public/list.html` (search to add, − / + quantity, × to remove). Code: `src/features/list/`.
+One shared List, no login (ADR-0003). Page: `public/list.html` (type to get autocomplete and tap to add, tap an Item's name to swap its variant, − / + quantity, × to remove). Code: `src/features/list/`.
 
 | request | does |
 |---|---|
 | `GET /api/list` | `{ items }`, oldest first |
 | `POST /api/list/items` `{ listingId, quantity? }` | adds the Product (quantity defaults to 1); if it is already on the List its quantity goes up. 201 with the Item; 400 for an unknown Product or bad quantity |
+| `GET /api/list/autocomplete?q=…` | `{ suggestions }`: up to 8 candidate Products (Listings plus `previouslyAdded`) |
 | `PATCH /api/list/items/:id` `{ quantity }` | sets the quantity (whole number 1–99) |
+| `PUT /api/list/items/:id/product` `{ listingId }` | swaps the Item's Product for another variant, keeping its quantity. If that variant is already on the List, the two Items combine into that one. 400 for an unknown Product, 404 if the Item is not on the List |
 | `DELETE /api/list/items/:id` | takes the Item off the List (204; 404 if not on it) |
 
-An Item is `{ id, kind: 'product', product: { listingId, name, sizeText, store, priceCents, url }, quantity, addedAt }`. Until Matching introduces Products, the Listing picked from search stands in for its Product. `kind` is a discriminator: a Store brand item joins as another `kind`, and a fallback Product as an extra field (#13). Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`.
+An Item is `{ id, kind: 'product', product: { listingId, name, sizeText, packSize, store, priceCents, url }, quantity, addedAt }`. Until Matching introduces Products, the Listing picked from search stands in for its Product. `kind` is a discriminator: a Store brand item joins as another `kind`, and a fallback Product as an extra field (#13). Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`.
+
+### Autocomplete
+
+`GET /api/list/autocomplete` runs the same fuzzy search as `/api/search` (no LLM, ADR-0004), then puts every matching Product that has ever been an Item (on the List now, removed or bought) ahead of all other results, keeping search order within each group. It returns the top 8. An unbranded description such as `melk bio` gives candidate Products across brands, and the shopper picks one exact variant (brand, bio or not, Pack size) to add. The query is matched against Dutch catalogue names, so `milk` does not find `melk`. A Product that was swapped away no longer counts as added before.
