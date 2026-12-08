@@ -1,0 +1,22 @@
+# Daily Baseline catalogue import (one download of the Checkjebon dataset). Started by
+# nl-shopping-assist-import.timer; safe to start by hand at any time (idempotent per day).
+# Setup: see "Daily import on the Pi" in README.md. Adjust User and WorkingDirectory.
+[Unit]
+Description=NL Shopping Assist: import the Baseline catalogue
+Wants=network-online.target
+After=network-online.target
+# At most 4 attempts (1 + 3 retries) within 2 hours, then give up until tomorrow.
+StartLimitIntervalSec=2h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/nl-shopping-assist
+Environment=DATABASE_PATH=data/shopping.db
+ExecStart=/usr/bin/env node src/cli/import-baseline.ts
+# A failed download exits non-zero and leaves existing Listings and prices untouched.
+# Retry later in the morning in case GitHub or the network is briefly down.
+Restart=on-failure
+RestartSec=20min
+TimeoutStartSec=10min
