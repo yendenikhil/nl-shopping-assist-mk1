@@ -1,4 +1,5 @@
-// List page: the shared running List. Search to add a Product, then change quantities or remove.
+// List page: the shared running List. Search to add a Product or Store brand item, then change
+// quantities, set a fallback Product, or remove.
 const form = document.querySelector('#add-form');
 const input = document.querySelector('#add-input');
 const addStatus = document.querySelector('#add-status');
@@ -6,11 +7,14 @@ const addResults = document.querySelector('#add-results');
 const listStatus = document.querySelector('#list-status');
 const itemsEl = document.querySelector('#items');
 const itemCount = document.querySelector('#item-count');
+const storeBrandBox = document.querySelector('#add-store-brand');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const MAX_QUANTITY = 99;
 let debounce;
 let latestQuery = '';
+// The Item whose fallback Product the shopper is picking from search, or null when adding.
+let fallbackFor = null;
 
 input.addEventListener('input', () => {
   clearTimeout(debounce);
@@ -48,7 +52,8 @@ async function search(query) {
   try {
     const { results } = await api('GET', `/api/search?q=${encodeURIComponent(query)}`);
     if (query !== latestQuery) return;
-    addStatus.textContent = results.length ? 'Tap a product to add it' : 'No products found';
+    const prompt = fallbackFor ? `Tap the fallback for ${itemListing(fallbackFor).name}` : 'Tap a product to add it';
+    addStatus.textContent = results.length ? prompt : 'No products found';
     addResults.replaceChildren(...results.map(renderSearchResult));
   } catch (error) {
     addStatus.textContent = `Search failed: ${error.message}`;
@@ -67,14 +72,24 @@ function renderSearchResult(listing) {
   );
   button.addEventListener('click', async () => {
     try {
-      await api('POST', '/api/list/items', { listingId: listing.id, quantity: 1 });
+      if (fallbackFor) {
+        await api('PATCH', `/api/list/items/${fallbackFor.id}`, { fallbackListingId: listing.id });
+        addStatus.textContent = `Fallback set: ${listing.name}`;
+        fallbackFor = null;
+      } else {
+        const body = { listingId: listing.id, quantity: 1 };
+        if (storeBrandBox.checked) body.kind = 'store_brand';
+        const item = await api('POST', '/api/list/items', body);
+        addStatus.textContent = item.kind === 'store_brand' ? `Added ${listing.name} (Store brand)` : `Added ${listing.name}`;
+      }
       input.value = '';
       latestQuery = '';
+      storeBrandBox.checked = false;
       addResults.replaceChildren();
-      addStatus.textContent = `Added ${listing.name}`;
+      input.placeholder = 'Add a product, e.g. campina boter';
       await loadList();
     } catch (error) {
-      addStatus.textContent = `Could not add: ${error.message}`;
+      addStatus.textContent = `Could not ${fallbackFor ? 'set the fallback' : 'add'}: ${error.message}`;
     }
   });
   li.append(button);
@@ -96,7 +111,7 @@ function renderItem(item) {
   const li = document.createElement('li');
   li.className = 'result item';
 
-  const { product } = item;
+  const product = itemListing(item);
   const quantity = document.createElement('div');
   quantity.className = 'stepper';
   const minus = stepButton('−', `One less ${product.name}`, item.quantity <= 1, () => setQuantity(item, item.quantity - 1));
@@ -113,8 +128,57 @@ function renderItem(item) {
   remove.setAttribute('aria-label', `Remove ${product.name}`);
   remove.addEventListener('click', () => removeItem(item));
 
-  li.append(storeBadge(product.store), nameWithSize(product.name, product.sizeText), quantity, remove);
+  const name = nameWithSize(product.name, product.sizeText);
+  name.append(item.kind === 'store_brand' ? note(`Store brand, only at ${item.store.name}`) : fallbackNote(item));
+  li.append(storeBadge(product.store), name, quantity, remove);
   return li;
+}
+
+/** The Listing an Item stands for: its chosen Product, or its Store brand Listing. */
+function itemListing(item) {
+  return item.kind === 'store_brand' ? item.listing : item.product;
+}
+
+function note(text) {
+  const el = document.createElement('span');
+  el.className = 'note';
+  el.textContent = text;
+  return el;
+}
+
+/** "Fallback: …" with a clear button, or a button to pick one from search. */
+function fallbackNote(item) {
+  const el = note(item.fallback ? `Fallback: ${item.fallback.store.name} ${item.fallback.name} ${item.fallback.sizeText}` : '');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link';
+  if (item.fallback) {
+    button.textContent = 'clear';
+    button.setAttribute('aria-label', `Clear the fallback for ${item.product.name}`);
+    button.addEventListener('click', () => setFallback(item, null));
+  } else {
+    button.textContent = '+ fallback';
+    button.setAttribute('aria-label', `Pick a fallback for ${item.product.name}`);
+    button.addEventListener('click', () => {
+      fallbackFor = item;
+      input.placeholder = `Search a fallback for ${item.product.name}`;
+      addStatus.textContent = `Search above for a fallback for ${item.product.name}`;
+      addResults.replaceChildren();
+      input.value = '';
+      input.focus();
+    });
+  }
+  el.append(' ', button);
+  return el;
+}
+
+async function setFallback(item, fallbackListingId) {
+  try {
+    await api('PATCH', `/api/list/items/${item.id}`, { fallbackListingId });
+  } catch (error) {
+    listStatus.textContent = `Could not change the fallback: ${error.message}`;
+  }
+  await loadList();
 }
 
 function stepButton(label, ariaLabel, disabled, onClick) {

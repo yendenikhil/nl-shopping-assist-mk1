@@ -163,10 +163,10 @@ function getItem(db: Database, itemId: number): Item {
 
 function toItem(db: Database, row: ItemRow): Item {
   const listing = productRef(db, row.listing_id);
-  const common = { id: row.id, quantity: row.quantity, addedAt: row.added_at };
-  if (row.kind === 'store_brand') return { ...common, kind: 'store_brand', store: listing.store, listing };
+  const { id, quantity, added_at: addedAt } = row;
+  if (row.kind === 'store_brand') return { id, kind: 'store_brand', store: listing.store, listing, quantity, addedAt };
   const fallback = row.fallback_listing_id === null ? null : productRef(db, row.fallback_listing_id);
-  return { ...common, kind: 'product', product: listing, fallback };
+  return { id, kind: 'product', product: listing, fallback, quantity, addedAt };
 }
 
 function productRef(db: Database, listingId: number): ProductRef {
