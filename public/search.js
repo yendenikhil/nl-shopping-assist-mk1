@@ -1,4 +1,5 @@
 // Search page: queries GET /api/search as the shopper types and lists Store, name, Pack size, price and Unit price.
+// Listings of the same Product at several Stores are shown together, cheapest first.
 const form = document.querySelector('#search-form');
 const input = document.querySelector('#search-input');
 const status = document.querySelector('#search-status');
@@ -31,13 +32,27 @@ async function search(query) {
   try {
     const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const { results } = await res.json();
+    const { products } = await res.json();
     if (query !== latestQuery) return; // a newer search is on its way
-    status.textContent = results.length ? `${results.length} results` : 'No products found';
-    list.replaceChildren(...results.map(renderListing));
+    status.textContent = products.length ? `${products.length} products` : 'No products found';
+    list.replaceChildren(...products.map(renderProduct));
   } catch (error) {
     status.textContent = `Search failed: ${error.message}`;
   }
+}
+
+function renderProduct(product) {
+  if (product.listings.length === 1) return renderListing(product.listings[0]);
+  const li = document.createElement('li');
+  li.className = 'product-group';
+  const title = document.createElement('p');
+  title.className = 'product-name';
+  title.textContent = `${product.name} · ${product.listings.length} stores`;
+  const listings = document.createElement('ul');
+  listings.className = 'results';
+  listings.append(...product.listings.map(renderListing));
+  li.append(title, listings);
+  return li;
 }
 
 function renderListing(listing) {
