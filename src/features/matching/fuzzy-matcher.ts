@@ -10,18 +10,8 @@
 import { editDistance } from '../catalogue/search.ts';
 import { normaliseForSearch } from '../catalogue/search-text.ts';
 import { listingPackSize, type PackSize } from '../catalogue/pack-size.ts';
+import { isStoreBrand } from '../catalogue/store-brand.ts';
 import type { ListingFeatures, MatchableListing, MatchDifference, Matcher, MatchVerdict } from './matcher.ts';
-
-/** Store brands, as name prefixes (normalised). Their Listings are Store brand items: never matched. */
-const STORE_BRANDS = [
-  'ah', 'jumbo', 'dirk', '1 de beste', 'lidl', 'vomar',
-  // Lidl own labels
-  'milbona', 'pilos', 'combino', 'freeway', 'solevita', 'cien', 'w5', 'favorina', 'crivit', 'silvercrest',
-  'deluxe', 'fairglobe', 'chef select', 'dulano', 'vitasia', 'snack day', 'tower gate', 'sondey', 'mcennedy',
-  'alesto', 'envia', 'linessa', 'baresa', 'italiamo', 'trattoria alfredo', 'perlenbacher', 'kania', 'formil',
-];
-/** Dirk's `Bio+` normalises to `bio`, so it is recognised before normalising. */
-const RAW_STORE_BRAND_PREFIXES = ['bio+'];
 
 /** Name words that state an attribute, to the attribute. */
 const ATTRIBUTE_WORDS = new Map<string, string>([
@@ -76,10 +66,8 @@ function readName(listing: MatchableListing): ReadName | null {
 }
 
 function readNameUncached(listing: MatchableListing): ReadName | null {
+  if (isStoreBrand(listing.store, listing.name)) return null;
   const lower = listing.name.toLowerCase().trim();
-  if (RAW_STORE_BRAND_PREFIXES.some((prefix) => lower.startsWith(prefix))) return null;
-  const normalisedName = normaliseForSearch(lower);
-  if (STORE_BRANDS.some((brand) => normalisedName === brand || normalisedName.startsWith(`${brand} `))) return null;
 
   const attributes = new Set<string>();
   const withoutPercentages = lower.replace(PERCENTAGE, (_, n: string) => {

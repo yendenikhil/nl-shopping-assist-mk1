@@ -155,16 +155,15 @@ describe('Matching the same Product across Stores', () => {
   it('never matches Store brand items', async () => {
     const groups = await productsFor(
       [
+        aListing({ store: 'dirk', name: "G'woon Halfvolle melk", sizeText: '1 liter' }),
+        aListing({ store: 'vomar', name: "G'woon Halfvolle melk", sizeText: '1 liter' }),
         aListing({ store: 'ah', name: 'AH Halfvolle melk', sizeText: '1 l' }),
-        aListing({ store: 'jumbo', name: 'AH Halfvolle melk', sizeText: '1 l' }),
-        aListing({ store: 'dirk', name: '1 de Beste Halfvolle melk', sizeText: '1 liter' }),
-        aListing({ store: 'lidl', name: '1 de Beste Halfvolle melk', sizeText: '1 liter' }),
       ],
       'halfvolle melk',
     );
 
-    expect(groups.map((g) => g.productId)).toEqual([null, null, null, null]);
-    expect(storesPerProduct(groups).sort()).toEqual([['ah'], ['dirk'], ['jumbo'], ['lidl']]);
+    expect(groups.map((g) => g.productId)).toEqual([null, null, null]);
+    expect(storesPerProduct(groups).sort()).toEqual([['ah'], ['dirk'], ['vomar']]);
   });
 
   it('never links two Listings of the same Store into one Product', async () => {
