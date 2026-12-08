@@ -297,7 +297,7 @@ A Trip is `{ id, status: 'draft' | 'confirmed', createdAt, confirmedAt, items, n
 
 An engine Item is `{ itemId, kind, quantity, productListings, fallbackListings }`, built by `toEngineItem` in `trips.ts`:
 
-- `productListings` comes from `productListings(db, listingId)` in `src/features/catalogue/products.ts`. Before Matching it is the Item's own Listing, or nothing if that Listing is no longer sold. #14 changes only that function, to return the matched Listings at every Store.
+- `productListings` comes from `productListings(db, listingId)` in `src/features/catalogue/products.ts`: the Listings of the Item's Product (`findListingsOfProducts` on `listing.productId`) at every Store that still sells it. A Store brand Listing has no Product, so it is just that Listing.
 - `fallbackListings` is `productListings` of the Item's fallback Product, or empty when it has none.
 - A Store brand item gets only its own Listing at its own Store (while sold), and no fallback.
 

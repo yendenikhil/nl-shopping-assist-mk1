@@ -181,10 +181,25 @@ describe('Validation of Store brand items and fallback Products', () => {
   });
 });
 
-// Listings of one Product at several Stores arrive with Matching (#14). The engine already ranks
-// them (README, Validation and Trips); #14 turns this into a test.
-describe('Validation once Matching exists', () => {
-  it.todo("ranks an Item's options by Effective price and assigns it to the cheapest Store (#14)");
+describe('Validation across Stores', () => {
+  it("ranks an Item's options by Effective price and assigns it to the cheapest Store", async () => {
+    const boterAtAh = aListing({ store: 'ah', name: 'Campina Botergoud gezouten', priceCents: 329, sizeText: '250 g' });
+    const boterAtJumbo = aListing({ store: 'jumbo', name: 'Campina Botergoud gezouten', priceCents: 399, sizeText: '250 g' });
+    const api = await aShopper([boter, boterAtAh, boterAtJumbo]);
+    const itemId = await addToList(api, 'botergoud', 2);
+
+    const res = await api.post('/api/trips');
+
+    expect(res.body.notMatched).toEqual([]);
+    expect(res.body.items).toHaveLength(1);
+    const [item] = res.body.items;
+    expect(item).toMatchObject({ itemId, reason: 'cheapest', best: { store: { code: 'ah' }, effectivePriceCents: 658 } });
+    expect(item.options.map((o: { store: { code: string }; effectivePriceCents: number }) => [o.store.code, o.effectivePriceCents])).toEqual([
+      ['ah', 658],
+      ['dirk', 710],
+      ['jumbo', 798],
+    ]);
+  });
 });
 
 describe('Confirming a Trip', () => {
