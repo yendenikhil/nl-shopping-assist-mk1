@@ -1,0 +1,64 @@
+/**
+ * Pack size and Unit price (GLOSSARY). Parses a Store's size string into a total amount in a
+ * base unit (g, ml or piece) and derives the Unit price per kg, per L or per piece.
+ */
+
+export type BaseUnit = 'g' | 'ml' | 'piece';
+
+export interface PackSize {
+  /** Total amount in the base unit, multipacks multiplied out: `6 x 1,5 l` → 9000 ml. */
+  amount: number;
+  unit: BaseUnit;
+  /** The size text this was read from. */
+  text: string;
+}
+
+export interface UnitPrice {
+  cents: number;
+  per: 'kg' | 'l' | 'piece';
+}
+
+/** Every unit spelling seen in the Baseline catalogue, lower-cased, to its base unit. */
+const UNITS = new Map<string, { unit: BaseUnit; factor: number }>();
+function spellings(names: string[], unit: BaseUnit, factor: number): void {
+  for (const name of names) UNITS.set(name, { unit, factor });
+}
+spellings(['g', 'gr', 'grm', 'gram', 'grams', 'gramm'], 'g', 1);
+spellings(['kg', 'kilo', 'kilos', 'kilogram', 'kgrams'], 'g', 1000);
+spellings(['ml', 'mililiter', 'mililiters', 'milliliter', 'milliliters'], 'ml', 1);
+spellings(['cl', 'centiliter'], 'ml', 10);
+spellings(['l', 'lt', 'ltr', 'liter', 'liters', 'litre', 'litres'], 'ml', 1000);
+spellings(['st', 'stk', 'stuk', 'stuks', 'piece', 'pieces'], 'piece', 1);
+
+/** A number with a Dutch decimal comma or a decimal point: `1,5`, `1.5`, `330`. */
+const NUMBER = String.raw`\d+(?:[.,]\d+)?`;
+const SINGLE = new RegExp(String.raw`^(${NUMBER})\s*([a-z]+)\.?$`, 'i');
+
+export function parsePackSize(sizeText: string): PackSize | null {
+  const text = sizeText.trim();
+  const match = SINGLE.exec(text);
+  if (!match) return null;
+  const unit = UNITS.get(match[2]!.toLowerCase());
+  if (!unit) return null;
+  return { amount: round(parseNumber(match[1]!) * unit.factor), unit: unit.unit, text };
+}
+
+function parseNumber(text: string): number {
+  return Number(text.replace(',', '.'));
+}
+
+/** Removes floating-point noise: 0.33 * 1000 → 330, not 330.00000000000006. */
+function round(amount: number): number {
+  return Math.round(amount * 1000) / 1000;
+}
+
+const PER: Record<BaseUnit, { per: UnitPrice['per']; baseAmount: number }> = {
+  g: { per: 'kg', baseAmount: 1000 },
+  ml: { per: 'l', baseAmount: 1000 },
+  piece: { per: 'piece', baseAmount: 1 },
+};
+
+export function unitPrice(priceCents: number, packSize: PackSize): UnitPrice {
+  const { per, baseAmount } = PER[packSize.unit];
+  return { cents: Math.round((priceCents * baseAmount) / packSize.amount), per };
+}
