@@ -35,6 +35,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ## Layout
 
 ```
+deploy/systemd/             Pi units: daily Baseline catalogue import timer
 migrations/                 one .sql file per schema change (see Migrations)
 public/                     frontend: index.html (search), styles.css, <page>.js per page
 src/
@@ -145,4 +146,25 @@ Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 
 
 ## Baseline catalogue import
 
-`POST /api/catalogue/import` (or `npm run import:baseline`) upserts one Listing per Store entry and returns `{ listings, created, updated }`. Re-running it creates no duplicates. If the download fails, nothing is written and the API answers 502.
+`POST /api/catalogue/import` (or `npm run import:baseline`) upserts one Listing per Store entry and returns `{ listings, created, updated }`. Re-running it creates no duplicates. If the download fails, nothing is written and the API answers 502 (the CLI exits with code 1).
+
+Each import also records one Price history point per Listing for the day. The day is the calendar day in Europe/Amsterdam, taken from the injected clock. A second import on the same day replaces that day's point, so the latest price wins and nothing is duplicated. `GET /api/listings/:id/price-history` returns `{ points: [{ date: 'YYYY-MM-DD', priceCents }] }`, oldest first (`src/features/catalogue/price-history.ts`).
+
+Checkjebon does not publish every day (gaps of 2 to 5 days happen). On those days the import records the unchanged prices again under the new date, so a point means "the price seen on that day", not "the price changed that day".
+
+### Daily import on the Pi
+
+The import runs as a systemd timer. The units are in `deploy/systemd/`. The timer fires at 08:00 Amsterdam time, after Checkjebon's usual 06:30 to 07:30 update, with up to 10 minutes of random delay. If the Pi was off at 08:00, it runs at the next boot. A failed run is retried every 20 minutes, up to 3 times. Each run downloads the dataset once over a plain request with an identifying User-Agent and no proxies (ADR-0001). The import and the server share the SQLite file (WAL mode, 30 s busy timeout).
+
+```sh
+# on the Pi, from the checkout (edit User= and WorkingDirectory= in the .service first if they differ)
+sudo cp deploy/systemd/nl-shopping-assist-import.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nl-shopping-assist-import.timer
+
+systemctl list-timers nl-shopping-assist-import.timer    # next run
+sudo systemctl start nl-shopping-assist-import.service    # run it now (safe: idempotent per day)
+journalctl -u nl-shopping-assist-import.service -n 20     # last result, e.g. "63102 Listings (…)"
+```
+
+`DATABASE_PATH` in the service must point at the same database as the server. The `node` on the service's `PATH` must be 22.18 or later. If it is installed through nvm, put its absolute path in `ExecStart=` instead of `/usr/bin/env node`.
