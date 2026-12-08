@@ -101,6 +101,16 @@ describe('Validation', () => {
   });
 });
 
+// These need an API to create what they test: Store brand items and fallback Products arrive
+// with #13, and Listings of one Product at several Stores with Matching (#14). The engine already
+// handles them (README, Validation and Trips); the ticket that adds the API turns these into tests.
+describe('Validation, once Store brand items, fallback Products and Matching exist', () => {
+  it.todo('ranks an Item\'s options by Effective price and assigns it to the cheapest Store (#14)');
+  it.todo('sends a Store brand item straight to its own Store, with reason store_brand (#13)');
+  it.todo('uses the fallback Product when no Store sells the chosen Product (#13)');
+  it.todo('puts an Item in "not matched" only when neither its Product nor its fallback is sold (#13)');
+});
+
 describe('Confirming a Trip', () => {
   const kaas = aListing({ store: 'dirk', name: 'Old Amsterdam plakken', priceCents: 429, sizeText: '150 g' });
 
