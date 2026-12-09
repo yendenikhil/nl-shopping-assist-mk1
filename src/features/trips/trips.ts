@@ -12,6 +12,8 @@ import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
 import { listingsOfProduct, otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { isStale } from '../hand-entered-prices/hand-entered-prices.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
+import { householdDay } from '../catalogue/price-history.ts';
+import { type BrokenConnector, brokenConnectors } from '../connector-status/connector-status.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { rejectedSuggestions, rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
 import { findItem, type Item, listItems } from '../list/running-list.ts';
@@ -43,7 +45,15 @@ export interface OptionView {
   handEntered: boolean;
   /** A hand-entered price more than 14 days old. It is still compared, but shown as stale. */
   stale: boolean;
+  /**
+   * Set when the Store's Connector is broken, so this is the last known price: the day it is
+   * from (YYYY-MM-DD), shown as "price from <date>". Null otherwise.
+   */
+  priceFrom: string | null;
 }
+
+/** The day a Listing's price is from, when it is a last known price. */
+type PriceFrom = (listing: Listing) => string | null;
 
 /** An Offer as Validation shows it. */
 export type OfferView = Omit<Offer, 'listingId'>;
@@ -114,6 +124,8 @@ export interface TripView {
   rejectedOptions: RejectedOptionView[];
   /** Stores the shopper excluded for this Trip (#19), in Store order. */
   excludedStores: Array<{ code: StoreCode; name: string }>;
+  /** Stores showing "Connector broken" now. */
+  brokenConnectors: BrokenConnector[];
 }
 
 export interface RejectedOptionView {
@@ -171,13 +183,15 @@ export function confirmTrip(db: Database, clock: Clock, tripId: number): TripVie
   transaction(db, () => {
     const freeze = db.prepare(
       `UPDATE trip_items
-       SET listing_id = ?, store = ?, product = ?, reason = ?, price_cents = ?, effective_price_cents = ?, offer = ?
+       SET listing_id = ?, store = ?, product = ?, reason = ?, price_cents = ?, effective_price_cents = ?, offer = ?,
+         price_from = ?
        WHERE trip_id = ? AND item_id = ?`,
     );
     for (const { itemId, best, reason } of trip.items) {
-      const { listingId, store, product, priceCents, effectivePriceCents, offer } = best;
+      const { listingId, store, product, priceCents, effectivePriceCents, offer, priceFrom } = best;
       const frozenOffer = offer ? JSON.stringify(offer) : null;
-      freeze.run(listingId, store.code, product, reason, priceCents, effectivePriceCents, frozenOffer, tripId, itemId);
+      const frozen = [listingId, store.code, product, reason, priceCents, effectivePriceCents, frozenOffer, priceFrom];
+      freeze.run(...frozen, tripId, itemId);
     }
     db.prepare("UPDATE trips SET status = 'confirmed', confirmed_at = ? WHERE id = ?").run(
       clock.now().toISOString(),
@@ -306,7 +320,26 @@ export function getTrip(db: Database, tripId: number, now: Date): TripView {
   const rows = tripItemRows(db, tripId);
   const choices = tripChoices(db, tripId);
   const assignments = trip.status === 'draft' ? planDraft(db, rows, choices, now) : frozenAssignments(db, rows);
-  return { ...toTripView(db, trip, rows, assignments, choices.accepted, now), ...choices.view };
+  const broken = brokenConnectors(db);
+  const priceFrom = trip.status === 'draft' ? lastKnownPriceDays(broken) : frozenPriceDays(rows);
+  return {
+    ...toTripView(db, trip, rows, assignments, choices.accepted, now, priceFrom),
+    ...choices.view,
+    brokenConnectors: broken,
+  };
+}
+
+/** At a broken Store, each price is the last known one, from the day it was last seen. */
+function lastKnownPriceDays(broken: readonly BrokenConnector[]): PriceFrom {
+  const stores = new Set(broken.map((b) => b.store.code));
+  return (listing) =>
+    stores.has(listing.store.code) && !listing.handEntered ? householdDay(new Date(listing.updatedAt)) : null;
+}
+
+/** A confirmed Trip keeps the labels its prices had on confirmation. */
+function frozenPriceDays(rows: readonly TripItemRow[]): PriceFrom {
+  const byListing = new Map(rows.map((row) => [row.listing_id, row.price_from]));
+  return (listing) => byListing.get(listing.id) ?? null;
 }
 
 interface TripRow {
@@ -327,13 +360,15 @@ interface TripItemRow {
   effective_price_cents: number | null;
   /** The frozen OfferView as JSON (#22). */
   offer: string | null;
+  /** The frozen "price from" day. */
+  price_from: string | null;
   ticked_at: string | null;
 }
 
 function tripItemRows(db: Database, tripId: number): TripItemRow[] {
   return db
     .prepare(
-      `SELECT item_id, quantity, listing_id, product, reason, price_cents, effective_price_cents, offer, ticked_at
+      `SELECT item_id, quantity, listing_id, product, reason, price_cents, effective_price_cents, offer, price_from, ticked_at
        FROM trip_items WHERE trip_id = ? ORDER BY id`,
     )
     .all(tripId) as unknown as TripItemRow[];
@@ -451,14 +486,19 @@ function itemName(item: Item): string {
   return item.kind === 'store_brand' ? item.listing.name : item.product.name;
 }
 
-/** The Listings the live refresh should update: every Listing the engine may compare for the Items. */
+/** The Listings the live refresh should update: those of each Item's Product and fallback Product. */
 function listingRefsOf(db: Database, items: readonly Item[]): ListingRef[] {
-  return items.flatMap((item) =>
-    toEngineItem(db, item, item.quantity)
+  const listings = items.flatMap((item) => {
+    const { productListings, fallbackListings } = toEngineItem(db, item, item.quantity);
+    return [...productListings, ...fallbackListings];
+  });
+  const byId = new Map(
+    listings
       // A hand-entered price has no source to refresh it from.
-      .productListings.filter((listing) => !listing.handEntered)
-      .map((listing) => ({ store: listing.store.code, storeListingId: listing.storeListingId })),
+      .filter((listing) => !listing.handEntered)
+      .map((listing) => [listing.id, { store: listing.store.code, storeListingId: listing.storeListingId }]),
   );
+  return [...byId.values()];
 }
 
 /** A confirmed Trip's assignments, as frozen on confirmation. */
@@ -501,7 +541,8 @@ function toTripView(
   assignments: readonly Assignment[],
   accepted: AcceptedSuggestions,
   now: Date,
-): Omit<TripView, 'rejectedOptions' | 'excludedStores'> {
+  priceFrom: PriceFrom,
+): Omit<TripView, 'rejectedOptions' | 'excludedStores' | 'brokenConnectors'> {
   const items: TripItemView[] = [];
   const notMatched: NotMatchedView[] = [];
   rows.forEach((row, index) => {
@@ -511,10 +552,10 @@ function toTripView(
     else {
       items.push({
         ...base,
-        best: toOptionView(assignment.option, now),
+        best: toOptionView(assignment.option, now, priceFrom),
         reason: assignment.reason,
-        options: assignment.options.map((option) => toOptionView(option, now)),
-        suggestions: assignment.suggestions.map((suggestion) => toSuggestionView(suggestion, now)),
+        options: assignment.options.map((option) => toOptionView(option, now, priceFrom)),
+        suggestions: assignment.suggestions.map((suggestion) => toSuggestionView(suggestion, now, priceFrom)),
         acceptedSuggestions: accepted.get(row.item_id) ?? [],
       });
     }
@@ -555,12 +596,12 @@ function toStoreLists(items: readonly TripItemView[], tickedAt: ReadonlyMap<numb
   return STORE_CODES.flatMap((code) => byStore.get(code) ?? []);
 }
 
-function toSuggestionView(suggestion: Suggestion, now: Date): SuggestionView {
+function toSuggestionView(suggestion: Suggestion, now: Date, priceFrom: PriceFrom): SuggestionView {
   const { id, kind, option, savingsCents } = suggestion;
-  return { id, kind, option: toOptionView(option, now), savingsCents };
+  return { id, kind, option: toOptionView(option, now, priceFrom), savingsCents };
 }
 
-function toOptionView(option: Option, now: Date): OptionView {
+function toOptionView(option: Option, now: Date, priceFrom: PriceFrom): OptionView {
   const { listing } = option;
   return {
     listingId: listing.id,
@@ -576,6 +617,7 @@ function toOptionView(option: Option, now: Date): OptionView {
     url: listing.url,
     handEntered: listing.handEntered,
     stale: isStale(listing, now),
+    priceFrom: priceFrom(listing),
   };
 }
 

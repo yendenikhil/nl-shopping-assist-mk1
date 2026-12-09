@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppDeps } from './deps.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
+import { connectorStatusRoutes } from './features/connector-status/routes.ts';
 import { handEnteredPriceRoutes } from './features/hand-entered-prices/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
 import { matchingRoutes } from './features/matching/routes.ts';
@@ -23,6 +24,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/api', handEnteredPriceRoutes(deps));
   app.route('/api', settingsRoutes(deps));
   app.route('/api', offerRoutes(deps));
+  app.route('/api', connectorStatusRoutes(deps));
 
   app.onError((error, c) => {
     console.error(error);
