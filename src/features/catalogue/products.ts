@@ -1,20 +1,22 @@
 /**
- * Products (GLOSSARY): one exact variant of a good, sold by several Stores as Listings. Until
- * Matching (#14) links Listings across Stores, the Listing an Item was picked as stands in for
- * its Product, so a Product has exactly one Listing. #14 replaces the body of `productListings`
- * with the Product's matched Listings; its callers stay the same.
+ * Products (GLOSSARY): one exact variant of a good, sold by several Stores as Listings. Matching
+ * (#14) links Listings across Stores through `listings.product_id`. An Item stores the Listing it
+ * was picked as; its Product is that Listing's `productId`.
  */
 import type { Database } from '../../db/database.ts';
 import { latestBaselineImportAt } from './baseline-import.ts';
-import { findListingById, type Listing } from './listings.ts';
+import { findListingById, findListingsOfProducts, type Listing } from './listings.ts';
 
 /**
- * The Listings of the Product that `listingId` stands for, one per Store that sells it now. A
+ * The Listings of the Product that `listingId` belongs to, one per Store that sells it now. A
  * Listing the latest Baseline catalogue import left out is no longer sold, so it is not included.
+ * A Store brand Listing has no Product (ADR-0002), so it stands alone.
  */
 export function productListings(db: Database, listingId: number): Listing[] {
   const listing = findListingById(db, listingId);
-  return listing && isSoldNow(db, listing) ? [listing] : [];
+  if (!listing) return [];
+  const listings = listing.productId === null ? [listing] : findListingsOfProducts(db, [listing.productId]);
+  return listings.filter((l) => isSoldNow(db, l));
 }
 
 /**

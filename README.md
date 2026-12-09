@@ -49,7 +49,7 @@ src/
   price-sources/
     price-source.ts         THE price source interface (+ PriceSources wiring type)
     checkjebon/             Baseline catalogue: parser + PriceSource implementation
-  features/<area>/          one folder per feature area
+  features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
   cli/                      one-off commands (import-baseline.ts)
@@ -135,6 +135,8 @@ it('updates a Listing with the next day\'s price', async () => {
 
 `GET /api/search?q=…` searches the names of every Store's Listings, which covers brands because the brand starts the name. Matching ignores case, accents and punctuation (`calve` finds `Calvé`, `coca-cola` finds `Coca cola`). Every query word must match a word in the name: exactly, as the start of a word, inside a word, or with one typo (two for words of 8 or more letters; not within the first three letters). Results are ranked by match quality, then shorter name, then price, and capped at 50.
 
+The response is `{ results, products }`. `results` is the ranked Listings. `products` groups the same Listings by Product, in the order each Product first ranks: `[{ productId, name, listings }]`. Each group holds **all** of that Product's Listings, cheapest first, including Listings at other Stores whose names did not match the query (Lidl's `Campina halfv. melk` appears when you search `halfvolle`). A Store brand Listing is a group of its own with `productId: null`. The search page shows these groups.
+
 ## Pack size and Unit price
 
 Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 'piece', text }`, the total with multipacks multiplied out), `unitPrice` (`{ cents, per: 'kg' | 'l' | 'piece' }`) and `comparable`. Both are computed when a Listing is read (`src/features/catalogue/pack-size.ts`, `listingPackSize`), not stored, so improving the parser needs no migration.
@@ -143,6 +145,62 @@ Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 
 - An empty size string falls back to a size at the very end of the name (Jumbo: `… Roomboter 250 g`).
 - If the name's size and the size string are both mass, or both volume, and they disagree (Jumbo's `8 x 1.5 liter` case named `… 1,5 L`), the Pack size is unknown.
 - Anything else (`per stuk`, `ca. 500 g`, `los per kilo`, `2 pers | 30 min`, `20 wasbeurten`, `. CL`, empty) gives `packSize: null`, `unitPrice: null`, `comparable: false`. The Listing still appears in search, marked "not comparable".
+
+## Products and Matching
+
+Code: `src/features/matching/`. Decisions: ADR-0002 (auto-link only on identical Pack size and attributes) and ADR-0004 (fuzzy only, no LLM).
+
+### The model
+
+| thing | stored as | meaning |
+|---|---|---|
+| Product | `products` row (`brand`, `good_key`) | one exact good in one Pack size. Its Pack size, attributes and prices come from its Listings |
+| Listing → Product | `listings.product_id` | every Listing belongs to exactly one Product, with **at most one Listing per Store**. `NULL` only for Store brand Listings (`isStoreBrand`, `src/features/catalogue/store-brand.ts`), which are never matched |
+| Match | `matches` row (`listing_id`, `product_id`, `status`, `score`, `differences`) | the evidence for, or a decision about, one Listing belonging to one Product |
+
+Every Listing that is not a Store brand Listing gets a Product, even when no other Store sells it (a Product with one Listing). So `listing.productId` is always set for a Product the shopper can choose. Every Listing the API returns carries `productId`.
+
+Match `status`:
+- `auto`: linked by the import. The Listing's `product_id` is that Product.
+- `pending`: the Matcher's best candidate scored at least `REVIEW_THRESHOLD` (0.6) but could not be auto-linked: the score was below `AUTO_LINK_THRESHOLD` (0.9), or the Pack size or attributes differ, or one is unknown. The Listing keeps its own Product. `differences` (JSON) says why: `[{ kind: 'packSize', listing, candidate } | { kind: 'attributes', listing, candidate } | { kind: 'ean' }]`.
+- `confirmed` / `rejected`: the user's remembered decision. Matching never proposes a rejected (Listing, Product) pair again.
+
+**For the review queue (#15).** List `pending` Matches. To confirm one, move the Listing to the candidate Product (`UPDATE listings SET product_id`), set the Match to `confirmed`, and delete the Listing's old Product if it has no Listings left. Keep "at most one Listing per Store" true. To reject, set `rejected`.
+
+**For Upsize suggestions (#20).** Products with the same `good_key` (brand + name words + attributes, without the Pack size) are the same good in different Pack sizes. For example, Calvé Pindakaas 350 g and 650 g share one `good_key`. Compare their Listings' `unitPrice`.
+
+**For Validation (#16).** A Product's Listings across Stores are `findListingsOfProducts(db, [productId])` in `src/features/catalogue/listings.ts`. A List Item stores a Listing id, so its Product is `listing.productId`.
+
+### When matching runs
+
+At the end of each Baseline catalogue import, in the same transaction (`matchUnmatchedListings`, `src/features/matching/products.ts`). Only Listings without a Product are considered. A Listing keeps its Product on later imports, even if its name changes. A new Listing is compared only with Products of the same brand that have no Listing at its Store yet:
+1. If both have an EAN and they are equal, it joins that Product. Listings with different EANs are never auto-linked. `SourceListing.ean` is optional; Checkjebon has none, but Connectors may.
+2. Otherwise, if the best-scoring candidate passes `isAutoLink`, it joins that Product (an `auto` Match).
+3. Otherwise it founds a new Product. A `pending` Match is recorded when the best candidate scored at least 0.6.
+
+A Listing must agree with **every** Listing already on the Product: the lowest score counts, and so does any difference. On the full Checkjebon dataset (63k Listings), matching takes about 5 s. It auto-links about 3,700 Listings, giving about 3,100 Products sold at more than one Store, and queues about 6,800 pending Matches.
+
+### The Matcher
+
+`Matcher` (`src/features/matching/matcher.ts`) is the narrow interface an LLM-backed Matcher could implement later (ADR-0004):
+- `read(listing)` returns `{ brand, attributes, goodKey }`, or `null` for a Store brand Listing.
+- `compare(listing, candidate)` returns `{ score, differences }`.
+
+The ADR-0002 rule is not part of any Matcher. It is `isAutoLink(verdict)`: `score >= 0.9` and no differences.
+
+`fuzzyMatcher` (`fuzzy-matcher.ts`) reads a name in these steps:
+- It drops sizes in the name (`250g`, `250 gram`, `6 x 330 ml`) and filler words (`pak`, `fles`, `tray`).
+- It expands receipt abbreviations (`halfv` → `halfvolle`).
+- It ignores accents, case, punctuation and word order.
+- It takes the first word as the brand.
+- It extracts attributes: bio, gezouten / ongezouten / licht gezouten, vol / halfvol / mager, any `N%` (fat %), light, zero, suikervrij, minder zout / suiker, lactose-, gluten- and cafeïnevrij, plat / bruisend, zonder fluoride.
+
+The score is 0.25 × same brand, plus 0.5 × name-word similarity, plus 0.25 × identical Pack size. Name-word similarity is Dice over words. A one-letter typo, or a truncated **last** word (Lidl), counts as nearly equal. When both names have words the other lacks (`latte caramel` / `latte macchiato`), the similarity is multiplied by 0.8. Extend the attribute and abbreviation tables when real names need them.
+
+Known limits:
+- Lidl own labels with no brand in the name cannot be recognised, so they are matched like branded goods. They seldom pass, because their first word is not a brand.
+- A different flavour that only adds words (`Coca-Cola Zero` / `… Zero Cherry`) scores 0.83, so it goes to review instead of being auto-linked.
+- Jumbo names like `… 1L Pak` with an empty size string have no Pack size, so they are never auto-linked.
 
 ## Baseline catalogue import
 
@@ -244,7 +302,7 @@ A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedA
 
 An engine Item is `{ itemId, kind, quantity, productListings, fallbackListings }`, built by `toEngineItem` in `trips.ts`:
 
-- `productListings` comes from `productListings(db, listingId)` in `src/features/catalogue/products.ts`. Before Matching it is the Item's own Listing, or nothing if that Listing is no longer sold. #14 changes only that function, to return the matched Listings at every Store.
+- `productListings` comes from `productListings(db, listingId)` in `src/features/catalogue/products.ts`: the Listings of the Item's Product (`findListingsOfProducts` on `listing.productId`) at every Store that still sells it. A Store brand Listing has no Product, so it is just that Listing.
 - `fallbackListings` is `productListings` of the Item's fallback Product, or empty when it has none.
 - A Store brand item gets only its own Listing at its own Store (while sold), and no fallback.
 
