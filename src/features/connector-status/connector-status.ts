@@ -5,7 +5,8 @@
  * same two functions. Other features read the status through this module.
  */
 import type { Database } from '../../db/database.ts';
-import { STORE_CODES, type StoreCode } from '../../stores.ts';
+import type { StoreCode } from '../../stores.ts';
+import { allStores } from '../catalogue/listings.ts';
 
 export interface BrokenConnector {
   store: { code: StoreCode; name: string };
@@ -31,11 +32,11 @@ export function markConnectorWorking(db: Database, store: StoreCode): void {
 /** The Stores whose Connector is broken now, in Store order. */
 export function brokenConnectors(db: Database): BrokenConnector[] {
   const rows = db
-    .prepare('SELECT b.store, s.name, b.broken_since, b.error FROM broken_connectors b JOIN stores s ON s.code = b.store')
-    .all() as unknown as Array<{ store: StoreCode; name: string; broken_since: string; error: string }>;
-  return STORE_CODES.flatMap((code) => rows.filter((row) => row.store === code)).map((row) => ({
-    store: { code: row.store, name: row.name },
-    since: row.broken_since,
-    error: row.error,
-  }));
+    .prepare('SELECT store, broken_since, error FROM broken_connectors')
+    .all() as unknown as Array<{ store: StoreCode; broken_since: string; error: string }>;
+  return allStores(db).flatMap((store) =>
+    rows
+      .filter((row) => row.store === store.code)
+      .map((row) => ({ store, since: row.broken_since, error: row.error })),
+  );
 }

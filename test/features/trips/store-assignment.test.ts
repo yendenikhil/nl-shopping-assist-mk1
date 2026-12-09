@@ -168,5 +168,41 @@ describe('Store assignment: the Store cap', () => {
 
     expect(new Set(Object.values(storesOf(trip)))).toEqual(new Set(['jumbo']));
     expect(trip.notMatched.map((i: { name: string }) => i.name)).toEqual(['De Ruijter Hagelslag puur']);
+    expect(trip.notMatched[0]).toMatchObject({ reason: 'store_cap', soldAt: [{ code: 'vomar', name: 'Vomar' }] });
+  });
+});
+
+describe('Store assignment: Store brand items and the Store cap', () => {
+  const ahPindakaas = aListing({ store: 'ah', name: 'AH Pindakaas', priceCents: 189, sizeText: '600 g' });
+  const jumboMelk = aListing({ store: 'jumbo', name: 'Jumbo Halfvolle melk', priceCents: 109, sizeText: '1 l' });
+  const lidlYoghurt = aListing({ store: 'lidl', name: 'Milbona Yoghurt naturel', priceCents: 99, sizeText: '500 g' });
+
+  it('never uses more Stores than the cap, even when Store brand items force them', async () => {
+    const api = await aShopper([ahPindakaas, jumboMelk, lidlYoghurt]);
+    await addToList(api, 'pindakaas');
+    await addToList(api, 'halfvolle melk');
+    await addToList(api, 'yoghurt naturel');
+
+    const trip = (await api.post('/api/trips')).body;
+
+    // The Items added first keep their Stores; the one that would need a 3rd Store is not matched.
+    expect(storesOf(trip)).toEqual({ 'AH Pindakaas': 'ah', 'Jumbo Halfvolle melk': 'jumbo' });
+    expect(trip.notMatched).toEqual([
+      expect.objectContaining({ name: 'Milbona Yoghurt naturel', reason: 'store_cap' }),
+    ]);
+  });
+
+  it('keeps every Store brand item whose Store the Trip already uses', async () => {
+    const ahYoghurt = aListing({ store: 'ah', name: 'AH Yoghurt naturel', priceCents: 89, sizeText: '500 g' });
+    const api = await aShopper([ahPindakaas, jumboMelk, ahYoghurt, lidlYoghurt]);
+    await addToList(api, 'pindakaas');
+    await addToList(api, 'halfvolle melk');
+    await addToList(api, 'milbona');
+    await addToList(api, 'ah yoghurt');
+
+    const trip = (await api.post('/api/trips')).body;
+
+    expect(Object.keys(storesOf(trip)).sort()).toEqual(['AH Pindakaas', 'AH Yoghurt naturel', 'Jumbo Halfvolle melk']);
+    expect(trip.notMatched.map((i: { reason: string }) => i.reason)).toEqual(['store_cap']);
   });
 });

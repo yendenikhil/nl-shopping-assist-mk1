@@ -14,7 +14,6 @@ import { STORE_CODES } from '../../stores.ts';
 import type { OfferMechanism } from '../../price-sources/price-source.ts';
 import type { Offer } from '../offers/offers.ts';
 import type { EngineItem, Option } from './comparison-engine.ts';
-import { bestOffer, effectivePriceCents } from './effective-price.ts';
 
 export type SuggestionKind = 'upsize' | 'multibuy';
 
@@ -45,8 +44,9 @@ export function suggestionsFor(
   assigned: Option,
   offers: ReadonlyMap<number, readonly Offer[]>,
   atQuantity: (quantity: number) => Option | undefined,
+  atProduct: (listings: readonly Listing[]) => Option | undefined,
 ): Suggestion[] {
-  return [upsizeSuggestion(item, assigned, offers), multibuySuggestion(item, assigned, offers, atQuantity)].filter(
+  return [upsizeSuggestion(item, assigned, atProduct), multibuySuggestion(item, assigned, offers, atQuantity)].filter(
     (suggestion): suggestion is Suggestion => suggestion !== undefined,
   );
 }
@@ -66,11 +66,15 @@ export function upsizedProductId(suggestionId: string): number | undefined {
  * least €0.50 over buying the same amount at the assigned option's Unit price. When several
  * qualify, the one saving most. Only for a compared Product's chosen option: a Store brand item
  * is never compared, and a fallback is already a compromise.
+ *
+ * The option is what the Trip would assign if the larger Product replaced the Item's own
+ * (`atProduct`), so it respects the Trip's excluded Stores, rejected options and Store cap, and
+ * taking the suggestion never leaves the Item not matched.
  */
 function upsizeSuggestion(
   item: EngineItem,
   assigned: Option,
-  offers: ReadonlyMap<number, readonly Offer[]>,
+  atProduct: (listings: readonly Listing[]) => Option | undefined,
 ): Suggestion | undefined {
   const current = assigned.listing.packSize;
   if (item.kind !== 'product' || assigned.product !== 'chosen' || !current) return undefined;
@@ -78,17 +82,21 @@ function upsizeSuggestion(
   /** Effective price per base unit (g, ml, piece) of the assigned option. */
   const currentPerUnit = assigned.effectivePriceCents / current.amount;
 
-  const candidates = (item.otherPackSizeListings ?? []).flatMap((listing): Suggestion[] => {
+  const byProduct = new Map<number, Listing[]>();
+  for (const listing of item.otherPackSizeListings ?? []) {
     const size = listing.packSize;
-    if (listing.productId === null || !size || size.unit !== current.unit || size.amount <= current.amount) return [];
-    const id = upsizeSuggestionId(listing.productId);
-    if (rejected.has(id)) return [];
-    const offer = bestOffer(listing, item.quantity, offers.get(listing.id) ?? []);
-    const effective = effectivePriceCents(listing, item.quantity, offer);
-    const perUnit = effective / size.amount;
-    const savingsCents = Math.round(currentPerUnit * size.amount - effective);
+    if (listing.productId === null || !size || size.unit !== current.unit || size.amount <= current.amount) continue;
+    byProduct.set(listing.productId, [...(byProduct.get(listing.productId) ?? []), listing]);
+  }
+
+  const candidates = [...byProduct].flatMap(([productId, listings]): Suggestion[] => {
+    const id = upsizeSuggestionId(productId);
+    const option = rejected.has(id) ? undefined : atProduct(listings);
+    const size = option?.listing.packSize;
+    if (!option || !size) return [];
+    const perUnit = option.effectivePriceCents / size.amount;
+    const savingsCents = Math.round(currentPerUnit * size.amount - option.effectivePriceCents);
     if (!worthSuggesting(currentPerUnit, perUnit, savingsCents)) return [];
-    const option: Option = { listing, product: 'chosen', offer, effectivePriceCents: effective };
     return [{ id, kind: 'upsize', option, quantity: item.quantity, savingsCents }];
   });
   return candidates.sort(byMostSaved)[0];

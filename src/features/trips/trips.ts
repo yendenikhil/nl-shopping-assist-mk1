@@ -11,7 +11,7 @@ import type { ListingRef } from '../../price-sources/price-source.ts';
 import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
 import { listingsOfProduct, otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { isStale } from '../hand-entered-prices/hand-entered-prices.ts';
-import { findListingById, type Listing } from '../catalogue/listings.ts';
+import { allStores, findListingById, type Listing } from '../catalogue/listings.ts';
 import { householdDay, usualPriceCents } from '../catalogue/price-history.ts';
 import { type BrokenConnector, brokenConnectors } from '../connector-status/connector-status.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
@@ -19,7 +19,14 @@ import { rejectedSuggestions, rememberRejectedSuggestion } from '../list/rejecte
 import { findItem, type Item, listItems } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { getSettings } from '../settings/settings.ts';
-import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
+import {
+  type Assignment,
+  type AssignmentReason,
+  type EngineItem,
+  type NotMatchedReason,
+  type Option,
+  planTrip,
+} from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
 import { type PriceStatus, priceStatus } from './price-status.ts';
 import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
@@ -91,11 +98,19 @@ export interface SuggestionView {
   savingsCents: number;
 }
 
-/** An Item no Store sells now: the shopper is asked for a substitute. */
+/** An Item the Trip cannot buy: the shopper is told why, and can pick a substitute. */
 export interface NotMatchedView {
   itemId: number;
   name: string;
   quantity: number;
+  /**
+   * Why: no Store sells it now (`no_listing`), the Stores that sell it are excluded for this Trip
+   * (`excluded_store`), every option was rejected (`rejected`), or the Stores that sell it do not
+   * fit under the Store cap (`store_cap`: raise the cap to buy it).
+   */
+  reason: NotMatchedReason;
+  /** The Stores that sell it but cannot be used (empty for `no_listing`). */
+  soldAt: Array<{ code: StoreCode; name: string }>;
 }
 
 export interface StoreListItemView {
@@ -412,23 +427,19 @@ function acceptedSuggestions(db: Database, tripId: number): AcceptedSuggestions 
 }
 
 function tripChoices(db: Database, tripId: number): TripChoices {
+  const stores = allStores(db);
   const rejectedOptions = (
     db
-      .prepare(
-        `SELECT r.item_id, r.listing_id, l.name, l.store, s.name AS store_name
-         FROM trip_rejected_options r
-         JOIN listings l ON l.id = r.listing_id
-         JOIN stores s ON s.code = l.store
-         WHERE r.trip_id = ? ORDER BY r.rowid`,
-      )
-      .all(tripId) as Array<{ item_id: number; listing_id: number; name: string; store: StoreCode; store_name: string }>
-  ).map((r) => ({ itemId: r.item_id, listingId: r.listing_id, store: { code: r.store, name: r.store_name }, name: r.name }));
-  const excluded = db
-    .prepare(
-      'SELECT s.code, s.name FROM trip_excluded_stores e JOIN stores s ON s.code = e.store WHERE e.trip_id = ?',
-    )
-    .all(tripId) as Array<{ code: StoreCode; name: string }>;
-  const excludedStores = STORE_CODES.flatMap((code) => excluded.filter((s) => s.code === code));
+      .prepare('SELECT item_id, listing_id FROM trip_rejected_options WHERE trip_id = ? ORDER BY rowid')
+      .all(tripId) as Array<{ item_id: number; listing_id: number }>
+  ).flatMap((r) => {
+    const listing = findListingById(db, r.listing_id);
+    return listing ? [{ itemId: r.item_id, listingId: r.listing_id, store: listing.store, name: listing.name }] : [];
+  });
+  const excluded = (db.prepare('SELECT store FROM trip_excluded_stores WHERE trip_id = ?').all(tripId) as Array<{
+    store: StoreCode;
+  }>).map((r) => r.store);
+  const excludedStores = stores.filter((s) => excluded.includes(s.code));
   return { view: { rejectedOptions, excludedStores }, accepted: acceptedSuggestions(db, tripId) };
 }
 
@@ -522,7 +533,7 @@ function frozenAssignments(db: Database, rows: readonly TripItemRow[]): Assignme
   return rows.map((row): Assignment => {
     const listing = row.listing_id === null ? undefined : findListingById(db, row.listing_id);
     if (!listing || row.price_cents === null || row.effective_price_cents === null || !row.product) {
-      return { itemId: row.item_id, status: 'not_matched' };
+      return { itemId: row.item_id, status: 'not_matched', reason: 'no_listing', soldAt: [] };
     }
     const option: Option = {
       listing: atPrice(listing, row.price_cents),
@@ -562,12 +573,16 @@ function toTripView(
   // A confirmed Trip keeps judging its prices as of the day it was confirmed.
   const pricedAt = trip.confirmed_at === null ? now : new Date(trip.confirmed_at);
   const usualPriceOf: UsualPriceOf = (listing) => usualPriceCents(db, listing.id, pricedAt) ?? listing.priceCents;
+  const storeViews = allStores(db);
   const items: TripItemView[] = [];
   const notMatched: NotMatchedView[] = [];
   rows.forEach((row, index) => {
     const assignment = assignments[index]!;
     const base = { itemId: row.item_id, name: itemName(itemOf(db, row.item_id)), quantity: row.quantity };
-    if (assignment.status === 'not_matched') notMatched.push(base);
+    if (assignment.status === 'not_matched') {
+      const soldAt = storeViews.filter((store) => assignment.soldAt.includes(store.code));
+      notMatched.push({ ...base, reason: assignment.reason, soldAt });
+    }
     else {
       items.push({
         ...base,

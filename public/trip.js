@@ -117,9 +117,33 @@ function renderNotMatched(item) {
   const link = document.createElement('a');
   link.className = 'result result-link';
   link.href = `/list.html?swap=${item.itemId}`;
-  link.append(textEl('span', 'name', `${item.quantity} × ${item.name}`), textEl('span', 'price', 'Substitute ›'));
+  const name = textEl('span', 'name', `${item.quantity} × ${item.name}`);
+  name.append(textEl('span', 'size', notMatchedText(item)));
+  link.append(name, textEl('span', 'price', 'Substitute ›'));
   li.append(link);
+  if (item.reason === 'store_cap') {
+    const raise = document.createElement('a');
+    raise.className = 'note';
+    raise.href = '/settings.html';
+    raise.textContent = 'Raise the Store cap in Settings';
+    li.append(raise);
+  }
   return li;
+}
+
+/** Why the Trip cannot buy this Item (NotMatchedView.reason). */
+function notMatchedText(item) {
+  const stores = item.soldAt.map((store) => store.name).join(', ');
+  switch (item.reason) {
+    case 'excluded_store':
+      return `Only sold at ${stores}, which you excluded for this Trip`;
+    case 'rejected':
+      return `You rejected every option (${stores})`;
+    case 'store_cap':
+      return `Sold at ${stores}, but the Trip already uses the Store cap`;
+    default:
+      return 'No Store sells it now';
+  }
 }
 
 function renderOption(item) {
@@ -141,15 +165,15 @@ function renderOption(item) {
 }
 
 /**
- * A suggestion under its Item, e.g. "Bigger pack: 500 g at Dirk, save €1.42" or "Take 2 (1+1
- * gratis) at AH", with Take it / No thanks.
+ * A suggestion under its Item, e.g. "Upsize suggestion: 500 g at Dirk, save €1.42" or "Multi-buy
+ * suggestion: take 2 (1+1 gratis) at AH", with Take it / No thanks.
  */
 function renderSuggestion(item, suggestion) {
   const li = document.createElement('li');
   li.className = 'result suggestion';
   const { option } = suggestion;
   const multibuy = suggestion.kind === 'multibuy';
-  const label = multibuy ? 'Multi-buy' : 'Bigger pack';
+  const label = multibuy ? 'Multi-buy suggestion' : 'Upsize suggestion';
   const what = multibuy
     ? `take ${suggestion.quantity} (${option.offer.description})`
     : (option.packSize?.text ?? option.name);
@@ -320,15 +344,15 @@ function optionPrice(option) {
   return el;
 }
 
-/** Normal or on Offer, judged against the Listing's Price history, with the Usual price of a deal. */
+/** Usual price or On Offer, judged against the Listing's Price history, with the Usual price when on Offer. */
 function priceStatusTag(option) {
   const onOffer = option.priceStatus === 'on_offer';
-  const el = textEl('span', `price-status${onOffer ? ' on-offer' : ''}`, onOffer ? 'On Offer' : 'Normal price');
-  if (onOffer) el.append(textEl('span', 'unit-price', `usually ${euro.format(option.usualPriceCents / 100)}`));
+  const el = textEl('span', `price-status${onOffer ? ' on-offer' : ''}`, onOffer ? 'On Offer' : 'Usual price');
+  if (onOffer) el.append(textEl('span', 'unit-price', `Usual price ${euro.format(option.usualPriceCents / 100)}`));
   return el;
 }
 
-const onOfferSuffix = (option) => (option.priceStatus === 'on_offer' ? ' on Offer' : ' normal price');
+const onOfferSuffix = (option) => (option.priceStatus === 'on_offer' ? ' on Offer' : ' at the Usual price');
 
 function storeBadge(store) {
   return textEl('span', `store store-${store.code}`, store.name);

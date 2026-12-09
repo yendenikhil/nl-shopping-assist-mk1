@@ -76,6 +76,48 @@ describe('Upsize suggestion', () => {
   });
 });
 
+describe('Upsize suggestion and the Trip', () => {
+  const boter500Ah = boter500(568, 'ah');
+
+  it('does not propose a larger pack at a Store excluded for this Trip', async () => {
+    const api = await aShopper([boter250, boter500Ah]);
+    const { trip } = await validateBoter(api);
+    expect(trip.items[0].suggestions).toHaveLength(1);
+
+    const res = await api.post(`/api/trips/${trip.id}/excluded-stores`, { store: 'ah' });
+    expect(res.body.items[0].suggestions).toEqual([]);
+  });
+
+  it('only proposes a larger pack when the Trip still fits the Store cap and buys everything else', async () => {
+    // Botergoud 250 g and the hagelslag are both sold at Dirk only; the 500 g pack only at Jumbo.
+    const hagel = aListing({ store: 'dirk', storeListingId: 'hagel', name: 'De Ruijter Hagelslag puur', priceCents: 299, sizeText: '390 g' });
+    const api = await aShopper([boter250, boter500(568, 'jumbo'), hagel]);
+    const { trip } = await validateBoter(api);
+    const hagelId = (await api.get('/api/search?q=hagelslag')).body.results[0].id;
+    await api.post('/api/list/items', { listingId: hagelId });
+
+    await api.patch('/api/settings', { storeCap: 1 });
+    const capped = (await api.post('/api/trips')).body;
+    expect(capped.items.flatMap((i: { suggestions: unknown[] }) => i.suggestions)).toEqual([]);
+
+    await api.patch('/api/settings', { storeCap: 2 });
+    const roomy = (await api.post('/api/trips')).body;
+    expect(roomy.items.flatMap((i: { suggestions: unknown[] }) => i.suggestions)).toHaveLength(1);
+    expect(trip.id).toBeLessThan(roomy.id);
+  });
+
+  it('never strands the Item once the suggestion is taken', async () => {
+    const api = await aShopper([boter250, boter500Ah]);
+    const { itemId, trip } = await validateBoter(api);
+    const [suggestion] = trip.items[0].suggestions;
+
+    const res = await api.post(`/api/trips/${trip.id}/items/${itemId}/suggestions/${suggestion.id}/accept`);
+
+    expect(res.body.notMatched).toEqual([]);
+    expect(res.body.items[0].best.store.code).toBe('ah');
+  });
+});
+
 describe('Deciding on an Upsize suggestion', () => {
   it('swaps the option for this Trip when accepted', async () => {
     const api = await aShopper([boter250, boter500(568)]);

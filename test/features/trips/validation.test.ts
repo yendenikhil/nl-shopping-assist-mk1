@@ -76,7 +76,7 @@ describe('Validation', () => {
     await api.post('/api/catalogue/import');
     const res = await api.post('/api/trips');
 
-    expect(res.body.notMatched).toEqual([{ itemId: boterId, name: 'Campina Botergoud gezouten', quantity: 2 }]);
+    expect(res.body.notMatched).toEqual([{ itemId: boterId, name: 'Campina Botergoud gezouten', quantity: 2, reason: 'no_listing', soldAt: [] }]);
     expect(res.body.items.map((i: { name: string }) => i.name)).toEqual(['Campina Halfvolle melk']);
   });
 
@@ -177,7 +177,7 @@ describe('Validation of Store brand items and fallback Products', () => {
     await api.post('/api/catalogue/import');
     const res = await api.post('/api/trips');
 
-    expect(res.body.notMatched).toEqual([{ itemId, name: 'Campina Botergoud gezouten', quantity: 1 }]);
+    expect(res.body.notMatched).toEqual([{ itemId, name: 'Campina Botergoud gezouten', quantity: 1, reason: 'no_listing', soldAt: [] }]);
   });
 });
 

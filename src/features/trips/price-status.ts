@@ -1,8 +1,8 @@
 /**
- * Whether an option's price is normal or on Offer, so the shopper recognises a real deal. It
+ * Whether an option's price is the Usual price or on Offer, so the shopper recognises a real Offer. It
  * compares what one item actually costs at the Item's quantity (the Effective price, so Offers
- * count) with the Listing's usual price from its Price history. Having an Offer is neither needed
- * nor enough: an Offer that only brings a raised shelf price back to usual is normal, and so is
+ * count) with the Listing's Usual price from its Price history. Having an Offer is neither needed
+ * nor enough: an Offer that only brings a raised shelf price back to the Usual price is not on Offer, and neither is
  * a multi-buy Offer the quantity does not reach; a price drop without a known Offer is on Offer.
  */
 
