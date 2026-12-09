@@ -81,7 +81,7 @@ export const SETTING_DEFINITIONS = {
   /** An Item only moves to another Store when that saves at least this many cents (€0.50). */
   moveThresholdCents: wholeNumber(0, 10_000, 50),
   /** The most Stores one Trip may use, Stores forced by Store brand items included. */
-  storeCap: wholeNumber(1, STORE_CODES.length, 2),
+  storeCap: wholeNumber(1, STORE_CODES.length, 3),
   /** Shown to the shopper only: no Connector prices by branch yet (README, "Dirk Connector"). */
   homeBranches,
   /** Where the push after the daily Offer fetch goes. Off while either of the two is blank. */
