@@ -168,14 +168,15 @@ describe('Deciding on an Upsize suggestion', () => {
     await api.post(`/api/trips/${trip.id}/confirm`);
     await api.patch(`/api/trips/${trip.id}/items/${itemId}`, { ticked: true });
     await api.post(`/api/trips/${trip.id}/close`);
-    expect((await api.get('/api/list')).body.items).toEqual([]);
+    // The bought Item stays on the List, unpicked; next week it is Picked again.
+    expect((await api.get('/api/list')).body.items).toEqual([expect.objectContaining({ id: itemId, picked: false })]);
 
     api.clock.advanceDays(7);
-    const nextWeek = await validateBoter(api);
-    expect(nextWeek.itemId).not.toBe(itemId);
-    expect(nextWeek.trip.items[0].suggestions).toEqual([]);
+    await api.patch(`/api/list/items/${itemId}`, { picked: true });
+    const nextWeek = await api.post('/api/trips');
+    expect(nextWeek.body.items[0].suggestions).toEqual([]);
 
-    await api.delete(`/api/list/items/${nextWeek.itemId}/rejected-suggestions`);
+    await api.delete(`/api/list/items/${itemId}/rejected-suggestions`);
     expect((await api.get('/api/trips/latest')).body.items[0].suggestions).toHaveLength(1);
   });
 

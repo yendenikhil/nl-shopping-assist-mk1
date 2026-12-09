@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
-import { dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
+import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
 import { autocomplete, sameItemCandidates } from './autocomplete.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
 import {
@@ -152,6 +152,26 @@ export function listRoutes(deps: AppDeps): Hono {
     } catch (error) {
       return errorResponse(error);
     }
+  });
+
+  /** Clear all, step 1 (the confirm): how many Items are on the List and how many would leave the open Trip. */
+  routes.get('/list/clear-all', (c) => {
+    const ids = listItems(deps.db).map((item) => item.id);
+    return c.json({ itemsOnList: ids.length, itemsLeavingTrip: countLeavingOpenTrip(deps.db, ids) });
+  });
+
+  /** Clear all: removes every Item; the unticked ones also leave the open Trip, the ticked ones stay on it. */
+  routes.delete('/list', (c) => {
+    const result = transaction(deps.db, () => {
+      const ids = listItems(deps.db).map((item) => item.id);
+      const takenOffTrip = countLeavingOpenTrip(deps.db, ids);
+      for (const id of ids) {
+        removeItem(deps.db, deps.clock, id);
+        dropFromOpenTrip(deps.db, id);
+      }
+      return { removed: ids.length, takenOffTrip };
+    });
+    return c.json(result);
   });
 
   /** Take an Item off the List. */

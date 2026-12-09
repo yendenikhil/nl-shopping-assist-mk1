@@ -23,7 +23,7 @@ navBadges();
 // The in-app alert, on every page: how many Watched Products are on Offer, linking to their Offers.
 const banner = document.createElement('a');
 banner.className = 'offer-banner';
-banner.href = '/watches.html';
+banner.href = '/offers.html';
 
 try {
   const res = await fetch('/api/watches/on-offer');
