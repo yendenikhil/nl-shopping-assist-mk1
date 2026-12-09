@@ -37,3 +37,29 @@ export function priceHistoryOf(db: Database, listingId: number): PriceHistoryPoi
     .all(listingId) as unknown as { price_date: string; price_cents: number }[];
   return rows.map((r) => ({ date: r.price_date, priceCents: r.price_cents }));
 }
+
+/** How far back the Usual price looks: 8 weeks. */
+export const USUAL_PRICE_DAYS = 56;
+
+/**
+ * The Listing's Usual price (GLOSSARY): the median of its Price history over the USUAL_PRICE_DAYS
+ * before the day of `at` (of an even number of points the lower middle one, so it is always a
+ * price that was really seen). Price history holds shelf prices, without Offers. The day of `at`
+ * is left out: its price is the one being judged. Null without earlier points.
+ */
+export function usualPriceCents(db: Database, listingId: number, at: Date): number | null {
+  const day = householdDay(at);
+  const from = daysBefore(day, USUAL_PRICE_DAYS);
+  const prices = priceHistoryOf(db, listingId)
+    .filter((point) => point.date >= from && point.date < day)
+    .map((point) => point.priceCents)
+    .sort((a, b) => a - b);
+  return prices[Math.floor((prices.length - 1) / 2)] ?? null;
+}
+
+/** The calendar day `days` before `day` (both YYYY-MM-DD). */
+function daysBefore(day: string, days: number): string {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
