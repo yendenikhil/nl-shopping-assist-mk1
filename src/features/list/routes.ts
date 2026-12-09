@@ -11,7 +11,9 @@ import {
   listItems,
   MAX_QUANTITY,
   removeItem,
+  setAllPicked,
   setFallback,
+  setPicked,
   setQuantity,
   swapProduct,
   UnknownItemError,
@@ -46,7 +48,7 @@ export function listRoutes(deps: AppDeps): Hono {
   });
 
   /**
-   * Change an Item: { quantity?, fallbackListingId? }, at least one. fallbackListingId sets
+   * Change an Item: { quantity?, fallbackListingId?, picked? }, at least one. fallbackListingId sets
    * the fallback Product to that Listing; null clears it. All or nothing.
    */
   routes.patch('/list/items/:id', async (c) => {
@@ -55,16 +57,33 @@ export function listRoutes(deps: AppDeps): Hono {
       const id = itemId(c.req.param('id'));
       const hasQuantity = body.quantity !== undefined;
       const hasFallback = body.fallbackListingId !== undefined;
-      if (!hasQuantity && !hasFallback) throw new BadRequestError('Give a quantity or a fallbackListingId');
+      const hasPicked = body.picked !== undefined;
+      if (!hasQuantity && !hasFallback && !hasPicked) {
+        throw new BadRequestError('Give a quantity, a fallbackListingId or picked');
+      }
+      if (hasPicked && typeof body.picked !== 'boolean') throw new BadRequestError('picked must be true or false');
       const quantity = hasQuantity ? parseQuantity(body.quantity) : undefined;
       const fallbackListingId = hasFallback ? parseFallbackListingId(body.fallbackListingId) : undefined;
       return c.json(
         transaction(deps.db, () => {
           if (fallbackListingId !== undefined) setFallback(deps.db, id, fallbackListingId);
           if (quantity !== undefined) setQuantity(deps.db, id, quantity);
+          if (hasPicked) setPicked(deps.db, id, body.picked as boolean);
           return findItemOnList(deps.db, id);
         }),
       );
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Check all / none: { picked: boolean } picks or unpicks every Item on the List. */
+  routes.post('/list/picked', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      if (typeof body.picked !== 'boolean') throw new BadRequestError('picked must be true or false');
+      setAllPicked(deps.db, body.picked);
+      return c.json({ items: listItems(deps.db) });
     } catch (error) {
       return errorResponse(error);
     }

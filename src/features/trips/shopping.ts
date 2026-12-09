@@ -14,6 +14,7 @@ import {
   InvalidTripChoiceError,
   openTripChoice,
   openTripId,
+  pickedItems,
   TripNotConfirmedError,
   validateList,
   type OpenTripChoice,
@@ -109,6 +110,7 @@ export async function validate(deps: AppDeps, open?: unknown): Promise<TripView 
   if (openId === undefined) return validateList(deps);
   if (open === undefined) return openTripChoice(deps.db, openId, deps.clock.now());
   if (open === 'extend') return extendTrip(deps, openId);
+  pickedItems(deps.db); // replacing needs Picked Items: say so before the open Trip is closed
   closeTrip(deps.db, deps.clock, openId);
   return validateList(deps);
 }
