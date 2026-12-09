@@ -12,7 +12,7 @@ export function offerRoutes(deps: AppDeps): Hono {
 
   /** Offers running today, with their Listing. */
   routes.get('/offers', (c) => {
-    const offers = runningOffers(deps.db, deps.clock).flatMap((offer) => {
+    const offers = runningOffers(deps.db, deps.clock.now()).flatMap((offer) => {
       const listing = findListingById(deps.db, offer.listingId);
       if (!listing) return [];
       const { listingId, ...terms } = offer;

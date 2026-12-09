@@ -21,20 +21,32 @@ export interface Listing {
   url: string;
   /** When this price was last seen (ISO 8601). */
   updatedAt: string;
+  /** The Product this Listing is matched to; null for a Store brand item, which is never matched. */
+  productId: number | null;
+  /** True when the shopper typed this price in (src/features/hand-entered-prices/), not a price source. */
+  handEntered: boolean;
 }
+
+/**
+ * A hand-entered price is stored as a Listing of its Product at its Store, so the comparison
+ * engine sees it as an ordinary candidate. Its store listing id is this prefix plus the Product id,
+ * which no price source uses; `updated_at` is when the shopper entered it.
+ */
+export const HAND_ENTERED_ID_PREFIX = 'hand:';
 
 /** Inserts the Listing, or updates the existing one for the same Store and store listing id. */
 export function upsertListing(db: Database, listing: SourceListing, seenAt: Date): void {
   db.prepare(
-    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (store, store_listing_id) DO UPDATE SET
        name = excluded.name,
        price_cents = excluded.price_cents,
        size_text = excluded.size_text,
        url = excluded.url,
        search_text = excluded.search_text,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at,
+       ean = coalesce(excluded.ean, listings.ean)`,
   ).run(
     listing.store,
     listing.storeListingId,
@@ -44,6 +56,7 @@ export function upsertListing(db: Database, listing: SourceListing, seenAt: Date
     listing.url,
     normaliseForSearch(listing.name),
     seenAt.toISOString(),
+    listing.ean ?? null,
   );
 }
 
@@ -52,13 +65,19 @@ export function countListings(db: Database): number {
 }
 
 const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
-  l.size_text, l.url, l.search_text, l.updated_at`;
+  l.size_text, l.url, l.search_text, l.updated_at, l.product_id`;
 
-/** Listings whose search text contains every one of the given fragments. */
+/**
+ * Listings whose search text contains every one of the given fragments. Hand-entered prices are
+ * left out: search shows what the Stores sell, and the shopper picks Products from it.
+ */
 export function findListingsContainingAll(db: Database, fragments: readonly string[]): ListingRow[] {
   const where = fragments.map(() => "l.search_text LIKE ? ESCAPE '\\'").join(' AND ') || '1 = 1';
   return db
-    .prepare(`SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store WHERE ${where}`)
+    .prepare(
+      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
+       WHERE ${where} AND l.store_listing_id NOT LIKE '${HAND_ENTERED_ID_PREFIX}%'`,
+    )
     .all(...fragments.map((f) => `%${escapeLike(f)}%`)) as unknown as ListingRow[];
 }
 
@@ -73,6 +92,7 @@ export interface ListingRow {
   url: string;
   search_text: string;
   updated_at: string;
+  product_id: number | null;
 }
 
 export function toListing(row: ListingRow): Listing {
@@ -89,6 +109,8 @@ export function toListing(row: ListingRow): Listing {
     comparable: packSize !== null,
     url: row.url,
     updatedAt: row.updated_at,
+    productId: row.product_id,
+    handEntered: row.store_listing_id.startsWith(HAND_ENTERED_ID_PREFIX),
   };
 }
 
@@ -102,4 +124,63 @@ export function findListingById(db: Database, id: number): Listing | undefined {
     .prepare(`SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store WHERE l.id = ?`)
     .get(id) as unknown as ListingRow | undefined;
   return row && toListing(row);
+}
+
+/** Every Listing of these Products, cheapest first. */
+export function findListingsOfProducts(db: Database, productIds: readonly number[]): Listing[] {
+  if (productIds.length === 0) return [];
+  const rows = db
+    .prepare(
+      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
+       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')}) ORDER BY l.price_cents, l.id`,
+    )
+    .all(...productIds) as unknown as ListingRow[];
+  return rows.map(toListing);
+}
+
+/**
+ * Records a hand-entered price as its Product's Listing at `store`, replacing an earlier one for
+ * the same Product and Store. The name and size are copied from a Listing of the Product, so its
+ * Pack size and Unit price read the same. Returns the Listing's id.
+ */
+export function upsertHandEnteredListing(
+  db: Database,
+  entry: { store: StoreCode; productId: number; name: string; sizeText: string; priceCents: number },
+  enteredAt: Date,
+): { id: number; storeListingId: string } {
+  const storeListingId = `${HAND_ENTERED_ID_PREFIX}${entry.productId}`;
+  db.prepare(
+    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, product_id)
+     VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)
+     ON CONFLICT (store, store_listing_id) DO UPDATE SET
+       name = excluded.name,
+       price_cents = excluded.price_cents,
+       size_text = excluded.size_text,
+       search_text = excluded.search_text,
+       updated_at = excluded.updated_at`,
+  ).run(
+    entry.store,
+    storeListingId,
+    entry.name,
+    entry.priceCents,
+    entry.sizeText,
+    normaliseForSearch(entry.name),
+    enteredAt.toISOString(),
+    entry.productId,
+  );
+  const row = db
+    .prepare('SELECT id FROM listings WHERE store = ? AND store_listing_id = ?')
+    .get(entry.store, storeListingId) as { id: number };
+  return { id: row.id, storeListingId };
+}
+
+/** Every hand-entered price, as Listings, by name. */
+export function findHandEnteredListings(db: Database): Listing[] {
+  const rows = db
+    .prepare(
+      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
+       WHERE l.store_listing_id LIKE '${HAND_ENTERED_ID_PREFIX}%' ORDER BY l.name, l.id`,
+    )
+    .all() as unknown as ListingRow[];
+  return rows.map(toListing);
 }

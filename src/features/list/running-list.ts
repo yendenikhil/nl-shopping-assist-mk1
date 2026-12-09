@@ -6,6 +6,7 @@ import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
+import { rejectedSuggestions } from './rejected-suggestions.ts';
 
 /**
  * A Product as an Item refers to it. Until Matching introduces Products, the Listing the
@@ -32,6 +33,8 @@ export interface ProductItem {
   quantity: number;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
+  /** How many suggestions (e.g. Upsize) the shopper rejected for it; reset in the Item's settings. */
+  rejectedSuggestions: number;
 }
 
 /**
@@ -46,6 +49,8 @@ export interface StoreBrandItem {
   quantity: number;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
+  /** How many suggestions the shopper rejected for it; reset in the Item's settings. */
+  rejectedSuggestions: number;
 }
 
 /** Discriminated on `kind`. */
@@ -200,6 +205,20 @@ export function removeItem(db: Database, clock: Clock, itemId: number): void {
   if (changes === 0) throw new UnknownItemError(`No Item ${itemId} on the List`);
 }
 
+/**
+ * Records that `quantity` of the Item was bought (a ticked Item of a closed Trip). It leaves the
+ * List, unless more was put on the List since the Trip: then only the rest stays. An Item no
+ * longer on the List is left as it is.
+ */
+export function markBought(db: Database, clock: Clock, itemId: number, quantity: number): void {
+  const row = db.prepare('SELECT quantity FROM items WHERE id = ? AND removed_at IS NULL').get(itemId) as
+    | { quantity: number }
+    | undefined;
+  if (!row) return;
+  if (row.quantity > quantity) setQuantity(db, itemId, row.quantity - quantity);
+  else removeItem(db, clock, itemId);
+}
+
 function getItem(db: Database, itemId: number): Item {
   const row = db.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ?`).get(itemId) as unknown as ItemRow;
   return toItem(db, row);
@@ -216,9 +235,12 @@ export function findItem(db: Database, itemId: number): Item | undefined {
 function toItem(db: Database, row: ItemRow): Item {
   const listing = productRef(db, row.listing_id);
   const { id, quantity, added_at: addedAt } = row;
-  if (row.kind === 'store_brand') return { id, kind: 'store_brand', store: listing.store, listing, quantity, addedAt };
+  const rejected = rejectedSuggestions(db, id).size;
+  if (row.kind === 'store_brand') {
+    return { id, kind: 'store_brand', store: listing.store, listing, quantity, addedAt, rejectedSuggestions: rejected };
+  }
   const fallback = row.fallback_listing_id === null ? null : productRef(db, row.fallback_listing_id);
-  return { id, kind: 'product', product: listing, fallback, quantity, addedAt };
+  return { id, kind: 'product', product: listing, fallback, quantity, addedAt, rejectedSuggestions: rejected };
 }
 
 function productRef(db: Database, listingId: number): ProductRef {

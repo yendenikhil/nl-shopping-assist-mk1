@@ -3,7 +3,6 @@
  * An Offer counts only on the days of its validity window, judged by the injected clock in the
  * household's time zone, so an expired Offer is ignored without having to be deleted.
  */
-import type { Clock } from '../../clock.ts';
 import type { Database } from '../../db/database.ts';
 import type { ListingRef, LoyaltyCard, OfferMechanism, SourceOffer } from '../../price-sources/price-source.ts';
 import { householdDay } from '../catalogue/price-history.ts';
@@ -56,17 +55,17 @@ export function replaceOffers(
 }
 
 /** Every Offer running today, by Listing id (a Listing may have more than one). */
-export function runningOffersByListing(db: Database, clock: Clock): Map<number, Offer[]> {
+export function runningOffersByListing(db: Database, now: Date): Map<number, Offer[]> {
   const byListing = new Map<number, Offer[]>();
-  for (const offer of runningOffers(db, clock)) {
+  for (const offer of runningOffers(db, now)) {
     byListing.set(offer.listingId, [...(byListing.get(offer.listingId) ?? []), offer]);
   }
   return byListing;
 }
 
-/** Every Offer running today, ordered by Listing id. */
-export function runningOffers(db: Database, clock: Clock): Offer[] {
-  const today = householdDay(clock.now());
+/** Every Offer running on the household's day of `now` (from the injected clock), by Listing id. */
+export function runningOffers(db: Database, now: Date): Offer[] {
+  const today = householdDay(now);
   const rows = db
     .prepare(
       `SELECT listing_id, mechanism, description, valid_from, valid_until, loyalty_card FROM offers

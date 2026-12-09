@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { autocomplete } from './autocomplete.ts';
+import { resetRejectedSuggestions } from './rejected-suggestions.ts';
 import {
   addItem,
   InvalidItemError,
@@ -75,6 +76,22 @@ export function listRoutes(deps: AppDeps): Hono {
       const body = await jsonBody(c.req.raw);
       if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
       return c.json(swapProduct(deps.db, deps.clock, itemId(c.req.param('id')), body.listingId as number));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Item settings: forget the suggestions rejected for this Item, so they can be made again. */
+  routes.delete('/list/items/:id/rejected-suggestions', (c) => {
+    try {
+      const id = itemId(c.req.param('id'));
+      return c.json(
+        transaction(deps.db, () => {
+          findItemOnList(deps.db, id);
+          resetRejectedSuggestions(deps.db, id);
+          return findItemOnList(deps.db, id);
+        }),
+      );
     } catch (error) {
       return errorResponse(error);
     }

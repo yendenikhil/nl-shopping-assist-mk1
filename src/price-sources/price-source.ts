@@ -16,6 +16,8 @@ export interface SourceListing {
   /** The size string exactly as the source gives it, e.g. `6 x 1,5 l`; may be empty. */
   sizeText: string;
   url: string;
+  /** EAN barcode, when the source knows it (the Baseline catalogue never does). Used for Matching. */
+  ean?: string;
 }
 
 /** Identifies one Listing at one Store. */
