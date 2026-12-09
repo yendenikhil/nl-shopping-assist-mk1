@@ -3,6 +3,7 @@
  * changed or blocked Store API is noticed before a shopping day. A failure sets the Store's
  * "Connector broken" status and a success clears it. The Connectors are checked one after another,
  * `HEALTH_CHECK_STAGGER_MS` apart, so the Stores are not all contacted at once.
+ * Run daily by `npm run check:connectors` (see README).
  */
 import type { AppDeps } from '../../deps.ts';
 import type { HealthStatus } from '../../price-sources/price-source.ts';

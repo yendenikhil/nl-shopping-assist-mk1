@@ -1,0 +1,13 @@
+# Runs the Connector health check every morning, before the day's shopping and ahead of the
+# 08:00 Baseline catalogue import and 08:30 Offer fetch.
+[Unit]
+Description=NL Shopping Assist: daily Connector health check
+
+[Timer]
+OnCalendar=*-*-* 07:00:00 Europe/Amsterdam
+# Run at the next boot if the Pi was off at 07:00.
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
