@@ -76,7 +76,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 deploy/install.sh           install or update under systemd; deploy/docker-install.sh: under Docker (Dockerfile, compose.yaml)
 deploy/systemd/             units: the server and the scheduler of the daily jobs
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), list.html, trip.html, watches.html, review.html, settings.html, styles.css, <page>.js per page, banner.js (every page)
+public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, settings.html, styles.css, <page>.js per page, banner.js (every page)
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -550,11 +550,16 @@ An Offer folder (GLOSSARY) is a Store's whole week of Offers, whatever the house
 - A failed folder fetch (any request failing) keeps the last folder, sets "Connector broken" for the Store and lets the other Stores run. A success clears the status only if that Store's household refresh in the same run did not fail.
 - The result of `POST /api/offers/fetch` gains `folders: [{ store, ok: true, offers } | { store, ok: false, error }]`, one per Connector with a folder.
 - `GET /api/offers/folder`: `{ offers: [{ store: { code, name }, name, url, listingId, mechanism, description, validFrom, validUntil, loyaltyCard }] }`, the folder Offers running today; `listingId` is null for a product not in the catalogue and for a group.
+- `GET /api/offers/this-week?q=` (the Offers tab's second half): `{ stores: [{ store: { code, name, url }, offers }] }`, the folder Offers running today by Store (Stores in the usual order, Stores with no match left out), each `{ name, url, listingId, inCatalogue, mechanism, description, validFrom, validUntil, loyaltyCard }`. `q` is searched by words, ignoring case and accents, in the Offer's name and its Listing's name. `inCatalogue` is `listingId !== null`. Offers past their last day are not shown. Store-independent: any Store's folder shows up. An Offer not in the catalogue (a product the catalogue lacks, or a group Offer) has `inCatalogue: false`; its `url` is the Store's own link for the product, or the Store's Offers page (`store.url`) for a group Offer.
 - Wherever Listings are shown they carry `offer`: `GET /api/search` (`results[]` and `products[].listings[]`), `GET /api/list/autocomplete` (each candidate and its `listings[]`) and `GET /api/list` (an Item's `product`, `fallback` or Store brand `listing`, judged at the Item's quantity). It is `{ description, mechanism, validFrom, validUntil, loyaltyCard, onOffer }` for the Listing's best running Offer, or `null`. `onOffer` follows the On Offer rule (Effective price at the quantity against the Usual price), so a 1+1 seen at quantity 1 is shown with `onOffer: false` (`listing-offer.ts`). The mutating List endpoints (`POST`/`PATCH`) do not carry it.
+
+### Offers tab
+
+`public/offers.html`, nav entry "Offers", the banner links here. First "Your Items on Offer": the List Items with a chosen or fallback Product on Offer (`GET /api/watches/on-offer`), each with its Offer and Store. Then "This week's Offers" (`GET /api/offers/this-week`): by Store, a search box, each Offer with its Store link. An Offer on a Listing has "+ add to List" (`POST /api/list/items`, the Product becomes a Picked Item); one not in the catalogue is marked "not in the catalogue" and has no button.
 
 ## Watches and alerts
 
-Code: `src/features/watches/`. GLOSSARY: Watch. Every Item on the List is watched, Picked or not: both its chosen and its fallback Product trigger Offer alerts. There is no Watch button, no manual Watch and no automatic Watch; taking an Item off the List stops its alerts. In the app: the Watch tab (`public/watches.html`: the List Items on Offer first, with links to the Offers; #60 turns it into the Offers tab) and the banner "N of your Items are on Offer this week" on every page (`public/banner.js`).
+Code: `src/features/watches/`. GLOSSARY: Watch. Every Item on the List is watched, Picked or not: both its chosen and its fallback Product trigger Offer alerts. There is no Watch button, no manual Watch and no automatic Watch; taking an Item off the List stops its alerts. In the app: the Offers tab (`public/offers.html`, see Offers tab below; the old `/watches.html` redirects to it) and the banner "N of your Items are on Offer this week" on every page (`public/banner.js`).
 
 | request | does |
 |---|---|
