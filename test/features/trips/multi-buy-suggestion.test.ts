@@ -211,7 +211,7 @@ describe('Deciding on a multi-buy Offer suggestion', () => {
     // Only this Trip: the List still asks for one, and a later Trip (after closing this one) suggests again.
     expect((await api.get('/api/list')).body.items[0].quantity).toBe(1);
     await api.post(`/api/trips/${trip.id}/close`);
-    await add(api, blueBand);
+    await api.patch(`/api/list/items/${itemId}`, { picked: true });
     expect((await validate(api)).items[0]).toMatchObject({ quantity: 1, suggestions: [{ id }] });
   });
 
@@ -226,10 +226,11 @@ describe('Deciding on a multi-buy Offer suggestion', () => {
     await api.patch(`/api/trips/${trip.id}/items/${itemId}`, { ticked: true });
     await api.post(`/api/trips/${trip.id}/close`);
 
-    // Next week the Item is back on the List and AH runs 1+1 again.
+    // Next week the Item is Picked again and AH runs 1+1 again.
     api.clock.set('2026-12-16T09:00:00Z');
     ah.offers = [anOffer(blueBand, { mechanism: onePlusOne, validFrom: '2026-12-14', validUntil: '2026-12-20' })];
-    const again = await add(api, blueBand);
+    const again = itemId;
+    await api.patch(`/api/list/items/${again}`, { picked: true });
     await api.post('/api/offers/fetch');
     expect((await validate(api)).items[0].suggestions).toEqual([]);
 

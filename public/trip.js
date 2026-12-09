@@ -87,7 +87,7 @@ async function change(method, path, body) {
 closeButton.addEventListener('click', async () => {
   const unticked = trip.storeLists.flatMap((list) => list.items).filter((item) => !item.ticked).length;
   const question = unticked
-    ? `Close the Trip? ${unticked} unticked Item${unticked === 1 ? '' : 's'} will be removed from the List.`
+    ? `Close the Trip? ${unticked} unticked Item${unticked === 1 ? '' : 's'} will be Picked again on the List.`
     : 'Close the Trip? Everything was ticked off.';
   if (!confirm(question)) return;
   closeButton.disabled = true;
@@ -117,7 +117,7 @@ function render(next) {
   status.textContent = draft
     ? 'Each Item at its best Store within your settings. Confirm to make the Store lists.'
     : shopping
-      ? 'Tick Items off as you shop. Close the Trip when done: unticked Items are removed from the List.'
+      ? 'Tick Items off as you shop. Close the Trip when done: unticked Items stay on the List, Picked again.'
       : `Closed ${new Date(trip.closedAt).toLocaleString('nl-NL')}. Ticked Items were bought.`;
 
   stateEl.replaceChildren(tripState());
@@ -157,11 +157,11 @@ function tripState() {
   return textEl('span', 'trip-state shopping', `Shopping · ${ticked} of ${items.length} ticked · ${trip.storeLists.length} Store${trip.storeLists.length === 1 ? '' : 's'}`);
 }
 
-/** Takes an unticked Item off the Trip and the List (#42). */
+/** Takes an unticked Item off the Trip only; it stays on the List, unpicked (#42, #53). */
 function removeButton(item) {
-  return linkButton('Remove', `Remove ${item.name} from the Trip and the List`, (event) => {
+  return linkButton('Remove', `Take ${item.name} off the Trip (it stays on the List)`, (event) => {
     event.preventDefault(); // inside a Store list row's label: do not tick
-    if (!confirm(`Remove ${item.name} from the Trip and the List?`)) return;
+    if (!confirm(`Take ${item.name} off the Trip? It stays on the List, unpicked.`)) return;
     change('DELETE', `/api/trips/${trip.id}/items/${item.itemId}`);
   });
 }
