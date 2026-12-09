@@ -114,3 +114,27 @@ export async function validate(deps: AppDeps, open?: unknown): Promise<TripView 
   closeTrip(deps.db, deps.clock, openId);
   return validateList(deps);
 }
+
+/**
+ * Takes a confirmed Trip back to draft (#56): the frozen Store assignments are released and the
+ * Trip is planned again from current prices, like any draft. What the shopper decided on the Trip
+ * (accepted and rejected Suggestions, rejected options, excluded Stores) is kept. Only while
+ * nothing is ticked: ticks are bought Items, so the shopper unticks first.
+ */
+export function backToDraft(db: Database, clock: Clock, tripId: number): TripView {
+  const trip = getTrip(db, tripId, clock.now());
+  if (trip.status !== 'confirmed') throw new TripNotConfirmedError(`Trip ${tripId} is ${trip.status}, not confirmed`);
+  const ticked = db
+    .prepare('SELECT COUNT(*) AS n FROM trip_items WHERE trip_id = ? AND ticked_at IS NOT NULL')
+    .get(tripId) as { n: number };
+  if (ticked.n > 0) throw new TickedItemError('Untick every Item before going back to draft');
+
+  transaction(db, () => {
+    db.prepare(
+      `UPDATE trip_items SET listing_id = NULL, store = NULL, product = NULL, reason = NULL, price_cents = NULL,
+         effective_price_cents = NULL, offer = NULL, price_from = NULL WHERE trip_id = ?`,
+    ).run(tripId);
+    db.prepare("UPDATE trips SET status = 'draft', confirmed_at = NULL WHERE id = ?").run(tripId);
+  });
+  return getTrip(db, tripId, clock.now());
+}
