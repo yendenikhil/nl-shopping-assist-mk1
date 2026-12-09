@@ -10,6 +10,8 @@ app.use('/*', async (c, next) => {
   await next();
   if (!c.req.path.startsWith('/api/')) c.header('Cache-Control', 'no-cache');
 });
+// The Watches page became the Offers page (#60): old bookmarks keep working.
+app.get('/watches.html', (c) => c.redirect('/offers.html', 301));
 app.use('/*', serveStatic({ root: 'public' }));
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
