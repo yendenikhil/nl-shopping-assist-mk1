@@ -51,7 +51,7 @@ function render(next) {
   notMatchedEl.replaceChildren(...trip.notMatched.map(renderNotMatched));
 
   optionsSection.hidden = !draft || trip.items.length === 0;
-  optionsEl.replaceChildren(...(draft ? trip.items.map(renderOption) : []));
+  optionsEl.replaceChildren(...(draft ? trip.items.flatMap(renderOption) : []));
 
   storeListsEl.replaceChildren(...trip.storeLists.map(renderStoreList));
   totalEl.textContent = `Total ${euro.format(trip.totalCents / 100)}`;
@@ -73,7 +73,43 @@ function renderOption(item) {
   const li = document.createElement('li');
   li.className = 'result';
   li.append(storeBadge(item.best.store), optionName(item.quantity, item.best), optionPrice(item.best));
+  const suggestions = item.suggestions.map((suggestion) => renderSuggestion(item, suggestion));
+  return suggestions.length ? [li, ...suggestions] : li;
+}
+
+/** A suggestion under its Item, e.g. "Upsize: 500 g at Dirk, save €1.42" with Take it / No thanks. */
+function renderSuggestion(item, suggestion) {
+  const li = document.createElement('li');
+  li.className = 'result suggestion';
+  const { option } = suggestion;
+  const label = suggestion.kind === 'upsize' ? 'Bigger pack' : 'Suggestion';
+  const text = textEl('span', 'name', `${label}: ${option.packSize?.text ?? option.name} at ${option.store.name}`);
+  text.append(textEl('span', 'size', `save ${euro.format(suggestion.savingsCents / 100)} · ${euro.format(option.effectivePriceCents / 100)}`));
+  const actions = document.createElement('span');
+  actions.className = 'suggestion-actions';
+  actions.append(
+    decisionButton('Take it', () => decide(item, suggestion, 'accept')),
+    decisionButton('No thanks', () => decide(item, suggestion, 'reject')),
+  );
+  li.append(text, actions);
   return li;
+}
+
+function decisionButton(label, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link';
+  button.textContent = label;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+async function decide(item, suggestion, decision) {
+  try {
+    render(await api('POST', `/api/trips/${trip.id}/items/${item.itemId}/suggestions/${encodeURIComponent(suggestion.id)}/${decision}`));
+  } catch (error) {
+    status.textContent = `Could not ${decision} the suggestion: ${error.message}`;
+  }
 }
 
 function renderStoreList(list) {

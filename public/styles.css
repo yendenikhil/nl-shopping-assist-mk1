@@ -306,3 +306,16 @@ main {
   font-weight: 700;
   text-align: right;
 }
+
+/* A suggestion (e.g. a bigger pack) under its Item on the Trip page. */
+.suggestion {
+  background: #f1f8f4;
+  border-left: 3px solid var(--accent);
+  grid-template-columns: 1fr auto;
+}
+
+.suggestion-actions {
+  display: flex;
+  gap: 0.75rem;
+  white-space: nowrap;
+}

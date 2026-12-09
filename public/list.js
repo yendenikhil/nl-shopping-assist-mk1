@@ -201,6 +201,7 @@ function renderItem(item) {
   const name = document.createElement('div');
   name.className = 'name';
   name.append(swap, item.kind === 'store_brand' ? note(`Store brand, only at ${item.store.name}`) : fallbackNote(item));
+  if (item.rejectedSuggestions > 0) name.append(rejectedSuggestionsNote(item));
 
   li.append(storeBadge(product.store), name, quantity, remove);
   return li;
@@ -234,6 +235,27 @@ function fallbackNote(item) {
     button.setAttribute('aria-label', `Pick a fallback for ${item.product.name}`);
     button.addEventListener('click', () => startPicking(item, 'fallback'));
   }
+  el.append(' ', button);
+  return el;
+}
+
+/** Item settings: "1 suggestion turned down · reset", so a rejected Upsize suggestion can come back. */
+function rejectedSuggestionsNote(item) {
+  const count = item.rejectedSuggestions;
+  const el = note(`${count} suggestion${count === 1 ? '' : 's'} turned down`);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link';
+  button.textContent = 'reset';
+  button.setAttribute('aria-label', `Suggest again for ${itemListing(item).name}`);
+  button.addEventListener('click', async () => {
+    try {
+      await api('DELETE', `/api/list/items/${item.id}/rejected-suggestions`);
+      await loadList();
+    } catch (error) {
+      listStatus.textContent = `Could not reset the suggestions: ${error.message}`;
+    }
+  });
   el.append(' ', button);
   return el;
 }
