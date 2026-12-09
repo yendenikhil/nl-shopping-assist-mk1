@@ -193,8 +193,10 @@ function renderSuggestion(item, suggestion) {
 
 // Why an Item is not at its cheapest Store (Store assignment rules, see /settings.html).
 const REASONS = {
-  move_threshold: 'Kept here: elsewhere saves less than the move threshold',
+  move_threshold: 'Kept at the main Store: elsewhere saves less than the move threshold',
   store_cap: 'Kept here: cheaper at a Store beyond the Store cap',
+  not_at_main_store: 'Here because the main Store does not sell it',
+  cheaper_elsewhere: 'Moved here: it saves at least the move threshold',
 };
 
 // Vomar has no Connector and the catalogue misses most of its range, so its price can be typed in.
