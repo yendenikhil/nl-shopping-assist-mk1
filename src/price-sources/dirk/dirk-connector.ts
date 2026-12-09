@@ -6,13 +6,14 @@
  *   household's Dirk Home branch is only kept for display (see the README for why).
  * - Listings and Offers for given refs: `products(storeId, productIds)`, 50 ids per request. One
  *   response carries both, so `fetchOffers` right after `fetchListings` for the same refs reuses it.
- * - Without refs it returns nothing: the app only refreshes Listings it already knows.
+ * - Without refs it returns nothing: the app only refreshes Listings it already knows. The whole
+ *   week's aanbiedingen are `fetchOfferFolder` (`offersBySection`, one request, every section).
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart). No API key is
  *   needed, and the User-Agent names this app.
  */
-import type { Connector, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
-import { DirkError, type DirkParsed, parseDirkProducts } from './dirk-parser.ts';
+import { DirkError, type DirkParsed, parseDirkFolder, parseDirkProducts } from './dirk-parser.ts';
 
 const GATEWAY = 'https://web-gateway.dirk.nl/graphql';
 /** The `storeId` the dirk.nl front end prices with. It is not a branch number. */
@@ -34,6 +35,16 @@ const PRODUCTS_QUERY = `query Products($storeId: Int!, $productIds: [Int!]!) {
     productId normalPrice offerPrice startDate endDate
     offers { bannerText startDate endDate }
     productInformation { headerText packaging }
+  }
+}`;
+
+/** The aanbiedingen page's own query: with no `sectionIds` and no `date` it is every section, this week. */
+const FOLDER_QUERY = `query OfferFolder {
+  offersBySection {
+    offers {
+      description bannerText actionPrice disclaimerStartDate disclaimerEndDate
+      articles { productId offerPrice productInformation { headerText } }
+    }
   }
 }`;
 
@@ -83,6 +94,11 @@ export class DirkConnector implements Connector {
     return (reused ?? (await this.fetchProducts(ids))).offers;
   }
 
+  /** The whole week's aanbiedingen in one request. Rejects when Dirk cannot be read, so the caller keeps the last folder. */
+  async fetchOfferFolder(): Promise<FolderOffer[]> {
+    return parseDirkFolder(await this.post(FOLDER_QUERY, {}));
+  }
+
   async healthCheck(): Promise<HealthStatus> {
     try {
       const { listings } = await this.fetchProducts([HEALTH_CHECK_PRODUCT_ID]);
@@ -106,9 +122,13 @@ export class DirkConnector implements Connector {
   }
 
   private async query(query: string, variables: Record<string, unknown>): Promise<DirkParsed> {
+    return parseDirkProducts(await this.post(query, variables));
+  }
+
+  private async post(query: string, variables: Record<string, unknown>): Promise<string> {
     const res = await this.http.request(GATEWAY, { method: 'POST', headers: HEADERS, body: JSON.stringify({ query, variables }) });
     if (!res.ok) throw new DirkError(`Dirk gateway: HTTP ${res.status}`);
-    return parseDirkProducts(await res.text());
+    return res.text();
   }
 }
 

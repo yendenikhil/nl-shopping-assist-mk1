@@ -6,13 +6,15 @@
  * - Search: `searchProducts(input)`, first page only.
  * - Listings and Offers for given refs: `product(sku)`, up to 20 aliased per request. One response
  *   carries both, so `fetchOffers` right after `fetchListings` for the same refs reuses it.
- * - Without refs it returns nothing: the app only refreshes Listings it already knows.
+ * - Without refs it returns nothing: the app only refreshes Listings it already knows. The whole
+ *   week's aanbiedingen are `fetchOfferFolder`: the one `promotions` query the aanbiedingen page
+ *   itself is built from, with each promotion's skus. One request, no walk through categories.
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart). A block or
  *   challenge (403, 429, a non-JSON body) fails the call; there is no retry and no workaround.
  */
-import type { Connector, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
-import { JumboError, type JumboParsed, parseJumboProducts } from './jumbo-parser.ts';
+import { JumboError, type JumboParsed, parseJumboFolder, parseJumboProducts } from './jumbo-parser.ts';
 
 const ENDPOINT = 'https://www.jumbo.com/api/graphql';
 const BATCH_SIZE = 20;
@@ -38,6 +40,14 @@ const PRODUCT_FIELDS = `sku title packSizeDisplay link
 
 const SEARCH_QUERY = `query SearchProducts($input: ProductSearchInput!) {
   searchProducts(input: $input) { products { ${PRODUCT_FIELDS} } }
+}`;
+
+/** The whole folder: every promotion (this week, next week, seasonal) with the skus it covers. */
+const FOLDER_QUERY = `query OfferFolder {
+  promotions {
+    id title tags { text } group hidden active start { iso } end { iso } url
+    products { sku title link }
+  }
 }`;
 
 export interface JumboConnectorOptions {
@@ -77,6 +87,11 @@ export class JumboConnector implements Connector {
     return (reused ?? (await this.fetchProducts(skus))).offers;
   }
 
+  /** The whole week's aanbiedingen in one request. Rejects on a block or error, so the caller keeps the last folder. */
+  async fetchOfferFolder(): Promise<FolderOffer[]> {
+    return this.post(FOLDER_QUERY, {}, parseJumboFolder);
+  }
+
   async healthCheck(): Promise<HealthStatus> {
     try {
       const { listings } = await this.searchProducts(HEALTH_CHECK_SEARCH);
@@ -106,7 +121,11 @@ export class JumboConnector implements Connector {
     return result;
   }
 
-  private async post(query: string, variables: Record<string, unknown>): Promise<JumboParsed> {
+  private async post<T = JumboParsed>(
+    query: string,
+    variables: Record<string, unknown>,
+    parse: (json: string) => T = parseJumboProducts as unknown as (json: string) => T,
+  ): Promise<T> {
     const res = await this.http.request(ENDPOINT, {
       method: 'POST',
       headers: JUMBO_HEADERS,
@@ -115,7 +134,7 @@ export class JumboConnector implements Connector {
     if (!res.ok) throw new JumboError(`Jumbo: HTTP ${res.status}`);
     const text = await res.text();
     try {
-      return parseJumboProducts(text);
+      return parse(text);
     } catch (error) {
       if (error instanceof SyntaxError) throw new JumboError('Jumbo: the answer was not JSON (a block or challenge page?)');
       throw error;

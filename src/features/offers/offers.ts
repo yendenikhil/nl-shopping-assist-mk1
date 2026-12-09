@@ -68,35 +68,64 @@ export function runningOffersByListing(db: Database, now: Date): Map<number, Off
   return byListing;
 }
 
-/** Every Offer running on the household's day of `now` (from the injected clock), by Listing id. */
+/**
+ * Every Offer running on the household's day of `now` (from the injected clock), by Listing id.
+ * A folder Offer the Listing's own refresh also reports (same terms) counts once. A folder Offer
+ * whose text is no mechanism (Jumbo's folder has no shelf price) is a "N% korting" or "N,NN
+ * korting" applied to the Listing's current price, or, when it is neither, not an Offer on the
+ * Listing (it stays in the folder for browsing).
+ */
 export function runningOffers(db: Database, now: Date): Offer[] {
   const today = householdDay(now);
   const rows = db
     .prepare(
-      // A folder Offer the Listing's own refresh also reports (same terms) counts once.
-      `SELECT listing_id, mechanism, description, valid_from, valid_until, loyalty_card FROM offers o
-       WHERE listing_id IS NOT NULL AND valid_from <= ? AND valid_until >= ?
-         AND NOT (source = 'folder' AND EXISTS (
-           SELECT 1 FROM offers x WHERE x.source = 'listing' AND x.listing_id = o.listing_id
-             AND x.mechanism IS o.mechanism AND x.valid_from = o.valid_from AND x.valid_until = o.valid_until))
-       ORDER BY listing_id, id`,
+      `SELECT o.listing_id, o.source, o.mechanism, o.description, o.valid_from, o.valid_until, o.loyalty_card, l.price_cents
+       FROM offers o JOIN listings l ON l.id = o.listing_id
+       WHERE o.valid_from <= ? AND o.valid_until >= ?
+       ORDER BY o.listing_id, o.id`,
     )
     .all(today, today) as unknown as OfferRow[];
-  return rows.map((row) => ({
-    listingId: row.listing_id,
-    mechanism: JSON.parse(row.mechanism) as OfferMechanism,
-    description: row.description,
-    validFrom: row.valid_from,
-    validUntil: row.valid_until,
-    loyaltyCard: row.loyalty_card,
-  }));
+  const offers = rows.flatMap((row) => {
+    const mechanism = row.mechanism === null ? mechanismFromText(row.description, row.price_cents) : (JSON.parse(row.mechanism) as OfferMechanism);
+    if (!mechanism) return [];
+    const offer: Offer = {
+      listingId: row.listing_id,
+      mechanism,
+      description: row.description,
+      validFrom: row.valid_from,
+      validUntil: row.valid_until,
+      loyaltyCard: row.loyalty_card,
+    };
+    return [{ offer, source: row.source }];
+  });
+  const sameTerms = (a: Offer, b: Offer) =>
+    a.listingId === b.listingId &&
+    a.validFrom === b.validFrom &&
+    a.validUntil === b.validUntil &&
+    JSON.stringify(a.mechanism) === JSON.stringify(b.mechanism);
+  const ofListing = offers.filter((o) => o.source === 'listing').map((o) => o.offer);
+  return offers.filter((o) => o.source === 'listing' || !ofListing.some((l) => sameTerms(l, o.offer))).map((o) => o.offer);
+}
+
+/** "25% korting" or "4,00 korting" on a Listing priced `priceCents`: one item then costs the reduced price. */
+function mechanismFromText(text: string, priceCents: number): OfferMechanism | undefined {
+  const percent = /^(\d+)\s*%\s*korting$/i.exec(text.trim());
+  const amount = /^(?:€\s*)?(\d+)[,.](\d{2})\s*korting$/i.exec(text.trim());
+  const reduced = percent
+    ? Math.round((priceCents * (100 - Number(percent[1]))) / 100)
+    : amount
+      ? priceCents - (Number(amount[1]) * 100 + Number(amount[2]))
+      : undefined;
+  return reduced !== undefined && reduced > 0 && reduced < priceCents ? { kind: 'straight_price', priceCents: reduced } : undefined;
 }
 
 interface OfferRow {
   listing_id: number;
-  mechanism: string;
+  source: 'listing' | 'folder';
+  mechanism: string | null;
   description: string;
   valid_from: string;
   valid_until: string;
   loyalty_card: LoyaltyCard | null;
+  price_cents: number;
 }

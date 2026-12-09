@@ -2,6 +2,9 @@
 // Offer fetch, whatever the household buys; its Offers attach to Listings the catalogue has.
 import { describe, expect, it } from 'vitest';
 import { fakeAhFolder } from '../../support/fake-ah-folder.ts';
+import { fakeDirk } from '../../support/fake-dirk.ts';
+import { fakeJumbo } from '../../support/fake-jumbo.ts';
+import { readRecording } from '../../support/recordings.ts';
 import { aFolderOffer, aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
@@ -268,5 +271,125 @@ describe('Offer folder, AH recording', () => {
     const [found] = (await api.get('/api/search?q=kaki')).body.results;
     expect(offers.find((o) => o.name === 'AH Kaki fruit')).toMatchObject({ listingId: found.id });
     expect(found.offer).toMatchObject({ description: '2+2 gratis' });
+  });
+});
+
+describe('Offer folder, Dirk recording', () => {
+  const hak = aListing({ store: 'dirk', storeListingId: '112872', name: 'Hak Bonenmix', priceCents: 145, sizeText: '380 g' });
+
+  it("stores Dirk's real week of aanbiedingen once, however often it runs, and puts an Offer on a catalogue Product", async () => {
+    const { connector } = fakeDirk();
+    const api = createTestApp({ now: NOW, listings: [hak], connectors: [connector] });
+    await api.post('/api/catalogue/import');
+
+    const first = await api.post('/api/offers/fetch');
+    const second = await api.post('/api/offers/fetch');
+
+    expect(first.body.folders).toEqual([{ store: 'dirk', ok: true, offers: expect.any(Number) }]);
+    expect(second.body.folders).toEqual(first.body.folders);
+    const offers = await folderOf(api);
+    expect(offers.length).toBeGreaterThan(30);
+    expect(offers.every((o) => o.store.code === 'dirk')).toBe(true);
+    const [found] = (await api.get('/api/search?q=bonenmix')).body.results;
+    expect(offers.find((o) => o.name === 'Hak Bonenmix')).toMatchObject({ listingId: found.id, description: 'EXTREEM GOEDKOOP voor 0.79' });
+    expect(found.offer).toMatchObject({ mechanism: { kind: 'straight_price', priceCents: 79 }, onOffer: true });
+    // A product the catalogue lacks is kept without a Listing.
+    expect(offers.find((o) => o.name === 'Hak Mais')).toMatchObject({ listingId: null, url: 'https://www.dirk.nl/boodschappen/x/x/x/112870' });
+  });
+});
+
+describe('Offer folder, Jumbo recording', () => {
+  const leffe = aListing({
+    store: 'jumbo',
+    storeListingId: '538300PAK',
+    name: 'Leffe Blond 0,0% Alc. Belgisch Abdijbier Blikken 6 x 33 cl',
+    priceCents: 599,
+  });
+  const roerbakmix = aListing({ store: 'jumbo', storeListingId: '591512ZK', name: 'Jumbo Roerbakmix Provençaals 400 g', priceCents: 199, sizeText: '400 g' });
+
+  it("stores Jumbo's real aanbiedingen, without Alleen online or delivery deals, once however often it runs", async () => {
+    const { connector } = fakeJumbo();
+    const api = createTestApp({ now: NOW, listings: [roerbakmix], connectors: [connector] });
+    await api.post('/api/catalogue/import');
+
+    const first = await api.post('/api/offers/fetch');
+    const second = await api.post('/api/offers/fetch');
+
+    expect(first.body.folders).toEqual([{ store: 'jumbo', ok: true, offers: expect.any(Number) }]);
+    expect(second.body.folders).toEqual(first.body.folders);
+    const offers = await folderOf(api);
+    expect(offers.length).toBeGreaterThan(10);
+    expect(offers.map((o) => o.name).filter((n) => /surimi|chocomel|bifi|blue band|grand marnier/i.test(n))).toEqual([]);
+    expect(offers.find((o) => o.name === 'Welke biermerken zijn bij jouw Jumbo in de aanbieding?')).toMatchObject({ listingId: null });
+    const [found] = (await api.get('/api/search?q=roerbakmix')).body.results;
+    expect(offers.find((o) => o.name === 'Jumbo Roerbakmix Provençaals 400 g')).toMatchObject({ listingId: found.id });
+    expect(found.offer).toMatchObject({ description: '2 voor 3,49', mechanism: { kind: 'n_for_price', count: 2, priceCents: 349 } });
+  });
+
+  it('applies a percentage off to the Listing it attaches to, since the folder itself has no shelf price', async () => {
+    const { connector } = fakeJumbo();
+    const api = createTestApp({ now: NOW, listings: [leffe], connectors: [connector] });
+    await api.post('/api/catalogue/import');
+
+    await api.post('/api/offers/fetch');
+
+    const [found] = (await api.get('/api/search?q=leffe')).body.results;
+    expect(found.offer).toMatchObject({ description: '25% korting', mechanism: { kind: 'straight_price', priceCents: 449 }, onOffer: true });
+  });
+
+  it('shows no Offer on a Listing whose folder text is no price (1,59 per 100 gram), though the folder lists it', async () => {
+    const sukade = aListing({ store: 'jumbo', storeListingId: '58366KGR', name: 'Jumbo Rund Sukadelappen 3 Stuks ca. 525 g', priceCents: 899 });
+    const { connector } = fakeJumbo();
+    const api = createTestApp({ now: NOW, listings: [sukade], connectors: [connector] });
+    await api.post('/api/catalogue/import');
+
+    await api.post('/api/offers/fetch');
+
+    const [found] = (await api.get('/api/search?q=sukadelappen')).body.results;
+    expect(found.offer ?? null).toBeNull();
+    expect((await folderOf(api)).find((o) => o.name.startsWith('Jumbo Rund Sukadelappen'))).toMatchObject({ listingId: found.id });
+    expect((await api.get('/api/offers')).body.offers).toEqual([]);
+  });
+});
+
+describe('Offer folder, Stores fail on their own', () => {
+  it('a Dirk or Jumbo folder that cannot be read keeps its last folder and shows "Connector broken" for it only', async () => {
+    const ah = new FakeConnector('ah').serveFolder([witlofVoor]);
+    let dirkDown = false;
+    let jumboDown = false;
+    const dirk = fakeDirk(() => (dirkDown ? new Response('down', { status: 503 }) : new Response(readRecording('dirk-offers-by-section.json')))).connector;
+    const jumbo = fakeJumbo((query) =>
+      jumboDown && query.includes('OfferFolder') ? new Response('denied', { status: 403 }) : new Response(readRecording('jumbo-promotions.json')),
+    ).connector;
+    const api = createTestApp({ now: NOW, listings: [witlof], connectors: [ah, dirk, jumbo] });
+    await api.post('/api/catalogue/import');
+    const first = await api.post('/api/offers/fetch');
+    const before = await folderOf(api);
+
+    jumboDown = true;
+    const jumboOnly = await api.post('/api/offers/fetch');
+
+    expect(jumboOnly.body.folders).toEqual([
+      { store: 'ah', ok: true, offers: 1 },
+      first.body.folders[1],
+      { store: 'jumbo', ok: false, error: 'Jumbo: HTTP 403' },
+    ]);
+    expect(await folderOf(api)).toEqual(before);
+    expect(await brokenOf(api)).toEqual([expect.objectContaining({ store: { code: 'jumbo', name: 'Jumbo' } })]);
+
+    dirkDown = true;
+    const both = await api.post('/api/offers/fetch');
+    expect(both.body.folders.map((f: { store: string; ok: boolean }) => [f.store, f.ok])).toEqual([
+      ['ah', true],
+      ['dirk', false],
+      ['jumbo', false],
+    ]);
+    expect((await brokenOf(api)).map((b: { store: { code: string } }) => b.store.code).sort()).toEqual(['dirk', 'jumbo']);
+    expect(await folderOf(api)).toEqual(before);
+
+    dirkDown = false;
+    jumboDown = false;
+    await api.post('/api/offers/fetch');
+    expect(await brokenOf(api)).toEqual([]);
   });
 });
