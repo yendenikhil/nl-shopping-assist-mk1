@@ -40,6 +40,12 @@
 
       <h2 class="section-title">On the List <span id="item-count"></span></h2>
       <label id="pick-all-label" class="check" hidden><input id="pick-all" type="checkbox" /> Check all / none</label>
+      <button id="clear-all" type="button" class="link" hidden>Clear all</button>
+      <div id="clear-all-confirm" class="same-item-bar" role="alertdialog" aria-labelledby="clear-all-text" hidden>
+        <span id="clear-all-text" class="name"></span>
+        <button id="clear-all-yes" type="button" class="primary-button">Clear all</button>
+        <button id="clear-all-cancel" type="button" class="link">Cancel</button>
+      </div>
       <p id="list-status" class="status" aria-live="polite"></p>
       <ul id="items" class="results"></ul>
       <div id="same-item-bar" class="same-item-bar" hidden>

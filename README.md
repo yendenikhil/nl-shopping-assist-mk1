@@ -312,7 +312,7 @@ A Store brand Listing is a Store's own label (GLOSSARY: Store brand item). It is
 
 ## Running List
 
-One shared List, no login (ADR-0003). Page: `public/list.html` (type to get autocomplete and tap to add, tick "Store brand" for an own label the app doesn't recognise, tap an Item's name to swap its variant, "+ fallback" to pick a fallback Product the same way, − / + quantity, × to remove). Code: `src/features/list/`.
+One shared List, no login (ADR-0003). Page: `public/list.html` (type to get autocomplete and tap to add, tick "Store brand" for an own label the app doesn't recognise, tap an Item's name to swap its variant, "+ fallback" to pick a fallback Product the same way, − / + quantity, × to remove, Clear all to empty the List after an in-page confirm). Code: `src/features/list/`.
 
 | request | does |
 |---|---|
@@ -331,6 +331,8 @@ An Item is discriminated on `kind`. Both kinds also carry `rejectedSuggestions`:
 - `{ id, kind: 'store_brand', store: { code, name }, listing, quantity, addedAt }`: a Store brand item, bought at `store` only. It has no fallback.
 
 `product`, `fallback` and `listing` are each `{ listingId, name, sizeText, packSize, store, priceCents, url }`. Until Matching introduces Products, a Listing stands in for its Product. A fallback must be a different Listing from the chosen one, and not a Store brand Listing; a Store brand item can't have one (all 400). Swapping an Item to its fallback, or into a Store brand item, drops the fallback.
+
+**Remove** (`DELETE /api/list/items/:id`) and **Clear all** (`DELETE /api/list` -> `{ removed, takenOffTrip }`) delete Items from the List and take the unticked ones off the open Trip; a ticked Item stays on the Trip as a purchase. `GET /api/list/clear-all` -> `{ itemsOnList, itemsLeavingTrip }` feeds the confirm ("Also take N Items off the open Trip?", shown only when N > 0); cancelling calls nothing else, so nothing changes.
 
 Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`, and switch on `kind` (a Store brand item has no `product`).
 

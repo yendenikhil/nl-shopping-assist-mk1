@@ -11,6 +11,9 @@ const itemCount = document.querySelector('#item-count');
 const pickAllLabel = document.querySelector('#pick-all-label');
 const pickAll = document.querySelector('#pick-all');
 const validateButton = document.querySelector('#validate');
+const clearAllButton = document.querySelector('#clear-all');
+const clearAllConfirm = document.querySelector('#clear-all-confirm');
+const clearAllText = document.querySelector('#clear-all-text');
 const storeBrandBox = document.querySelector('#add-store-brand');
 const sameItemBar = document.querySelector('#same-item-bar');
 const sameItemText = document.querySelector('#same-item-text');
@@ -288,6 +291,8 @@ async function loadList() {
     tripOptions = optionsOnTrip(trip);
     validateButton.hidden = items.length === 0;
     pickAllLabel.hidden = items.length === 0;
+    clearAllButton.hidden = items.length === 0;
+    if (items.length === 0) clearAllConfirm.hidden = true;
     const pickedCount = items.filter((item) => item.picked).length;
     pickAll.checked = items.length > 0 && pickedCount === items.length;
     pickAll.indeterminate = pickedCount > 0 && pickedCount < items.length;
@@ -533,3 +538,31 @@ async function start() {
 }
 
 start();
+
+// Clear all: an in-page confirm. When an open Trip has Items that would leave, it says how many.
+clearAllButton.addEventListener('click', async () => {
+  try {
+    const { itemsOnList, itemsLeavingTrip } = await api('GET', '/api/list/clear-all');
+    const ofItems = (n) => `${n} Item${n === 1 ? '' : 's'}`;
+    clearAllText.textContent =
+      `Remove all ${ofItems(itemsOnList)} from the List?` +
+      (itemsLeavingTrip > 0 ? ` Also take ${ofItems(itemsLeavingTrip)} off the open Trip?` : '');
+    clearAllConfirm.hidden = false;
+  } catch (error) {
+    listStatus.textContent = `Could not clear: ${error.message}`;
+  }
+});
+
+document.querySelector('#clear-all-cancel').addEventListener('click', () => {
+  clearAllConfirm.hidden = true;
+});
+
+document.querySelector('#clear-all-yes').addEventListener('click', async () => {
+  clearAllConfirm.hidden = true;
+  try {
+    await api('DELETE', '/api/list');
+  } catch (error) {
+    listStatus.textContent = `Could not clear: ${error.message}`;
+  }
+  await loadList();
+});
