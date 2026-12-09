@@ -198,8 +198,8 @@ describe('Changes on the List during a Trip', () => {
   });
 });
 
-describe('Closing drops unticked Items', () => {
-  it('does not count them as purchases, and they do not come back', async () => {
+describe('Closing keeps unticked Items', () => {
+  it('does not count them as purchases, and Picks them again', async () => {
     const api = await aShopper();
     const { tripId, boterId } = await anOpenTrip(api);
     await addToList(api, 'hagelslag');
@@ -208,7 +208,8 @@ describe('Closing drops unticked Items', () => {
 
     await api.post(`/api/trips/${tripId}/close`);
 
-    expect(await listItemIds(api)).toEqual([]);
+    const list = (await api.get('/api/list')).body.items as Array<{ id: number; picked: boolean }>;
+    expect(list.map((i) => [i.id === boterId, i.picked])).toEqual([[true, false], [false, true]]);
     expect((await api.get('/api/purchases')).body.purchases).toHaveLength(1);
   });
 });

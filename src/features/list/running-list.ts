@@ -245,17 +245,27 @@ export function removeItem(db: Database, clock: Clock, itemId: number): void {
 }
 
 /**
- * Records that `quantity` of the Item was bought (a ticked Item of a closed Trip). It leaves the
- * List, unless more was put on the List since the Trip: then only the rest stays. An Item no
- * longer on the List is left as it is.
+ * Records that `quantity` of the Item was bought (a ticked Item of a closed Trip). The Item stays
+ * on the List, unpicked, with its last quantity; if more was put on the List since the Trip, only
+ * that extra is left as its quantity, so it is not lost. An Item no longer on the List is left as it is.
  */
-export function markBought(db: Database, clock: Clock, itemId: number, quantity: number): void {
+export function markBought(db: Database, itemId: number, quantity: number): void {
   const row = db.prepare('SELECT quantity FROM items WHERE id = ? AND removed_at IS NULL').get(itemId) as
     | { quantity: number }
     | undefined;
   if (!row) return;
   if (row.quantity > quantity) setQuantity(db, itemId, row.quantity - quantity);
-  else removeItem(db, clock, itemId);
+  db.prepare('UPDATE items SET picked = 0 WHERE id = ?').run(itemId);
+}
+
+/** Picks the Item again, if it is still on the List: it was not bought, so it comes back on the next Trip. */
+export function pickAgain(db: Database, itemId: number): void {
+  db.prepare('UPDATE items SET picked = 1 WHERE id = ? AND removed_at IS NULL').run(itemId);
+}
+
+/** Unpicks the Item, if it is still on the List. */
+export function unpick(db: Database, itemId: number): void {
+  db.prepare('UPDATE items SET picked = 0 WHERE id = ? AND removed_at IS NULL').run(itemId);
 }
 
 function getItem(db: Database, itemId: number): Item {
