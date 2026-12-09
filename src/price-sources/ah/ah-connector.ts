@@ -6,12 +6,13 @@
  * - Listings and Offers for given refs: `product/search/v2/products?ids=…`, 50 ids per request.
  *   One response carries both the price and the Bonus, so `fetchOffers` right after
  *   `fetchListings` for the same refs reuses that response instead of asking again.
- * - Without refs it returns nothing: AH's Bonus pages list groups without product ids.
+ * - Without refs `fetchOffers` returns nothing: the whole week's Bonus is `fetchOfferFolder`
+ *   (`bonuspage/v3/metadata`, then each national `bonuspage/v2/section`).
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart).
  */
-import type { Connector, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
-import { type AhParsed, ahWebshopId, parseAhProducts } from './ah-parser.ts';
+import { type AhParsed, ahWebshopId, parseAhBonusSection, parseAhBonusSectionPaths, parseAhProducts } from './ah-parser.ts';
 
 const API = 'https://api.ah.nl';
 const BATCH_SIZE = 50;
@@ -68,6 +69,27 @@ export class AhConnector implements Connector {
     const reused = this.lastFetch?.key === ids.join(',') ? this.lastFetch.parsed : undefined;
     this.lastFetch = undefined;
     return (reused ?? (await this.fetchProducts(ids))).offers;
+  }
+
+  /**
+   * The whole national Bonus (Offer folder): the metadata lists one section per category and
+   * week, each section is fetched (one request at a time, PoliteHttp), and an Offer that several
+   * sections list is kept once. Any failing request fails the whole fetch, so a half folder never
+   * replaces the last good one.
+   */
+  async fetchOfferFolder(): Promise<FolderOffer[]> {
+    const paths = parseAhBonusSectionPaths(await this.get('/mobile-services/bonuspage/v3/metadata'));
+    const seen = new Set<string>();
+    const folder: FolderOffer[] = [];
+    for (const path of paths) {
+      for (const offer of parseAhBonusSection(await this.get(`/mobile-services/${path}`))) {
+        const key = `${offer.storeListingId ?? offer.name}|${offer.description}|${offer.validFrom}|${offer.validUntil}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        folder.push(offer);
+      }
+    }
+    return folder;
   }
 
   async healthCheck(): Promise<HealthStatus> {

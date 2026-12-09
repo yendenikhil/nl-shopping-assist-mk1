@@ -5,25 +5,35 @@
  * is reported and leaves its last prices and Offers in place; the others still run. Idempotent:
  * a re-run on the same day replaces the day's Price history point and the Offers.
  *
+ * A Connector that has an Offer folder (#58) then also fetches it, whatever the household buys
+ * (offer-folder.ts): `folders` reports each outcome.
+ *
  * Alert evaluation runs last, over what is now stored: the result's `watchedOnOffer`. Then the
  * ntfy push goes out for it (`push`).
  */
 import type { AppDeps } from '../../deps.ts';
-import type { ListingRef } from '../../price-sources/price-source.ts';
+import { transaction } from '../../db/database.ts';
+import type { Connector, ListingRef } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
+import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { findListingById } from '../catalogue/listings.ts';
 import { otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { householdListingIds } from '../list/running-list.ts';
 import { type PushResult, pushOfferAlert } from '../watches/offer-push.ts';
 import { type WatchedProduct, watchedProducts, watchedProductsOnOffer } from '../watches/watches.ts';
 import { refreshFromConnector } from './connector-refresh.ts';
+import { replaceFolder } from './offer-folder.ts';
 
 export type ConnectorFetchResult =
   | { store: StoreCode; ok: true; listings: number; offers: number }
   | { store: StoreCode; ok: false; error: string };
 
+/** The outcome of a Store's Offer folder fetch; only Connectors that have a folder appear. */
+export type FolderFetchResult = { store: StoreCode; ok: true; offers: number } | { store: StoreCode; ok: false; error: string };
+
 export interface OfferFetchResult {
   connectors: ConnectorFetchResult[];
+  folders: FolderFetchResult[];
   /** The Watched Products on Offer today, after the fetch. */
   watchedOnOffer: WatchedProduct[];
   push: PushResult;
@@ -32,15 +42,39 @@ export interface OfferFetchResult {
 export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult> {
   const refs = householdListingRefs(deps);
   const connectors: ConnectorFetchResult[] = [];
+  const folders: FolderFetchResult[] = [];
   for (const connector of deps.priceSources.connectors) {
+    let refreshed = true;
     try {
       connectors.push({ store: connector.store, ok: true, ...(await refreshFromConnector(deps, connector, refs)) });
     } catch (error) {
+      refreshed = false;
       connectors.push({ store: connector.store, ok: false, error: (error as Error).message });
     }
+    if (connector.fetchOfferFolder) folders.push(await fetchFolder(deps, connector, refreshed));
   }
   const watchedOnOffer = watchedProductsOnOffer(deps.db, deps.clock.now());
-  return { connectors, watchedOnOffer, push: await pushOfferAlert(deps, watchedOnOffer) };
+  return { connectors, folders, watchedOnOffer, push: await pushOfferAlert(deps, watchedOnOffer) };
+}
+
+/**
+ * The Store's Offer folder (#58). A failure keeps the last folder and sets "Connector broken". A
+ * success clears it only if the Store's household refresh just now did not fail, so one working
+ * request does not hide a broken one.
+ */
+async function fetchFolder({ db, clock }: AppDeps, connector: Connector, refreshed: boolean): Promise<FolderFetchResult> {
+  try {
+    const offers = await connector.fetchOfferFolder!();
+    const stored = transaction(db, () => {
+      const count = replaceFolder(db, connector.store, offers, clock.now());
+      if (refreshed) markConnectorWorking(db, connector.store);
+      return count;
+    });
+    return { store: connector.store, ok: true, offers: stored };
+  } catch (error) {
+    markConnectorBroken(db, connector.store, (error as Error).message, clock.now());
+    return { store: connector.store, ok: false, error: (error as Error).message };
+  }
 }
 
 /**

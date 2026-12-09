@@ -63,6 +63,28 @@ export interface SourceOffer {
   loyaltyCard: LoyaltyCard | null;
 }
 
+/**
+ * One Offer of a Store's Offer folder (GLOSSARY: Offer folder): what the Store runs this week,
+ * whatever the household buys. It is about a Store's product (`storeListingId` is that Store's
+ * Listing id, which the catalogue may or may not have) or, for a group Offer such as "Alle AH
+ * Roomboter", about no single product (`storeListingId` absent: kept for browsing only).
+ * Personal and online-only Offers are never returned.
+ */
+export interface FolderOffer {
+  store: StoreCode;
+  storeListingId?: string;
+  /** The Store's name for the product, or for the group. */
+  name: string;
+  /** The Store's page for the product; null when it has none (a group). */
+  url: string | null;
+  /** Null when the Store's text cannot be turned into a mechanism (e.g. a percentage on a group with no price). */
+  mechanism: OfferMechanism | null;
+  description: string;
+  validFrom: string;
+  validUntil: string;
+  loyaltyCard: LoyaltyCard | null;
+}
+
 export type HealthStatus = { ok: true } | { ok: false; error: string };
 
 export interface PriceSource {
@@ -93,6 +115,12 @@ export interface PriceSource {
 /** A Connector (GLOSSARY): the price source for one Store, with Offers. */
 export interface Connector extends PriceSource {
   readonly store: StoreCode;
+  /**
+   * The Store's whole Offer folder (this week's, and the next week's if published), national
+   * Offers only. Absent on a Connector that cannot read one. Rejects when the Store cannot be
+   * read, so the caller keeps the last folder.
+   */
+  fetchOfferFolder?(): Promise<FolderOffer[]>;
 }
 
 /** All price sources the app is wired with. Each Store Connector is added to `connectors`. */

@@ -1,0 +1,299 @@
+{
+  "sectionType": "AH",
+  "sectionDescription": "Zuivel, eieren",
+  "bonusGroupOrProducts": [
+    {
+      "bonusGroup": {
+        "id": "821169",
+        "offerId": 205030,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 821169,
+        "segmentDescription": "Alle Optimel drinkyoghurt literpakken",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "VOOR 0.99",
+        "images": [
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_205030_AH_NL_WK50_ALLE_OPTIMEL_DRINKYOGHURT_LITERPAKKEN?rendition=200px&fileType=binary&version=oBf3j39JCJJD_VLzaS1tgL2qTG4899H-kMxRiz7eQbg"
+          },
+          {
+            "width": 708,
+            "height": 708,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_205030_AH_NL_WK50_ALLE_OPTIMEL_DRINKYOGHURT_LITERPAKKEN?rendition=708px&fileType=binary&version=oBf3j39JCJJD_VLzaS1tgL2qTG4899H-kMxRiz7eQbg"
+          }
+        ],
+        "category": "Zuivel, eieren",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_FIXED_PRICE",
+            "defaultDescription": "voor 0.99",
+            "price": 0.99
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "821242",
+        "offerId": 205103,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 821242,
+        "segmentDescription": "Alle AH Roomboter 250 gram",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "2E HALVE PRIJS",
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "category": "Zuivel, eieren",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_ONE_HALF_PRICE",
+            "defaultDescription": "2e halve prijs",
+            "count": 2
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "821229",
+        "offerId": 205090,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 821229,
+        "segmentDescription": "Alle Blue Band en Croma vloeibaar 450 ml en wikkels",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "1 + 1 GRATIS",
+        "images": [
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_205090_AH_NL_WK50_ALLE_BLUE_BAND_EN_CROMA_VLOEIBAAR_450_ML_EN_WIKKELS?rendition=200px&fileType=binary&version=rpPJg6O21iuDPRt8QOA2udCy4yW6nLiU4vfobvptcts"
+          },
+          {
+            "width": 708,
+            "height": 708,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_205090_AH_NL_WK50_ALLE_BLUE_BAND_EN_CROMA_VLOEIBAAR_450_ML_EN_WIKKELS?rendition=708px&fileType=binary&version=rpPJg6O21iuDPRt8QOA2udCy4yW6nLiU4vfobvptcts"
+          }
+        ],
+        "category": "Zuivel, eieren",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_PLUS_Y_FREE",
+            "defaultDescription": "1+1 gratis",
+            "count": 1,
+            "freeCount": 1
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "821137",
+        "offerId": 204998,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 821137,
+        "segmentDescription": "Alle Mona",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "2 VOOR 3.49",
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_765a494675475f4154676936746a734d7a5f766d4667?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_765a494675475f4154676936746a734d7a5f766d4667?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_765a494675475f4154676936746a734d7a5f766d4667?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_765a494675475f4154676936746a734d7a5f766d4667?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_765a494675475f4154676936746a734d7a5f766d4667?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "category": "Zuivel, eieren",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_FOR_Y",
+            "defaultDescription": "2 voor 3.49",
+            "count": 2,
+            "price": 3.49
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "821746",
+        "offerId": 205552,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 821746,
+        "segmentDescription": "Alle XXL Nutrition zuivel",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "VOOR 1.49",
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_6777516c437176495352323056396839416878645a41?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_6777516c437176495352323056396839416878645a41?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_6777516c437176495352323056396839416878645a41?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_6777516c437176495352323056396839416878645a41?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_6777516c437176495352323056396839416878645a41?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "category": "Zuivel, eieren",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_FIXED_PRICE",
+            "defaultDescription": "voor 1.49",
+            "price": 1.49
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    }
+  ],
+  "sectionImage": []
+}

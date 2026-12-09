@@ -12,7 +12,7 @@
  * The Unit price is not read from `unitPriceDescription` (it is null on some Bonuses): the app
  * derives it from `salesUnitSize`, as for every Store.
  */
-import type { OfferMechanism, SourceListing, SourceOffer } from '../price-source.ts';
+import type { FolderOffer, OfferMechanism, SourceListing, SourceOffer } from '../price-source.ts';
 
 interface AhDiscountLabel {
   code: string;
@@ -112,7 +112,104 @@ function toOffer(product: AhProduct, listing: SourceListing): SourceOffer | unde
   return undefined;
 }
 
-function toMechanism(label: AhDiscountLabel, product: AhProduct, regularCents: number): OfferMechanism | undefined {
+interface AhBonusGroup {
+  segmentDescription?: string | null;
+  discountDescription?: string | null;
+  bonusStartDate?: string | null;
+  bonusEndDate?: string | null;
+  promotionType?: string | null;
+  discountLabels?: AhDiscountLabel[] | null;
+  products?: AhProduct[] | null;
+}
+
+interface AhBonusSection {
+  bonusGroupOrProducts?: Array<{ bonusGroup?: AhBonusGroup; product?: AhProduct }>;
+}
+
+/**
+ * The section paths of the Offer folder (`bonuspage/v3/metadata`): one per category of the
+ * national Bonus, for every period listed (this week, and the next once AH publishes it).
+ * The "Uitgelicht" spotlight repeats offers of the categories, and AHONLINE, Gall & Gall and Etos
+ * are not the supermarket's national Bonus, so only `bonusType: NATIONAL` sections count.
+ */
+export function parseAhBonusSectionPaths(json: string): string[] {
+  const meta = JSON.parse(json) as {
+    periods?: Array<{ tabs?: Array<{ urlMetadataList?: Array<{ url?: string; bonusType?: string }> }> }>;
+  };
+  const paths = (meta.periods ?? [])
+    .flatMap((period) => period.tabs ?? [])
+    .flatMap((tab) => tab.urlMetadataList ?? [])
+    .flatMap((entry) => (entry.bonusType === 'NATIONAL' && entry.url ? [entry.url] : []));
+  return [...new Set(paths)];
+}
+
+/** Reductions that are not a price: a label like Feestfavoriet, or a fallback text. */
+const NOT_A_REDUCTION = new Set(['DISCOUNT_FESTIVE_FAVOURITE', 'DISCOUNT_FALLBACK', 'DISCOUNT_BUNDLE', 'DISCOUNT_BUNDLE_BULK', 'DISCOUNT_ACTION']);
+
+/**
+ * One section of the Offer folder → its Offers (GLOSSARY: Offer folder). An entry is a product,
+ * with its shelf price, or a group ("Alle AH Roomboter 250 gram") with a text and, so far
+ * always, no product list. Only national Offers; online-only ones are marked "Online only: …" in
+ * the name even though AH files them as national. The same Offer may come in several sections.
+ */
+export function parseAhBonusSection(json: string): FolderOffer[] {
+  const section = JSON.parse(json) as AhBonusSection;
+  const offers: FolderOffer[] = [];
+  for (const entry of section.bonusGroupOrProducts ?? []) {
+    if (entry.product) offers.push(...productFolderOffer(entry.product));
+    if (entry.bonusGroup) offers.push(...groupFolderOffers(entry.bonusGroup));
+  }
+  return offers;
+}
+
+function isOnlineOnly(name: string): boolean {
+  return /^online only\b/i.test(name.trim());
+}
+
+function productFolderOffer(product: AhProduct): FolderOffer[] {
+  if (isOnlineOnly(product.title)) return [];
+  const listing = toListing(product);
+  const offer = listing && toOffer(product, listing);
+  if (!listing || !offer) return [];
+  return [
+    {
+      store: 'ah',
+      storeListingId: listing.storeListingId,
+      name: listing.name,
+      url: listing.url,
+      mechanism: offer.mechanism,
+      description: offer.description,
+      validFrom: offer.validFrom,
+      validUntil: offer.validUntil,
+      loyaltyCard: offer.loyaltyCard,
+    },
+  ];
+}
+
+function groupFolderOffers(group: AhBonusGroup): FolderOffer[] {
+  const name = group.segmentDescription ?? '';
+  if (!name || isOnlineOnly(name) || group.promotionType !== 'NATIONAL') return [];
+  if (!group.bonusStartDate || !group.bonusEndDate) return [];
+  const label = (group.discountLabels ?? [])[0];
+  if (!label || NOT_A_REDUCTION.has(label.code)) return [];
+  const shown = group.products?.flatMap(productFolderOffer) ?? [];
+  if (shown.length > 0) return shown;
+  return [
+    {
+      store: 'ah',
+      name,
+      url: null,
+      // A group has no shelf price: "voor 0.99" is a mechanism, "25% korting" is only text.
+      mechanism: toMechanism(label, {}, Number.POSITIVE_INFINITY) ?? null,
+      description: label.defaultDescription ?? group.discountDescription ?? '',
+      validFrom: group.bonusStartDate,
+      validUntil: group.bonusEndDate,
+      loyaltyCard: 'bonuskaart',
+    },
+  ];
+}
+
+function toMechanism(label: AhDiscountLabel, product: Pick<AhProduct, 'currentPrice'>, regularCents: number): OfferMechanism | undefined {
   const current = typeof product.currentPrice === 'number' ? cents(product.currentPrice) : undefined;
   switch (label.code) {
     case 'DISCOUNT_X_PLUS_Y_FREE':
