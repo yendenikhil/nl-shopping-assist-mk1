@@ -8,6 +8,8 @@ const addResults = document.querySelector('#add-results');
 const listStatus = document.querySelector('#list-status');
 const itemsEl = document.querySelector('#items');
 const itemCount = document.querySelector('#item-count');
+const pickAllLabel = document.querySelector('#pick-all-label');
+const pickAll = document.querySelector('#pick-all');
 const validateButton = document.querySelector('#validate');
 const storeBrandBox = document.querySelector('#add-store-brand');
 const sameItemBar = document.querySelector('#same-item-bar');
@@ -27,7 +29,7 @@ let ticked = [];
 // The Items whose Product is Watched, as of the last load.
 let watchedItemIds = new Set();
 // Each Item's option on the latest open Trip (draft or confirmed), by Item id: the Store and live
-// price Validation chose, shown instead of the Store the Item was picked at.
+// price Validation chose, shown instead of the Store the Item was chosen at.
 let tripOptions = new Map();
 
 input.addEventListener('input', () => {
@@ -253,7 +255,7 @@ async function setFallbackTo(listing) {
 }
 
 /**
- * Pick mode: the search box now finds the variant to swap this Item's Product for ('swap'), or
+ * Choose mode: the search box now finds the variant to swap this Item's Product for ('swap'), or
  * its fallback Product ('fallback'). Both start from the Item's name.
  */
 function startPicking(item, mode) {
@@ -289,6 +291,10 @@ async function loadList() {
     watchedItemIds = new Set(watches.flatMap((watch) => watch.itemIds));
     tripOptions = optionsOnTrip(trip);
     validateButton.hidden = items.length === 0;
+    pickAllLabel.hidden = items.length === 0;
+    const pickedCount = items.filter((item) => item.picked).length;
+    pickAll.checked = items.length > 0 && pickedCount === items.length;
+    pickAll.indeterminate = pickedCount > 0 && pickedCount < items.length;
     itemCount.textContent = items.length ? `(${items.length})` : '';
     listStatus.textContent = items.length ? '' : 'The List is empty. Search above to add something.';
     itemsEl.replaceChildren(...items.map(renderItem));
@@ -302,6 +308,19 @@ function renderItem(item) {
   li.className = 'result item';
 
   const product = itemListing(item);
+  const picked = document.createElement('input');
+  picked.type = 'checkbox';
+  picked.className = 'picked';
+  picked.checked = item.picked;
+  picked.setAttribute('aria-label', `Picked: ${product.name}`);
+  picked.addEventListener('change', async () => {
+    try {
+      await api('PATCH', `/api/list/items/${item.id}`, { picked: picked.checked });
+    } catch (error) {
+      listStatus.textContent = `Could not change ${product.name}: ${error.message}`;
+    }
+    await loadList();
+  });
   const quantity = document.createElement('div');
   quantity.className = 'stepper';
   const minus = stepButton('−', `One less ${product.name}`, item.quantity <= 1, () => setQuantity(item, item.quantity - 1));
@@ -332,7 +351,7 @@ function renderItem(item) {
 
   const onTrip = tripOptions.get(item.id);
   name.append(priceNote(item, product, onTrip));
-  li.append(storeBadge(onTrip ? onTrip.store : product.store), name, quantity, remove);
+  li.append(picked, storeBadge(onTrip ? onTrip.store : product.store), name, quantity, remove);
   return li;
 }
 
@@ -345,7 +364,7 @@ function optionsOnTrip(trip) {
   return new Map(assigned);
 }
 
-/** "€4,79 at AH on the Trip" (the Trip's live price), or the picked Listing's price without a Trip. */
+/** "€4,79 at AH on the Trip" (the Trip's live price), or the chosen Listing's price without a Trip. */
 function priceNote(item, product, onTrip) {
   if (!onTrip) return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
   const el = note(`${euro.format(onTrip.effectivePriceCents / 100)} at ${onTrip.store.name} on the Trip`);
@@ -365,7 +384,7 @@ function note(text) {
   return el;
 }
 
-/** "Fallback: …" with a button to clear it, or a button to pick one. */
+/** "Fallback: …" with a button to clear it, or a button to choose one. */
 function fallbackNote(item) {
   const { fallback } = item;
   const el = note(fallback ? `Fallback: ${fallback.store.name} ${fallback.name} ${fallback.packSize?.text ?? fallback.sizeText}` : '');
@@ -504,6 +523,15 @@ function priceEl(priceCents) {
   return el;
 }
 
+pickAll.addEventListener('change', async () => {
+  try {
+    await api('POST', '/api/list/picked', { picked: pickAll.checked });
+  } catch (error) {
+    listStatus.textContent = `Could not check all / none: ${error.message}`;
+  }
+  await loadList();
+});
+
 // Validation: plan a Trip from the List, then review it on the Trip page.
 validateButton.addEventListener('click', async () => {
   validateButton.disabled = true;
@@ -518,7 +546,7 @@ validateButton.addEventListener('click', async () => {
   }
 });
 
-// The Trip page links a not matched Item here as /list.html?swap=<itemId> to pick a substitute.
+// The Trip page links a not matched Item here as /list.html?swap=<itemId> to choose a substitute.
 async function start() {
   await loadList();
   const swapId = Number(new URLSearchParams(location.search).get('swap'));

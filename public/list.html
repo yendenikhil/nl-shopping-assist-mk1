@@ -16,6 +16,7 @@
         <a href="/">Search</a>
         <a href="/watches.html">Watch</a>
         <a href="/review.html">Review</a>
+        <a href="/linked.html">Linked</a>
         <a href="/settings.html">Settings</a>
       </nav>
     </header>
@@ -38,14 +39,15 @@
       <ul id="add-results" class="results"></ul>
 
       <h2 class="section-title">On the List <span id="item-count"></span></h2>
+      <label id="pick-all-label" class="check" hidden><input id="pick-all" type="checkbox" /> Check all / none</label>
       <p id="list-status" class="status" aria-live="polite"></p>
       <ul id="items" class="results"></ul>
-      <button id="validate" type="button" class="primary-button" hidden>Validate the List</button>
       <div id="same-item-bar" class="same-item-bar" hidden>
         <span id="same-item-text" class="name"></span>
         <button id="same-item" type="button" class="primary-button">Same item</button>
         <button id="same-item-clear" type="button" class="link">clear</button>
       </div>
+      <button id="validate" type="button" class="primary-button" hidden>Validate the picked Items</button>
     </main>
 
     <script type="module" src="/list.js"></script>

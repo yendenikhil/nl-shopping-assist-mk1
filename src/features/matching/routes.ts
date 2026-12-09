@@ -13,6 +13,8 @@ import {
   UnknownMatchError,
 } from './review-queue.ts';
 
+import { linkedProducts, unlinkListing } from './linked.ts';
+
 export function matchingRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
@@ -42,6 +44,22 @@ export function matchingRoutes(deps: AppDeps): Hono {
     }
     try {
       return c.json(linkListings(deps.db, body!.listingId as number, body!.otherListingId as number, deps.clock.now()));
+    } catch (error) {
+      if (error instanceof UnknownMatchError) return c.json({ error: error.message }, 404);
+      if (error instanceof CannotLinkError) return c.json({ error: error.message }, 409);
+      throw error;
+    }
+  });
+
+  /** The Linked tab: Products at 2+ Stores that are on the List or bought before. */
+  routes.get('/matches/linked', (c) => c.json({ products: linkedProducts(deps.db) }));
+
+  /** "Not the same": { listingId } leaves its Product and is never linked to it again -> { productId, listings }. */
+  routes.post('/matches/unlink', async (c) => {
+    const body = (await c.req.json().catch(() => undefined)) as { listingId?: unknown } | undefined;
+    if (!Number.isInteger(body?.listingId)) return c.json({ error: 'Send { listingId }' }, 400);
+    try {
+      return c.json(unlinkListing(deps.db, body!.listingId as number, deps.clock.now()));
     } catch (error) {
       if (error instanceof UnknownMatchError) return c.json({ error: error.message }, 404);
       if (error instanceof CannotLinkError) return c.json({ error: error.message }, 409);

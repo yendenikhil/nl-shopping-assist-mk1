@@ -188,7 +188,7 @@ main {
 }
 
 .item {
-  grid-template-columns: 4.5rem 1fr auto auto;
+  grid-template-columns: auto 4.5rem 1fr auto auto;
 }
 
 .stepper {
@@ -278,7 +278,7 @@ main {
 
 @media (max-width: 24rem) {
   .item {
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: auto 1fr auto auto;
   }
   .item .store {
     justify-self: start;

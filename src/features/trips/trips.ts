@@ -16,7 +16,7 @@ import { householdDay, usualPriceCents } from '../catalogue/price-history.ts';
 import { type BrokenConnector, brokenConnectors } from '../connector-status/connector-status.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { rejectedSuggestions, rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
-import { chosenListing, findItem, type Item, listItems } from '../list/running-list.ts';
+import { chosenListing, findItem, type Item, listItems, setPicked } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { getSettings } from '../settings/settings.ts';
 import {
@@ -161,6 +161,8 @@ export interface RejectedOptionView {
 }
 
 export class EmptyListError extends Error {}
+/** Validation was asked for while no Item on the List is Picked. */
+export class NothingPickedError extends Error {}
 export class UnknownTripError extends Error {}
 /** The Trip is not in the state the request needs (e.g. ticking a draft or a closed Trip). */
 export class TripNotConfirmedError extends Error {}
@@ -176,12 +178,21 @@ export class UnknownSuggestionError extends Error {}
 export interface OpenTripChoice {
   choice: 'extend_or_replace';
   openTrip: TripView;
-  /** Items on the List that are not on the open Trip: what extending would add. */
+  /** Picked Items on the List that are not on the open Trip: what extending would add. */
   newItems: Array<{ itemId: number; name: string; quantity: number }>;
   /** Unticked Trip Items whose quantity on the List differs from the Trip's: extending updates them. */
   changedItems: Array<{ itemId: number; name: string; tripQuantity: number; listQuantity: number }>;
   /** Unticked Trip Items that have left the List: extending drops them from the Trip. */
   removedItems: Array<{ itemId: number; name: string }>;
+}
+
+/** The List's Picked Items, which Validation takes onto the Trip; throws when there are none. */
+export function pickedItems(db: Database): Item[] {
+  const items = listItems(db);
+  if (items.length === 0) throw new EmptyListError('The List is empty');
+  const picked = items.filter((item) => item.picked);
+  if (picked.length === 0) throw new NothingPickedError('Nothing is picked: pick the Items to validate on the List');
+  return picked;
 }
 
 /**
@@ -190,8 +201,12 @@ export interface OpenTripChoice {
  * deal with an open confirmed Trip first (`validate` in shopping.ts): extend it or close it.
  */
 export async function validateList(deps: AppDeps): Promise<TripView> {
-  const items = listItems(deps.db);
-  if (items.length === 0) throw new EmptyListError('The List is empty');
+  // Replacing a draft: its Items were unpicked when they went on it, so they are picked again.
+  deps.db.prepare(
+    `UPDATE items SET picked = 1
+     WHERE removed_at IS NULL AND id IN (SELECT item_id FROM trip_items WHERE trip_id IN (SELECT id FROM trips WHERE status = 'draft'))`,
+  ).run();
+  const items = pickedItems(deps.db);
 
   try {
     await refreshListingsLive(deps, listingRefsOf(deps.db, items));
@@ -206,7 +221,10 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
       .run(deps.clock.now().toISOString());
     const id = Number(lastInsertRowid);
     const insert = deps.db.prepare('INSERT INTO trip_items (trip_id, item_id, quantity, list_quantity) VALUES (?, ?, ?, ?)');
-    for (const item of listItems(deps.db)) insert.run(id, item.id, item.quantity, item.quantity);
+    for (const item of items) {
+      insert.run(id, item.id, item.quantity, item.quantity);
+      setPicked(deps.db, item.id, false);
+    }
     return id;
   });
   return getTrip(deps.db, tripId, deps.clock.now());
@@ -754,7 +772,7 @@ export function openTripId(db: Database): number | undefined {
 
 /** How the List now differs from an open Trip, for the shopper's choice and for extending it (#34). */
 interface TripChanges {
-  /** List Items not on the Trip. */
+  /** Picked List Items not on the Trip. */
   added: Item[];
   /** Unticked Trip Items whose List quantity is not the one the Trip took. */
   changed: Array<{ row: TripItemRow; item: Item }>;
@@ -769,7 +787,7 @@ function tripChanges(db: Database, tripId: number): TripChanges {
   const list = new Map(listItems(db).map((item) => [item.id, item]));
   const onTrip = new Set(rows.map((row) => row.item_id));
   const changes: TripChanges = {
-    added: [...list.values()].filter((item) => !onTrip.has(item.id)),
+    added: [...list.values()].filter((item) => item.picked && !onTrip.has(item.id)),
     changed: [],
     replan: [],
     removed: [],
@@ -849,7 +867,10 @@ export async function extendTrip(deps: AppDeps, tripId: number, { repriceAll = f
       db.prepare('DELETE FROM trip_accepted_suggestions WHERE trip_id = ? AND item_id = ?').run(tripId, item.id);
     }
     const insert = db.prepare('INSERT INTO trip_items (trip_id, item_id, quantity, list_quantity) VALUES (?, ?, ?, ?)');
-    for (const item of added) insert.run(tripId, item.id, item.quantity, item.quantity);
+    for (const item of added) {
+      insert.run(tripId, item.id, item.quantity, item.quantity);
+      setPicked(db, item.id, false);
+    }
 
     const rows = tripItemRows(db, tripId);
     const ids = new Set(toPlan.map((item) => item.id));
