@@ -1,9 +1,11 @@
 // Settings page: the Store assignment rules (move threshold, Store cap), which Validation uses,
-// and the Home branch per Store.
+// the Home branch per Store, and where the push after the daily Offer fetch goes.
 const form = document.querySelector('#settings-form');
 const moveThreshold = document.querySelector('#move-threshold');
 const storeCap = document.querySelector('#store-cap');
 const homeBranches = [...document.querySelectorAll('[data-home-branch]')];
+const ntfyServerUrl = document.querySelector('#ntfy-server-url');
+const ntfyTopic = document.querySelector('#ntfy-topic');
 const status = document.querySelector('#settings-status');
 
 async function api(method, path, body) {
@@ -22,6 +24,8 @@ function show(settings) {
   moveThreshold.value = (settings.moveThresholdCents / 100).toFixed(2);
   storeCap.value = String(settings.storeCap);
   for (const input of homeBranches) input.value = settings.homeBranches[input.dataset.homeBranch] ?? '';
+  ntfyServerUrl.value = settings.ntfyServerUrl;
+  ntfyTopic.value = settings.ntfyTopic;
 }
 
 form.addEventListener('submit', async (event) => {
@@ -33,9 +37,11 @@ form.addEventListener('submit', async (event) => {
         moveThresholdCents: Math.round(Number(moveThreshold.value) * 100),
         storeCap: Number(storeCap.value),
         homeBranches: Object.fromEntries(homeBranches.map((input) => [input.dataset.homeBranch, input.value])),
+        ntfyServerUrl: ntfyServerUrl.value,
+        ntfyTopic: ntfyTopic.value,
       }),
     );
-    status.textContent = 'Saved. The next Validation uses these.';
+    status.textContent = 'Saved.';
   } catch (error) {
     status.textContent = `Could not save: ${error.message}`;
   }

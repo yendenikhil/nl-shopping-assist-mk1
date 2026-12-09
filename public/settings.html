@@ -55,6 +55,17 @@
           <span class="name">Vomar</span>
           <input data-home-branch="vomar" type="text" maxlength="100" autocomplete="off" />
         </label>
+        <h2 class="section-title">Push notifications</h2>
+        <label class="setting">
+          <span class="name">ntfy server</span>
+          <span class="size">e.g. https://ntfy.sh, or your own. Leave blank for no push.</span>
+          <input id="ntfy-server-url" type="url" inputmode="url" maxlength="200" autocomplete="off" autocapitalize="off" />
+        </label>
+        <label class="setting">
+          <span class="name">ntfy topic</span>
+          <span class="size">Subscribe to it in the ntfy app. On a public server, pick one that is hard to guess.</span>
+          <input id="ntfy-topic" type="text" maxlength="64" pattern="[-_A-Za-z0-9]*" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        </label>
         <button type="submit" class="primary-button">Save</button>
       </form>
       <p id="settings-status" class="status" aria-live="polite"></p>
