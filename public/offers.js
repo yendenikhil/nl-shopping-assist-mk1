@@ -1,5 +1,7 @@
 // Offers page: first the List Items on Offer (every Item on the List is watched), each with its
 // Offer and Store; then This week's Offers by Store, searchable, with "+ add to List".
+import { CARD } from '/loyalty-card.js';
+
 const status = document.querySelector('#status');
 const onOfferSection = document.querySelector('#on-offer-section');
 const onOfferEl = document.querySelector('#on-offer');
@@ -9,7 +11,6 @@ const weekStatus = document.querySelector('#week-status');
 const weekEl = document.querySelector('#week');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
-const CARD = { bonuskaart: 'Bonuskaart', lidl_plus: 'Lidl Plus' };
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 let debounce;
 let latestQuery = null;
@@ -42,7 +43,7 @@ async function loadWeek(query) {
 
 function renderProduct(product) {
   const li = document.createElement('li');
-  li.className = 'result watch';
+  li.className = 'result offer-row';
   const name = document.createElement('div');
   name.className = 'name';
   name.textContent = product.name;
@@ -87,7 +88,7 @@ function renderStore({ store, offers }) {
 
 function renderWeekOffer(offer) {
   const li = document.createElement('li');
-  li.className = 'result watch';
+  li.className = 'result offer-row';
   const name = document.createElement('div');
   name.className = 'name';
   const link = document.createElement('a');

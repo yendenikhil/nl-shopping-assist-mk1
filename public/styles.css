@@ -475,7 +475,7 @@ main {
   border-radius: 0.5rem;
 }
 
-/* Watches (#30): the on-Offer banner on every page, and the Watch page. */
+/* The on-Offer banner on every page, and the rows of the Offers tab. */
 .offer-banner {
   display: block;
   margin-bottom: 0.75rem;
@@ -486,11 +486,11 @@ main {
   font-weight: 700;
 }
 
-.watch {
+.offer-row {
   grid-template-columns: 1fr auto;
 }
 
-.watch .offer {
+.offer-row .offer {
   padding: 0.25rem 0;
 }
 
@@ -520,7 +520,7 @@ main {
   color: var(--accent);
 }
 
-/* Search: tick two results, then "Same item". */
+/* Search: mark two results, then "Same item". */
 .result.with-pick {
   grid-template-columns: auto auto 1fr auto;
 }
@@ -584,12 +584,12 @@ main {
 .trip-state.draft { background: #fff4c2; color: #6b5600; }
 .trip-state.shopping { background: #d9f0e3; color: var(--accent); }
 
-/* Tick rows under a List add-search result (#61) */
-.tick-rows {
+/* Link-mark rows under a List add-search result (#61) */
+.link-mark-rows {
   margin: 0.25rem 0 0.75rem;
 }
 
-.tick-row {
+.link-mark-row {
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 0.5rem;

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { aFolderOffer, aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
+import { STORE_CODES, STORE_OFFERS_PAGE } from '../../../src/stores.ts';
 
 const witlof = aListing({ store: 'ah', storeListingId: 'wi238834', name: 'Hollandse witlof', priceCents: 229, sizeText: '4 stuks' });
 const witlofVoor = aFolderOffer({ storeListingId: 'wi238834', name: 'AH Witlof 4 stuks', description: 'voor 1.49' });
@@ -81,5 +82,11 @@ describe("This week's Offers", () => {
     const items = (await api.get('/api/list')).body.items;
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ picked: true, product: { listingId: offer.listingId } });
+  });
+});
+
+describe('the Stores\' Offers pages', () => {
+  it('has a https link for every Store in scope', () => {
+    for (const code of STORE_CODES) expect(STORE_OFFERS_PAGE[code]).toMatch(/^https:\/\/www\./);
   });
 });

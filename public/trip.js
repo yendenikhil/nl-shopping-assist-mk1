@@ -1,6 +1,8 @@
 // Trip page: a draft Trip's best option per Item (confirm it), a confirmed Trip's Store lists
 // (tick Items off, then close the Trip), or a closed Trip's record.
 // Shows /trip.html?id=N, or the latest Trip without an id.
+import { CARD } from '/loyalty-card.js';
+
 const title = document.querySelector('#trip-title');
 const status = document.querySelector('#trip-status');
 const notMatchedSection = document.querySelector('#not-matched-section');
@@ -21,7 +23,6 @@ const stateEl = document.querySelector('#trip-state');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
-const CARD = { bonuskaart: 'Bonuskaart', lidl_plus: 'Lidl Plus' };
 let trip;
 
 async function api(method, path, body) {

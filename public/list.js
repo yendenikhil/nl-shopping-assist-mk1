@@ -1,5 +1,5 @@
 // List page: the shared running List. Type to get autocomplete candidates (Products added before
-// first) and tap one to add it (tick "Store brand" for an own label); tap an Item's name to swap its
+// first) and tap one to add it (check "Store brand" for an own label); tap an Item's name to swap its
 // variant; "+ fallback" chooses a fallback Product the same way; change quantities or remove.
 const form = document.querySelector('#add-form');
 const input = document.querySelector('#add-input');
@@ -27,8 +27,8 @@ let latestQuery = '';
 // What tapping a suggestion does: null adds a new Item; { item, mode: 'swap' | 'fallback' } swaps
 // that Item's variant or sets its fallback Product.
 let picking = null;
-// The (at most two) add-search results ticked to link as the same item.
-let ticked = [];
+// The (at most two) add-search results marked to link as the same item.
+let linkMarks = [];
 // Each Item's option on the latest open Trip (draft or confirmed), by Item id: the Store and live
 // price Validation chose, shown instead of the Store the Item was chosen at.
 let tripOptions = new Map();
@@ -93,10 +93,10 @@ async function search(query) {
       : picking.mode === 'swap' ? `swap ${name} for it`
       : picking.mode === 'link' ? `mark it the same item as ${name}` : `make it the fallback for ${name}`;
     addStatus.textContent = candidates.length
-      ? (picking ? `Tap a product to ${action}` : 'Tap a product to add it, or tick two at different Stores and press Same item')
+      ? (picking ? `Tap a product to ${action}` : 'Tap a product to add it, or mark two at different Stores and press Same item')
       : (linking ? 'Nothing at another Store that is not linked yet' : 'No products found');
     addResults.replaceChildren(...candidates.map(renderCandidate));
-    setTicked(ticked.filter((t) => candidates.some((c) => c.listings?.some((l) => l.id === t.id))));
+    setLinkMarks(linkMarks.filter((t) => candidates.some((c) => c.listings?.some((l) => l.id === t.id))));
   } catch (error) {
     addStatus.textContent = `Search failed: ${error.message}`;
   }
@@ -130,8 +130,8 @@ function renderCandidate(listing) {
     else setFallbackTo(listing);
   });
   li.append(button);
-  // Add-search only: every Store's result to tick for "Same item", each with its Store link to check.
-  if (!picking) li.append(tickRows(listing.listings));
+  // Add-search only: every Store's result to mark for "Same item", each with its Store link to check.
+  if (!picking) li.append(linkMarkRows(listing.listings));
   else if (picking.mode === 'link') li.append(storeLink(listing));
   return li;
 }
@@ -148,20 +148,20 @@ function storeLink(listing) {
   return link;
 }
 
-/** One row per Store's Listing: a tick box and the Store's page link. */
-function tickRows(listings) {
+/** One row per Store's Listing: a mark box and the Store's page link. */
+function linkMarkRows(listings) {
   const rows = document.createElement('ul');
-  rows.className = 'results tick-rows';
+  rows.className = 'results link-mark-rows';
   for (const listing of listings) {
     const row = document.createElement('li');
-    row.className = 'tick-row';
+    row.className = 'link-mark-row';
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.className = 'pick';
     box.value = listing.id;
-    box.checked = ticked.some((t) => t.id === listing.id);
+    box.checked = linkMarks.some((t) => t.id === listing.id);
     box.setAttribute('aria-label', `Same item: ${listing.store.name} ${listing.name}`);
-    box.addEventListener('change', () => toggleTick(listing, box.checked));
+    box.addEventListener('change', () => toggleLinkMark(listing, box.checked));
     const link = storeLink(listing);
     link.textContent = `${listing.store.name}: ${listing.name} ${listing.packSize?.text ?? listing.sizeText ?? ''}`.trim();
     row.append(box, link, priceEl(listing.priceCents));
@@ -170,34 +170,34 @@ function tickRows(listings) {
   return rows;
 }
 
-/** Ticks or unticks a result for "Same item"; ticking a third replaces the oldest. */
-function toggleTick(listing, on) {
-  const rest = ticked.filter((t) => t.id !== listing.id);
-  setTicked(on ? [...rest, listing].slice(-2) : rest);
+/** marks or unmarks a result for "Same item"; marking a third replaces the oldest. */
+function toggleLinkMark(listing, on) {
+  const rest = linkMarks.filter((t) => t.id !== listing.id);
+  setLinkMarks(on ? [...rest, listing].slice(-2) : rest);
 }
 
-function setTicked(next) {
-  ticked = next;
-  for (const box of addResults.querySelectorAll('input.pick')) box.checked = ticked.some((t) => t.id === Number(box.value));
-  sameItemBar.hidden = ticked.length === 0;
-  if (ticked.length === 1) {
-    sameItemText.textContent = `${ticked[0].store.name} ${ticked[0].name}: tick the same item at another Store`;
-  } else if (ticked.length === 2) {
-    const [a, b] = ticked;
+function setLinkMarks(next) {
+  linkMarks = next;
+  for (const box of addResults.querySelectorAll('input.pick')) box.checked = linkMarks.some((t) => t.id === Number(box.value));
+  sameItemBar.hidden = linkMarks.length === 0;
+  if (linkMarks.length === 1) {
+    sameItemText.textContent = `${linkMarks[0].store.name} ${linkMarks[0].name}: mark the same item at another Store`;
+  } else if (linkMarks.length === 2) {
+    const [a, b] = linkMarks;
     sameItemText.textContent = `${a.store.name} ${a.name} = ${b.store.name} ${b.name}?`;
   }
-  sameItemButton.disabled = ticked.length !== 2 || ticked[0].store.code === ticked[1].store.code;
-  if (ticked.length === 2 && sameItemButton.disabled) sameItemText.textContent = 'Tick two different Stores';
+  sameItemButton.disabled = linkMarks.length !== 2 || linkMarks[0].store.code === linkMarks[1].store.code;
+  if (linkMarks.length === 2 && sameItemButton.disabled) sameItemText.textContent = 'Mark two different Stores';
 }
 
-sameItemClear.addEventListener('click', () => setTicked([]));
+sameItemClear.addEventListener('click', () => setLinkMarks([]));
 
 sameItemButton.addEventListener('click', async () => {
-  const [a, b] = ticked;
+  const [a, b] = linkMarks;
   sameItemButton.disabled = true;
   try {
     await api('POST', '/api/matches/link', { listingId: a.id, otherListingId: b.id });
-    setTicked([]);
+    setLinkMarks([]);
     await search(latestQuery);
     addStatus.textContent = `Linked: ${a.store.name} ${a.name} and ${b.store.name} ${b.name} are one Product now.`;
     await loadList();
@@ -261,7 +261,7 @@ async function setFallbackTo(listing) {
  */
 function startPicking(item, mode) {
   picking = { item, mode };
-  setTicked([]);
+  setLinkMarks([]);
   form.classList.add('swapping');
   input.value = itemListing(item).name;
   input.focus();

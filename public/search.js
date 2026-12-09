@@ -15,7 +15,7 @@ const matchesEl = document.querySelector('#search-matches');
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 let debounce;
 let latestQuery = '';
-// The Listings search shows now, and the (at most two) ticked to mark as the same item.
+// The Listings search shows now, and the (at most two) marked to mark as the same item.
 let shown = [];
 let picked = [];
 
@@ -44,9 +44,9 @@ async function api(method, path, body) {
   return data;
 }
 
-async function search(query, { keepTicks = false } = {}) {
+async function search(query, { keepLinkMarks = false } = {}) {
   latestQuery = query;
-  if (!keepTicks) setTicked([]);
+  if (!keepLinkMarks) setLinkMarks([]);
   if (!query.trim()) {
     list.replaceChildren();
     matchesSection.hidden = true;
@@ -77,34 +77,34 @@ checkLiveButton.addEventListener('click', async () => {
   status.textContent = 'Checking live prices…';
   try {
     await api('POST', '/api/listings/refresh', { listingIds: shown.slice(0, 50).map((listing) => listing.id) });
-    await search(latestQuery, { keepTicks: true });
+    await search(latestQuery, { keepLinkMarks: true });
   } catch (error) {
     status.textContent = `Could not check live prices: ${error.message}`;
   }
   checkLiveButton.disabled = false;
 });
 
-/** Ticks or unticks a Listing for "Same item"; ticking a third replaces the oldest. */
-function toggleTick(listing, on) {
+/** marks or unmarks a Listing for "Same item"; marking a third replaces the oldest. */
+function toggleLinkMark(listing, on) {
   const rest = picked.filter((p) => p.id !== listing.id);
-  setTicked(on ? [...rest, listing].slice(-2) : rest);
+  setLinkMarks(on ? [...rest, listing].slice(-2) : rest);
 }
 
-function setTicked(next) {
+function setLinkMarks(next) {
   picked = next;
   for (const box of list.querySelectorAll('input.pick')) box.checked = picked.some((p) => p.id === Number(box.value));
   sameItemBar.hidden = picked.length === 0;
   if (picked.length === 1) {
-    sameItemText.textContent = `${picked[0].store.name} ${picked[0].name}: tick the same item at another Store`;
+    sameItemText.textContent = `${picked[0].store.name} ${picked[0].name}: mark the same item at another Store`;
   } else if (picked.length === 2) {
     const [a, b] = picked;
     sameItemText.textContent = `${a.store.name} ${a.name} = ${b.store.name} ${b.name}?`;
   }
   sameItemButton.disabled = picked.length !== 2 || picked[0].store.code === picked[1].store.code;
-  if (picked.length === 2 && sameItemButton.disabled) sameItemText.textContent = 'Tick two different Stores';
+  if (picked.length === 2 && sameItemButton.disabled) sameItemText.textContent = 'Mark two different Stores';
 }
 
-sameItemClear.addEventListener('click', () => setTicked([]));
+sameItemClear.addEventListener('click', () => setLinkMarks([]));
 
 sameItemButton.addEventListener('click', async () => {
   const [a, b] = picked;
@@ -143,7 +143,7 @@ function renderListing(listing) {
   pick.value = listing.id;
   pick.checked = picked.some((p) => p.id === listing.id);
   pick.setAttribute('aria-label', `Same item: ${listing.store.name} ${listing.name}`);
-  pick.addEventListener('change', () => toggleTick(listing, pick.checked));
+  pick.addEventListener('change', () => toggleLinkMark(listing, pick.checked));
 
   const store = document.createElement('span');
   store.className = `store store-${listing.store.code}`;
@@ -196,7 +196,7 @@ function renderMatch(match) {
       same.disabled = different.disabled = true;
       try {
         await api('POST', `/api/matches/${match.id}/${decision}`);
-        await search(latestQuery, { keepTicks: true });
+        await search(latestQuery, { keepLinkMarks: true });
       } catch (error) {
         status.textContent = `Could not save: ${error.message}`;
         same.disabled = different.disabled = false;
