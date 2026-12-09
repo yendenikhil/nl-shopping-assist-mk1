@@ -327,6 +327,7 @@ function priceEl(priceCents) {
 // Validation: plan a Trip from the List, then review it on the Trip page.
 validateButton.addEventListener('click', async () => {
   validateButton.disabled = true;
+  listStatus.textContent = 'Checking current prices…';
   try {
     const trip = await api('POST', '/api/trips');
     location.href = `/trip.html?id=${trip.id}`;

@@ -342,6 +342,18 @@ main {
   font-weight: 600;
 }
 
+/* "Connector broken" warning: the Store's prices are the last known ones. */
+.connector-broken {
+  margin: 0 0 0.5rem;
+  padding: 0.6rem 0.8rem;
+  color: #7a4300;
+  background: #fff4e0;
+  border: 1px solid #e8b45a;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 /* Match review page */
 .review {
   display: grid;
