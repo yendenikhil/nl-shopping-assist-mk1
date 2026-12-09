@@ -1,0 +1,20 @@
+# Daily Connector health check: one cheap real request per Store Connector, 30 s apart. A failure
+# shows "Connector broken" in the app. Started by nl-shopping-assist-health.timer; safe to start by
+# hand at any time. Setup: see "Daily health check" in README.md. Adjust User and WorkingDirectory.
+[Unit]
+Description=NL Shopping Assist: check the Store Connectors
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=2h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/nl-shopping-assist
+Environment=DATABASE_PATH=data/shopping.db
+ExecStart=/usr/bin/env node src/cli/check-connectors.ts
+# Exits non-zero when a check failed. Checking again later clears a passing network hiccup.
+Restart=on-failure
+RestartSec=20min
+TimeoutStartSec=10min
