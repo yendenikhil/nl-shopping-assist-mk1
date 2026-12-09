@@ -124,7 +124,7 @@ function renderOption(item) {
     change('POST', `/api/trips/${trip.id}/items/${item.itemId}/rejections`, { listingId: item.best.listingId }),
   );
   const next = item.options[1];
-  name.append(textEl('span', 'note', next ? `next: ${next.store.name} ${euro.format(next.effectivePriceCents / 100)}` : 'no other option'), reject);
+  name.append(textEl('span', 'note', next ? `next: ${next.store.name} ${euro.format(next.effectivePriceCents / 100)},${onOfferSuffix(next)}` : 'no other option'), reject);
   const vomarButton = handPriceButton(item);
   if (vomarButton) name.append(vomarButton);
   li.append(storeBadge(item.best.store), name, optionPrice(item.best));
@@ -139,7 +139,7 @@ function renderSuggestion(item, suggestion) {
   const { option } = suggestion;
   const label = suggestion.kind === 'upsize' ? 'Bigger pack' : 'Suggestion';
   const text = textEl('span', 'name', `${label}: ${option.packSize?.text ?? option.name} at ${option.store.name}`);
-  text.append(textEl('span', 'size', `save ${euro.format(suggestion.savingsCents / 100)} · ${euro.format(option.effectivePriceCents / 100)}`));
+  text.append(textEl('span', 'size', `save ${euro.format(suggestion.savingsCents / 100)} · ${euro.format(option.effectivePriceCents / 100)},${onOfferSuffix(option)}`));
   const path = `/api/trips/${trip.id}/items/${item.itemId}/suggestions/${encodeURIComponent(suggestion.id)}`;
   const actions = document.createElement('span');
   actions.className = 'suggestion-actions';
@@ -295,9 +295,19 @@ function optionPrice(option) {
   const unit = option.unitPrice
     ? `${euro.format(option.unitPrice.cents / 100)} / ${PER[option.unitPrice.per]}`
     : 'not comparable';
-  el.append(textEl('span', 'unit-price', unit));
+  el.append(textEl('span', 'unit-price', unit), priceStatusTag(option));
   return el;
 }
+
+/** Normal or on Offer, judged against the Listing's Price history, with the Usual price of a deal. */
+function priceStatusTag(option) {
+  const onOffer = option.priceStatus === 'on_offer';
+  const el = textEl('span', `price-status${onOffer ? ' on-offer' : ''}`, onOffer ? 'On Offer' : 'Normal price');
+  if (onOffer) el.append(textEl('span', 'unit-price', `usually ${euro.format(option.usualPriceCents / 100)}`));
+  return el;
+}
+
+const onOfferSuffix = (option) => (option.priceStatus === 'on_offer' ? ' on Offer' : ' normal price');
 
 function storeBadge(store) {
   return textEl('span', `store store-${store.code}`, store.name);
