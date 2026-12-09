@@ -42,7 +42,7 @@ src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
   config.ts                 env settings + productionDeps()
-  deps.ts                   AppDeps: { db, clock, priceSources }
+  deps.ts                   AppDeps: { db, clock, priceSources, liveRefreshTimeoutMs?, sleep? } (the last two only let tests shorten waits)
   clock.ts                  Clock interface, systemClock, FakeClock
   stores.ts                 the Store codes in scope
   db/                       openDatabase(), transaction(), migration runner
@@ -74,11 +74,14 @@ test/
 
 Read other areas' data through their modules (for example `src/features/catalogue/listings.ts`), not with raw SQL against their tables.
 
+Known exceptions, left on purpose: Matching and the catalogue are one tight pair around `listings.product_id` and the `products` table, so they import each other (`catalogue/baseline-import.ts` runs Matching after an import; `matching/products.ts` and `review-queue.ts` read `listings` joined to `products` and `matches`, and `catalogue/products.ts` reads `products` for `good_key`). Matching only writes a Listing's Product through `setListingProduct`. Offers, Watches and Trips also form a loop (`offers` → `watches` → `trips` → `offers`) through the daily fetch, which needs the household's Listings and Watches. Splitting these needs a decision about who owns `products`.
+
 ### Migrations
 
 These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g. `202612080900_stores-and-listings.sql`). At startup, `openDatabase()` applies every file not yet recorded in `schema_migrations`, in file-name order, each in its own transaction. Files are tracked by name, so tickets built in parallel can each add one without conflict, and a file that sorts before one already applied still runs. To keep that safe:
 
 - Use the current time in the name, plus a slug specific to your ticket.
+- The name is the key. Never rename a merged migration, even though a few carry a date that was in the future when merged (`202612100015`, `202612100100`, `202612100400`) and some share a timestamp (`202612090010`, `202612091200`): a renamed file would look new and run again. `test/migrations.test.ts` checks the name format and that every applied name is recorded. A new migration is named with the real current time; if that sorts before an already merged one, that is fine as long as it only depends on tables that already exist.
 - Never edit a migration after it has been merged. Add a new one instead.
 - Only depend on tables from migrations that are already merged, not on another in-flight ticket's migration.
 
@@ -307,7 +310,7 @@ Rejections and exclusions can only change a draft (409 once confirmed). They bel
 A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedAt, closedAt, items, notMatched, storeLists, totalCents, rejectedOptions, excludedStores }`:
 
 - `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there: `'cheapest'`, `'store_brand'`, `'move_threshold'` (a cheaper Store saves less than the move threshold) or `'store_cap'` (a cheaper Store is beyond the Store cap), and `options` are all options, best first. Each item also has `suggestions`, `{ id, kind, option, savingsCents }` per open suggestion (see Suggestions), and `acceptedSuggestions`, the ids accepted for this Trip, which `best` already reflects. Both are empty once the Trip is confirmed.
-- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale }`. `priceCents` and `unitPrice` are the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `stale` is true for a hand-entered price more than 14 days old (see Hand-entered prices). `priceStatus` and `usualPriceCents` say whether it is a real deal (see Normal or on Offer).
+- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale }`. `priceCents` and `unitPrice` are the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `stale` is true for a hand-entered price more than 14 days old (see Hand-entered prices). `priceStatus` and `usualPriceCents` say whether it is On Offer or at the Usual price (see Usual price and On Offer; the API value for the latter is `normal`).
 - `notMatched`: `{ itemId, name, quantity, reason, soldAt }` for each Item the Trip cannot buy. `reason` is `'no_listing'` (no Store sells it now), `'excluded_store'` (only Stores excluded for this Trip sell it), `'rejected'` (every option was rejected) or `'store_cap'` (it is only sold at Stores that do not fit under the Store cap, including a Store brand item whose Store the cap kept out); `soldAt` is those Stores as `{ code, name }`, empty for `no_listing`. The page says why, offers "Raise the Store cap" for `store_cap`, and links each Item to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
 - `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option, ticked, tickedAt }], totalCents }`. It is empty while the Trip is a draft.
 - `rejectedOptions`: `{ itemId, listingId, store, name }` per rejected option, in the order rejected. `excludedStores`: `[{ code, name }]` in Store order.
@@ -358,12 +361,12 @@ A suggestion proposes buying an Item another way that saves money. Each has a st
 
 **Multi-buy Offer suggestion** (`kind: 'multibuy'`, id `multibuy-<quantity>`). For an assigned Item (Store brand items included, fallbacks not): each running multi-buy Offer (not `straight_price`) on its Product gives the next quantity above the Item's that completes a group. The engine replans the Trip with that quantity, and suggests it when the Item then gets a multi-buy Offer, costs at least 15% less per item than now and saves at least €0.50 over buying that many at today's price each. So the suggested `option` (possibly at another Store) is what accepting gives, within the Store rules, rejections and exclusions. `quantity` on a suggestion is how many it buys. Accepting raises the Trip's quantity of the Item (`trip_items.quantity`); the List is unchanged. A rejection is per quantity: it holds for later Offers and any Store, and a larger bundle can still be suggested.
 
-### Normal or on Offer
+### Usual price and On Offer
 
 Every option in Validation, suggestions and Store lists included, has `priceStatus: 'normal' | 'on_offer'` and `usualPriceCents` (#29). It is judged against Price history, which holds shelf prices without Offers (Baseline catalogue, Connectors and hand-entered prices alike):
 
 - **Usual price** (`usualPriceCents` in `price-history.ts`): the median of the Listing's points from the 56 days before today; of an even number, the lower middle one. Today's point is left out, since it is the price being judged. Without earlier points it is the current shelf price.
-- **On Offer** (`price-status.ts`): one item, at the quantity bought (Effective price / quantity), costs at least 5% (`ON_OFFER_MIN_DROP_PERCENT`) less than the usual price. Otherwise it is normal.
+- **On Offer** (`price-status.ts`): one item, at the quantity bought (Effective price / quantity), costs at least 5% (`ON_OFFER_MIN_DROP_PERCENT`) less than the usual price. Otherwise it is at the Usual price (`normal`).
 
 So the `offer` field alone does not decide it. An Offer that only brings a raised shelf price back to usual is normal, as is a multi-buy Offer the quantity does not reach (1+1 for one). A price drop with no known Offer (a Store without a Connector) is on Offer. A permanent price cut therefore also reads as on Offer until the median catches up, after about 4 weeks of daily points. A confirmed Trip judges its frozen prices as of the day it was confirmed.
 

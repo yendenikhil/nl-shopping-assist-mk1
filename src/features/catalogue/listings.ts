@@ -69,6 +69,19 @@ export function upsertListing(db: Database, source: SourceListing, seenAt: Date)
   );
 }
 
+/** Puts the Listing on a Product (Matching, #14: a Listing belongs to exactly one Product). */
+export function setListingProduct(db: Database, listingId: number, productId: number): void {
+  db.prepare('UPDATE listings SET product_id = ? WHERE id = ?').run(productId, listingId);
+}
+
+/** The id of the Listing a Store knows by this id, or undefined when the catalogue lacks it. */
+export function findListingIdByStoreId(db: Database, store: StoreCode, storeListingId: string): number | undefined {
+  const row = db.prepare('SELECT id FROM listings WHERE store = ? AND store_listing_id = ?').get(store, storeListingId) as
+    | { id: number }
+    | undefined;
+  return row?.id;
+}
+
 export function countListings(db: Database): number {
   return Number(db.prepare('SELECT COUNT(*) AS n FROM listings').get()?.n);
 }

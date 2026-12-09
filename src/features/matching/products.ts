@@ -10,7 +10,7 @@
  * Pairs the user rejected are never proposed again. A Listing keeps its Product on later imports.
  */
 import type { Database } from '../../db/database.ts';
-import { findListingsOfProducts, type Listing } from '../catalogue/listings.ts';
+import { findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
 import type { StoreCode } from '../../stores.ts';
 import { fuzzyMatcher } from './fuzzy-matcher.ts';
 import { isAutoLink, type MatchableListing, type Matcher, type MatchVerdict, REVIEW_THRESHOLD } from './matcher.ts';
@@ -73,7 +73,6 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
     .prepare('SELECT id, store, name, size_text, ean FROM listings WHERE product_id IS NULL ORDER BY id')
     .all() as unknown as ListingRow[];
   const insertProduct = db.prepare('INSERT INTO products (brand, good_key, created_at) VALUES (?, ?, ?)');
-  const setProduct = db.prepare('UPDATE listings SET product_id = ? WHERE id = ?');
   const insertMatch = db.prepare(
     `INSERT INTO matches (listing_id, product_id, status, score, differences, created_at)
      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (listing_id, product_id) DO NOTHING`,
@@ -99,7 +98,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
     }
 
     if (best && isAutoLink(best.verdict)) {
-      setProduct.run(best.product.id, listing.id);
+      setListingProduct(db, listing.id, best.product.id);
       insertMatch.run(listing.id, best.product.id, 'auto', best.verdict.score, '[]', createdAt);
       remember(best.product, listing, features.brand);
       result.linked++;
@@ -107,7 +106,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
     }
 
     const productId = Number(insertProduct.run(features.brand, features.goodKey, createdAt).lastInsertRowid);
-    setProduct.run(productId, listing.id);
+    setListingProduct(db, listing.id, productId);
     remember({ id: productId, listings: [], stores: new Set() }, listing, features.brand);
     result.products++;
     if (best && best.verdict.score >= REVIEW_THRESHOLD) {

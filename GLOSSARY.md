@@ -64,8 +64,12 @@ _Avoid_: Net price, final price
 The recorded series of a Listing's prices over time.
 
 **Usual price**:
-What one item of a Listing normally costs, judged from its recent Price history; Validation marks an option on Offer when it costs clearly less.
+What one item of a Listing normally costs, judged from its recent Price history; Validation marks an option On Offer when it costs clearly less.
 _Avoid_: Normal price, average price
+
+**On Offer**:
+The status Validation gives an option whose Effective price for the Item's quantity is clearly below its Usual price (at least 5%), whether or not an Offer is known; otherwise the option is at the Usual price. An Offer alone does not make it On Offer.
+_Avoid_: Deal, on sale
 
 ## Shopping
 
@@ -81,9 +85,21 @@ _Avoid_: Checkout, confirmation
 The part of a Trip to be bought at one Store, ticked off in the shop.
 _Avoid_: Sub-list, shop list
 
+**Suggestion**:
+A proposal during Validation to buy an Item another way that saves money: an Upsize suggestion or a Multi-buy suggestion. Accepted for one Trip only, or rejected for good.
+_Avoid_: Using it for autocomplete results (those are Candidates)
+
 **Upsize suggestion**:
-A proposal during Validation to take a larger Pack size of the same Product because its Unit price is meaningfully lower.
+A Suggestion to take a larger Pack size of the same good because its Unit price is meaningfully lower.
+_Avoid_: Bulk suggestion, Bigger pack
+
+**Multi-buy suggestion**:
+A Suggestion to take a larger quantity of an Item because a multi-buy Offer (e.g. "1+1 gratis", "2e halve prijs") then makes each cheaper.
 _Avoid_: Bulk suggestion
+
+**Candidate**:
+A Product autocomplete offers while the shopper types to add an Item, shown with its price at each Store.
+_Avoid_: Suggestion (that means a Validation proposal)
 
 ## Data
 

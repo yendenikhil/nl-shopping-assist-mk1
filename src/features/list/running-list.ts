@@ -9,8 +9,9 @@ import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { carryRejectedSuggestions, rejectedSuggestions } from './rejected-suggestions.ts';
 
 /**
- * A Product as an Item refers to it. Until Matching introduces Products, the Listing the
- * shopper picked stands in for its Product, so `listingId` identifies it.
+ * A Product as an Item refers to it: the Listing the shopper picked, which `listingId`
+ * identifies. Its Product (GLOSSARY) is that Listing's `productId` (Matching links Listings into
+ * Products), so other Stores' Listings of it are found through that.
  */
 export interface ProductRef {
   listingId: number;

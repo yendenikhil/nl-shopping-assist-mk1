@@ -5,7 +5,7 @@
  * a rejected pair again.
  */
 import { type Database, transaction } from '../../db/database.ts';
-import { findListingById, findListingsOfProducts, type Listing } from '../catalogue/listings.ts';
+import { findListingById, findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
 import { listItems } from '../list/running-list.ts';
 import type { MatchDifference } from './matcher.ts';
 
@@ -102,7 +102,7 @@ export function confirmMatch(db: Database, matchId: number, now: Date): DecidedM
     const taken = findListingsOfProducts(db, [match.product_id]).some((l) => l.store.code === listing.store.code);
     if (taken) throw new MatchNotPendingError(`That Product already has a Listing at ${listing.store.name}`);
 
-    db.prepare('UPDATE listings SET product_id = ? WHERE id = ?').run(match.product_id, listing.id);
+    setListingProduct(db, listing.id, match.product_id);
     if (listing.productId !== null) {
       db.prepare('DELETE FROM products WHERE id = ? AND NOT EXISTS (SELECT 1 FROM listings WHERE product_id = ?)').run(
         listing.productId,
