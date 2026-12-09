@@ -1,0 +1,12 @@
+# Runs the Offer fetch every morning, after the 08:00 Baseline catalogue import, so a Connector's
+# price for the day wins over the catalogue's. AH's Bonus week starts on Monday.
+[Unit]
+Description=NL Shopping Assist: daily Offer fetch
+
+[Timer]
+OnCalendar=*-*-* 08:30:00 Europe/Amsterdam
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

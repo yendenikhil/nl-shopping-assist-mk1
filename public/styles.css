@@ -120,6 +120,13 @@ main {
   font-size: 0.85rem;
 }
 
+.offer {
+  display: block;
+  color: #b3261e;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .price {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
