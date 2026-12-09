@@ -363,7 +363,8 @@ validateButton.addEventListener('click', async () => {
   listStatus.textContent = 'Checking current prices…';
   try {
     const trip = await api('POST', '/api/trips');
-    location.href = `/trip.html?id=${trip.id}`;
+    // A Trip is open: the Trip page asks whether to add to it or close it and start a new one.
+    location.href = trip.choice ? `/trip.html?id=${trip.openTrip.id}&validate=1` : `/trip.html?id=${trip.id}`;
   } catch (error) {
     listStatus.textContent = `Could not validate: ${error.message}`;
     validateButton.disabled = false;

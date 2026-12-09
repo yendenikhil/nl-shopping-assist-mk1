@@ -62,6 +62,14 @@ export interface PlanInput {
   excludedStores?: readonly StoreCode[];
   /** Offers running today, by Listing id (#22). */
   offers?: ReadonlyMap<number, readonly Offer[]>;
+  /** An already confirmed Trip being extended (#34): its Stores and main Store stand, and `items` are only the Items to add. */
+  established?: EstablishedTrip;
+}
+
+/** The Stores of a Trip that already exists, and its main Store. */
+export interface EstablishedTrip {
+  stores: readonly StoreCode[];
+  main: StoreCode;
 }
 
 /** One way to buy an Item: a Listing at one Store, with its Effective price for the quantity. */
@@ -136,12 +144,12 @@ export function planTrip(input: PlanInput): TripPlan {
   const offers = input.offers ?? new Map();
   const compare = (item: EngineItem) => compareItem(item, excludedStores, offers);
   const comparisons = input.items.map(compare);
-  const plan = assignStores(comparisons, input.rules);
+  const plan = assignStores(comparisons, input.rules, input.established);
 
   /** The option the Item at `index` would be assigned if the Trip bought `quantity` of it. */
   const atQuantity = (index: number, quantity: number): Option | undefined => {
     const changed = comparisons.with(index, compare({ ...input.items[index]!, quantity }));
-    const assignment = assignStores(changed, input.rules).assignments[index]!;
+    const assignment = assignStores(changed, input.rules, input.established).assignments[index]!;
     return assignment.status === 'assigned' ? assignment.option : undefined;
   };
 
@@ -153,7 +161,7 @@ export function planTrip(input: PlanInput): TripPlan {
    */
   const atProduct = (index: number, listings: readonly Listing[]): Option | undefined => {
     const changed = comparisons.with(index, compare({ ...input.items[index]!, productListings: listings }));
-    const replanned = assignStores(changed, input.rules).assignments;
+    const replanned = assignStores(changed, input.rules, input.established).assignments;
     const strands = replanned.some(
       (a, i) => i !== index && a.status === 'not_matched' && plan.assignments[i]!.status === 'assigned',
     );
@@ -233,14 +241,19 @@ function storesOf(listings: readonly Listing[]): StoreCode[] {
  *    least the move threshold for its quantity; an Item the main Store does not sell goes to its
  *    best option at the other Trip Stores, whatever the saving.
  * An Item no Trip Store sells is not matched, even when a Store beyond the cap sells it.
+ * With an `established` Trip (#34) its Stores and main Store are the starting point instead of an empty Trip.
  */
-export function assignStores(comparisons: readonly ItemComparison[], rules: StoreRules): TripPlan {
-  const tripStores = new Set<StoreCode>();
+export function assignStores(
+  comparisons: readonly ItemComparison[],
+  rules: StoreRules,
+  established?: EstablishedTrip,
+): TripPlan {
+  const tripStores = new Set<StoreCode>(established?.stores);
   for (const { item, options } of comparisons) {
     const store = item.kind === 'store_brand' ? options[0]?.listing.store.code : undefined;
     if (store && tripStores.size < rules.storeCap) tripStores.add(store);
   }
-  let main = tripStores.size > 0 ? mainStore(comparisons, tripStores) : undefined;
+  let main = established?.main ?? (tripStores.size > 0 ? mainStore(comparisons, tripStores) : undefined);
 
   while (tripStores.size < rules.storeCap) {
     const next = mostValuableStore(comparisons, tripStores, main, rules);

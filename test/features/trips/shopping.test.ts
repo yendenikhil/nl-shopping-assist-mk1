@@ -110,20 +110,33 @@ describe('Ticking off a Store list', () => {
 });
 
 describe('Closing a Trip', () => {
-  it('takes ticked Items off the List and leaves unticked ones on it', async () => {
+  it('takes every Item of the Trip off the List: ticked ones are bought, unticked ones just go', async () => {
     const api = await aShopper();
     const boterId = await addToList(api, 'botergoud');
-    const melkId = await addToList(api, 'halfvolle');
+    await addToList(api, 'halfvolle');
     const tripId = await aConfirmedTrip(api);
     await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
 
     const res = await api.post(`/api/trips/${tripId}/close`);
 
     expect(res.status).toBe(200);
+    expect(listItemIds(await api.get('/api/list'))).toEqual([]);
+    expect((await api.get('/api/purchases')).body.purchases.map((p: { itemId: number }) => p.itemId)).toEqual([boterId]);
+  });
+
+  it('leaves Items that were never part of the Trip on the List', async () => {
+    const api = await aShopper();
+    const boterId = await addToList(api, 'botergoud');
+    const tripId = await aConfirmedTrip(api);
+    const melkId = await addToList(api, 'halfvolle');
+    await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
+
+    await api.post(`/api/trips/${tripId}/close`);
+
     expect(listItemIds(await api.get('/api/list'))).toEqual([melkId]);
   });
 
-  it('returns not matched Items to the List', async () => {
+  it('drops not matched Items too', async () => {
     const api = await aShopper();
     const boterId = await addToList(api, 'botergoud');
     const melkId = await addToList(api, 'halfvolle');
@@ -135,7 +148,8 @@ describe('Closing a Trip', () => {
 
     await api.post(`/api/trips/${tripId}/close`);
 
-    expect(listItemIds(await api.get('/api/list'))).toEqual([boterId]);
+    expect(listItemIds(await api.get('/api/list'))).toEqual([]);
+    expect(boterId).toBeGreaterThan(0);
   });
 
   it('keeps what more was put on the List during the Trip', async () => {
@@ -187,6 +201,7 @@ describe('Closing a Trip', () => {
     const tripId = await aConfirmedTrip(api);
     await api.post(`/api/trips/${tripId}/close`);
 
+    await addToList(api, 'botergoud');
     await api.post('/api/trips');
 
     expect((await api.get(`/api/trips/${tripId}`)).body.status).toBe('closed');

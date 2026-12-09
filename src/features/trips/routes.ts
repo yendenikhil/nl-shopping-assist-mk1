@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { listPurchases } from './purchases.ts';
-import { closeTrip, NotOnStoreListError, setTicked, TripNotConfirmedError } from './shopping.ts';
+import { closeTrip, NotOnStoreListError, setTicked, validate } from './shopping.ts';
 import {
   acceptSuggestion,
   confirmTrip,
@@ -17,18 +17,22 @@ import {
   TripNotDraftError,
   UnknownTripError,
   UnknownSuggestionError,
-  TripInProgressError,
+  TripNotConfirmedError,
   UnknownTripItemError,
-  validateList,
 } from './trips.ts';
 
 export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
-  /** Validate the List: creates a draft Trip with each Item's best option. */
+  /**
+   * Validate the List: creates a draft Trip with each Item's best option. While a confirmed Trip
+   * is open, asks whether to extend it or replace it (`open: 'extend' | 'replace'`).
+   */
   routes.post('/trips', async (c) => {
     try {
-      return c.json(await validateList(deps), 201);
+      const body = (await c.req.json().catch(() => undefined)) as { open?: unknown } | null | undefined;
+      const result = await validate(deps, typeof body === 'object' && body !== null ? body.open : undefined);
+      return c.json(result, 'choice' in result || result.status === 'confirmed' ? 200 : 201);
     } catch (error) {
       return errorResponse(error);
     }
@@ -91,7 +95,7 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
-  /** Close a confirmed Trip after shopping: ticked Items leave the List, unticked ones stay on it. */
+  /** Close a confirmed Trip after shopping: every Item of the Trip leaves the List (unticked ones are dropped, not bought). */
   routes.post('/trips/:id/close', (c) => {
     try {
       return c.json(closeTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
@@ -169,7 +173,7 @@ function errorResponse(error: unknown): Response {
     error instanceof UnknownSuggestionError) {
     return Response.json({ error: error.message }, { status: 404 });
   }
-  if (error instanceof EmptyListError || error instanceof TripInProgressError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {
+  if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {
     return Response.json({ error: error.message }, { status: 409 });
   }
   throw error;

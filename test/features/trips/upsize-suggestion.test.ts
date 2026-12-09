@@ -137,11 +137,11 @@ describe('Deciding on an Upsize suggestion', () => {
     const confirmed = await api.post(`/api/trips/${trip.id}/confirm`);
     expect(confirmed.body.storeLists[0].items[0].option).toMatchObject({ priceCents: 568 });
 
-    // Only this Trip: the List keeps the 250 g pack, and the next Validation (after closing it) suggests again.
-    await api.post(`/api/trips/${trip.id}/close`);
+    // Only this Trip: the List keeps the 250 g pack, and a later Trip (after closing this one) suggests again.
     expect((await api.get('/api/list')).body.items[0].product).toMatchObject({ sizeText: '250 g' });
-    const next = await api.post('/api/trips');
-    expect(next.body.items[0]).toMatchObject({ best: { priceCents: 355 }, suggestions: [{ id: suggestion.id }] });
+    await api.post(`/api/trips/${trip.id}/close`);
+    const next = await validateBoter(api);
+    expect(next.trip.items[0]).toMatchObject({ best: { priceCents: 355 }, suggestions: [{ id: suggestion.id }] });
   });
 
   it('remembers a rejection on the Item, so it is not suggested again', async () => {
