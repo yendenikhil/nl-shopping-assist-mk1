@@ -30,6 +30,8 @@ export function createTestApp(options: TestAppOptions = {}) {
     clock,
     priceSources: { baseline: options.baseline ?? fakeBaseline, connectors: options.connectors ?? [] },
     liveRefreshTimeoutMs: options.liveRefreshTimeoutMs,
+    // Waiting moves the injected clock instead of taking real time.
+    sleep: async (ms) => clock.set(new Date(clock.now().getTime() + ms)),
   });
 
   async function request(method: string, path: string, body?: unknown) {

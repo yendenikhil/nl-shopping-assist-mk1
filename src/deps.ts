@@ -12,4 +12,6 @@ export interface AppDeps {
   priceSources: PriceSources;
   /** How long Validation waits for the Connectors (default: LIVE_REFRESH_TIMEOUT_MS). */
   liveRefreshTimeoutMs?: number;
+  /** How the health check waits between Connectors (default: a real timer). */
+  sleep?: (ms: number) => Promise<void>;
 }
