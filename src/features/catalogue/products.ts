@@ -22,9 +22,11 @@ export function productListings(db: Database, listingId: number): Listing[] {
 /**
  * Whether the Store still sells this Listing: the latest Baseline catalogue import included it.
  * A Connector or live refresh that sees a Listing later only moves `updatedAt` forward, so this
- * stays true for it.
+ * stays true for it. A hand-entered price counts as sold until the shopper replaces it.
  */
 export function isSoldNow(db: Database, listing: Listing): boolean {
+  // A hand-entered price is never in an import; it goes stale instead (#21).
+  if (listing.handEntered) return true;
   const latestImport = latestBaselineImportAt(db);
   return latestImport === undefined || listing.updatedAt >= latestImport;
 }

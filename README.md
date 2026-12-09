@@ -299,7 +299,7 @@ Rejections and exclusions can only change a draft (409 once confirmed). They bel
 A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedAt, closedAt, items, notMatched, storeLists, totalCents, rejectedOptions, excludedStores }`:
 
 - `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there: `'cheapest'`, `'store_brand'`, `'move_threshold'` (a cheaper Store saves less than the move threshold) or `'store_cap'` (a cheaper Store is beyond the Store cap), and `options` are all options, best first.
-- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', url }`. The Effective price is quantity × shelf price until Offers arrive (#22).
+- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', url, handEntered, stale }`. `stale` is true for a hand-entered price more than 14 days old (see Hand-entered prices). The Effective price is quantity × shelf price until Offers arrive (#22).
 - `notMatched`: `{ itemId, name, quantity }` for each Item that no Store sells now, or that only a Store beyond the Store cap sells. The page links each one to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
 - `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option, ticked, tickedAt }], totalCents }`. It is empty while the Trip is a draft.
 - `rejectedOptions`: `{ itemId, listingId, store, name }` per rejected option, in the order rejected. `excludedStores`: `[{ code, name }]` in Store order.
@@ -335,8 +335,22 @@ Where the remaining tickets slot in:
 | #18 Store assignment rules | done: `PlanInput.rules` (move threshold, Store cap) from the settings; `assignStores` picks the Trip's Stores, reasons `'move_threshold'` / `'store_cap'` |
 | #19 rejections and exclusions | done: `PlanInput.excludedStores` and `EngineItem.rejectedListingIds`, dropped in `compareItem` before ranking. Stored in `trip_rejected_options` / `trip_excluded_stores` |
 | #20 / #23 suggestions | add a stage after `compareItem` that attaches `suggestions` to an assignment. A larger Pack size is just another candidate Listing |
-| #21 hand-entered prices | give them to the engine as ordinary candidate Listings |
+| #21 hand-entered prices | done: they are ordinary candidate Listings (see Hand-entered prices) |
 | #22 Offers | add the running Offers to `PlanInput`, and pass a Listing's Offer to `effectivePriceCents` (`effective-price.ts`), which every caller already uses |
+
+### Hand-entered prices
+
+Vomar has no Connector (ADR-0001), and the Baseline catalogue has little of its range (Checkjebon's Vomar data is small and may not be updated), so the shopper can type in Vomar's price for a Product. On the Trip page, a draft Item with no Vomar catalogue price shows "Enter Vomar price" (or "Update Vomar price"). Code: `src/features/hand-entered-prices/`.
+
+| request | does |
+|---|---|
+| `POST /api/hand-entered-prices` `{ listingId, store: 'vomar', priceCents }` | enters, or replaces, the Store's price for the Product of `listingId` (any Listing of it). 201 with the price. 400 for another Store, a price that is not 1–100000 whole cents, an unknown Listing or a Store brand Listing. 409 if the catalogue already sells the Product at that Store |
+| `GET /api/hand-entered-prices` | `{ prices: [{ listingId, productId, store, name, packSize, unitPrice, priceCents, enteredAt, stale }] }` |
+
+- The price is stored as a Listing of the Product at Vomar (`upsertHandEnteredListing` in `listings.ts`), with store listing id `hand:<productId>` and `updated_at` = when it was entered. `Listing.handEntered` marks it. So `productListings` and the comparison engine treat it like any other candidate. It also records a Price history point.
+- It never drops out because an import left it out (`isSoldNow` is always true for it), and live refresh skips it. Search does not return it.
+- `isStale(listing, now)` (`hand-entered-prices.ts`) is true more than 14 days after entry, by the injected clock. Stale prices are still compared, and are flagged `stale` in every Trip option and in the list above. Entering the price again makes it fresh.
+- Limit: a hand-entered Listing takes the Product's Vomar slot. If the catalogue later gains that Vomar Listing, the Matcher founds a new Product for it instead of joining, and the review queue (#15) cannot confirm a Vomar Match into the Product either. Fixing this would mean removing the hand-entered Listing when a catalogue Vomar Listing joins.
 
 ### Settings
 

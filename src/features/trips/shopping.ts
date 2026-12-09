@@ -15,7 +15,7 @@ export class NotOnStoreListError extends Error {}
 
 /** Ticks the Item off (or unticks it) on the Trip's Store list. Only while the Trip is confirmed. */
 export function setTicked(db: Database, clock: Clock, tripId: number, itemId: number, ticked: boolean): TripView {
-  const trip = getTrip(db, tripId);
+  const trip = getTrip(db, tripId, clock.now());
   if (trip.status !== 'confirmed') throw new TripNotConfirmedError(`Trip ${tripId} is ${trip.status}, not being shopped`);
   const onStoreList = trip.storeLists.some((list) => list.items.some((item) => item.itemId === itemId));
   if (!onStoreList) throw new NotOnStoreListError(`Item ${itemId} is on no Store list of Trip ${tripId}`);
@@ -25,7 +25,7 @@ export function setTicked(db: Database, clock: Clock, tripId: number, itemId: nu
     tripId,
     itemId,
   );
-  return getTrip(db, tripId);
+  return getTrip(db, tripId, clock.now());
 }
 
 /**
@@ -35,7 +35,7 @@ export function setTicked(db: Database, clock: Clock, tripId: number, itemId: nu
  * ticks is kept as the purchase record (`purchases.ts`).
  */
 export function closeTrip(db: Database, clock: Clock, tripId: number): TripView {
-  const trip = getTrip(db, tripId);
+  const trip = getTrip(db, tripId, clock.now());
   if (trip.status !== 'confirmed') throw new TripNotConfirmedError(`Trip ${tripId} is ${trip.status}, not being shopped`);
 
   transaction(db, () => {
@@ -44,5 +44,5 @@ export function closeTrip(db: Database, clock: Clock, tripId: number): TripView 
     }
     db.prepare("UPDATE trips SET status = 'closed', closed_at = ? WHERE id = ?").run(clock.now().toISOString(), tripId);
   });
-  return getTrip(db, tripId);
+  return getTrip(db, tripId, clock.now());
 }
