@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { BaselineImportError, importBaselineCatalogue } from './baseline-import.ts';
+import { listingOfferLookup } from '../offers/listing-offer.ts';
+import type { Listing } from './listings.ts';
 import { catalogueStatus } from './catalogue-freshness.ts';
 import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
@@ -26,14 +28,22 @@ export function catalogueRoutes(deps: AppDeps): Hono {
   /**
    * Search Listings at every Store: GET /api/search?q=campina boter
    * `results`: the ranked Listings; `products`: the same, grouped by Product across Stores;
-   * `matches`: pending Matches of the Listings shown, to decide right there (#43).
+   * `matches`: pending Matches of the Listings shown, to decide right there (#43). Every Listing
+   * carries `offer`: its best running Offer (from a folder or the household's refresh) with
+   * `onOffer`, or null (src/features/offers/listing-offer.ts).
    */
   routes.get('/search', (c) => {
     const query = c.req.query('q') ?? '';
     const results = searchListings(deps.db, query);
     const products = groupByProduct(deps.db, results);
     const shown = products.flatMap((product) => product.listings.map((listing) => listing.id));
-    return c.json({ results, products, matches: pendingMatchesFor(deps.db, shown) });
+    const offerOf = listingOfferLookup(deps.db, deps.clock.now());
+    const withOffer = <T extends Listing>(listing: T) => ({ ...listing, offer: offerOf(listing) });
+    return c.json({
+      results: results.map(withOffer),
+      products: products.map((product) => ({ ...product, listings: product.listings.map(withOffer) })),
+      matches: pendingMatchesFor(deps.db, shown),
+    });
   });
 
   /** A Listing's Price history, oldest first: GET /api/listings/12/price-history */

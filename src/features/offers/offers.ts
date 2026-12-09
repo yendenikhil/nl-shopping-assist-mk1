@@ -28,7 +28,8 @@ export function replaceOffers(
   offers: readonly SourceOffer[],
   fetchedAt: Date,
 ): number {
-  const remove = db.prepare('DELETE FROM offers WHERE listing_id = ?');
+  // Folder Offers (offer-folder.ts) are the folder's, replaced only by the next folder fetch.
+  const remove = db.prepare("DELETE FROM offers WHERE listing_id = ? AND source = 'listing'");
   const forget = (ref: ListingRef) => {
     const listingId = findListingIdByStoreId(db, ref.store, ref.storeListingId);
     if (listingId !== undefined) remove.run(listingId);
@@ -72,8 +73,13 @@ export function runningOffers(db: Database, now: Date): Offer[] {
   const today = householdDay(now);
   const rows = db
     .prepare(
-      `SELECT listing_id, mechanism, description, valid_from, valid_until, loyalty_card FROM offers
-       WHERE valid_from <= ? AND valid_until >= ? ORDER BY listing_id, id`,
+      // A folder Offer the Listing's own refresh also reports (same terms) counts once.
+      `SELECT listing_id, mechanism, description, valid_from, valid_until, loyalty_card FROM offers o
+       WHERE listing_id IS NOT NULL AND valid_from <= ? AND valid_until >= ?
+         AND NOT (source = 'folder' AND EXISTS (
+           SELECT 1 FROM offers x WHERE x.source = 'listing' AND x.listing_id = o.listing_id
+             AND x.mechanism IS o.mechanism AND x.valid_from = o.valid_from AND x.valid_until = o.valid_until))
+       ORDER BY listing_id, id`,
     )
     .all(today, today) as unknown as OfferRow[];
   return rows.map((row) => ({

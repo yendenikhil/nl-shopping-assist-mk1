@@ -1,0 +1,1014 @@
+{
+  "sectionType": "AH",
+  "sectionDescription": "Fruit, verse sappen",
+  "bonusGroupOrProducts": [
+    {
+      "bonusGroup": {
+        "id": "835640",
+        "offerId": 217050,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 835640,
+        "segmentDescription": "Alle appels en peren op schaal 4 stuks",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "2 VOOR 3.99",
+        "images": [
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_217050_AH_NL_WK50_ALLE_APPELS_EN_PEREN_OP_SCHAAL_4_STUKS?rendition=200px&fileType=binary&version=GcwOnAm4Q1BZXBiisGl0YrBjQdqwbXsAd1RuaoEFleI"
+          },
+          {
+            "width": 708,
+            "height": 708,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_217050_AH_NL_WK50_ALLE_APPELS_EN_PEREN_OP_SCHAAL_4_STUKS?rendition=708px&fileType=binary&version=GcwOnAm4Q1BZXBiisGl0YrBjQdqwbXsAd1RuaoEFleI"
+          }
+        ],
+        "category": "Fruit, verse sappen",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_FOR_Y",
+            "defaultDescription": "2 voor 3.99",
+            "count": 2,
+            "price": 3.99
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "product": {
+        "webshopId": 197314,
+        "hqId": 590974,
+        "title": "AH Kaki fruit",
+        "brand": "AH",
+        "isSample": false,
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_434d50303230323533?revLabel=2&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_434d50303230323533?revLabel=2&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_434d50303230323533?revLabel=2&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_434d50303230323533?revLabel=2&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_434d50303230323533?revLabel=2&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "segmentId": "835638",
+        "bonusSegmentId": 835638,
+        "offerId": 217048,
+        "offerStartDate": "2026-12-07",
+        "bonusSegmentDescription": "AH Kaki fruit",
+        "extraDescriptions": [],
+        "discountType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "isInfiniteBonus": false,
+        "bonusMechanism": "2 + 2 gratis",
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_PLUS_Y_FREE",
+            "defaultDescription": "2+2 gratis",
+            "count": 2,
+            "freeCount": 2
+          }
+        ],
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "bonusPeriodDescription": "",
+        "priceBeforeBonus": 0.89,
+        "hasListPrice": false,
+        "isBonusPrice": false,
+        "isStapelBonus": false,
+        "isBonus": true,
+        "shopType": "AH",
+        "orderAvailabilityStatus": "IN_ASSORTMENT",
+        "availableOnline": true,
+        "isOrderable": true,
+        "mainCategory": "Fruit, verse sappen",
+        "subCategory": "Exotisch fruit",
+        "subCategoryId": 43619,
+        "propertyIcons": [
+          "vegan"
+        ],
+        "properties": {
+          "minBestBeforeDays": [
+            "2"
+          ],
+          "sp_include_intolerance_geen_melk": [
+            "Geen melk"
+          ],
+          "sp_include_intolerance_geen_kreeftachtigen": [
+            "Geen kreeftachtigen (schaaldieren)"
+          ],
+          "sp_include_intolerance_geen_soja": [
+            "Geen soja"
+          ],
+          "sp_include_intolerance_geen_vis": [
+            "Geen vis"
+          ],
+          "da_taste": [
+            "Kaki"
+          ],
+          "sp_include_dieet_vegetarisch": [
+            "Vegetarisch"
+          ],
+          "sp_include_intolerance_geen_lupine": [
+            "Geen lupine"
+          ],
+          "promotionRestriction": [
+            "NORM"
+          ],
+          "sp_include_intolerance_geen_pindas": [
+            "Geen pinda's"
+          ],
+          "sp_exclude_dieet_laag_vet": [
+            "Laag vet"
+          ],
+          "sp_include_intolerance_geen_mosterd": [
+            "Geen mosterd"
+          ],
+          "da_available_in_store": [
+            "true"
+          ],
+          "sp_include_intolerance_geen_lactose": [
+            "Geen lactose"
+          ],
+          "nutriscore": [
+            "A"
+          ],
+          "sp_include_intolerance_geen_sulfiet": [
+            "Geen sulfiet"
+          ],
+          "sp_include_dieet_veganistisch": [
+            "Veganistisch"
+          ],
+          "productType": [
+            "NOR"
+          ],
+          "da_excluded_assortment": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_sesam": [
+            "Geen sesam"
+          ],
+          "weightArticle": [
+            "false"
+          ],
+          "sp_exclude_dieet_laag_zout": [
+            "Laag zout"
+          ],
+          "privateLabel": [
+            "true"
+          ],
+          "da_store_department": [
+            "Vers"
+          ],
+          "ageCheck": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_schelpdieren": [
+            "Geen schelpdieren (schaaldieren)"
+          ],
+          "pricePer100Grams": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_eieren": [
+            "Geen eieren"
+          ],
+          "sp_include_intolerance_geen_noten": [
+            "Geen noten"
+          ],
+          "multipleImages": [
+            "true"
+          ],
+          "tenders": [
+            "VGZ cadeaukaart,AGF cadeaukaart,Krassino kras en win,FFN vers tegoed"
+          ],
+          "sp_include_intolerance_geen_selderij": [
+            "Geen selderij"
+          ],
+          "sp_include_intolerance_geen_gluten": [
+            "Geen gluten"
+          ]
+        },
+        "isPreviouslyBought": false,
+        "nix18": false,
+        "descriptionHighlights": "<p>Kaki lijkt een beetje op een vierkante tomaat maar deze exotische vrucht met dunne schil is heerlijk zoet. Je kunt 'm eventueel schillen, maar ook zo uit het vuistje eten.</p><p><ul><li>Smaak: aromatisch en zoet||Lekker in een vruchtensalade, als toetje of als voorgerecht met parmaham||Een kaki is rijp als de schil oranjerood is||Bewaren: buiten de koelkast</li></ul></p>",
+        "descriptionFull": ""
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "835637",
+        "offerId": 217047,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 835637,
+        "segmentDescription": "AH Hand- en perssinaasappelen 2 kilo en bloedsinaasappelen 1.3 kilo",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "2 STAPELEN VOOR 4.49",
+        "images": [
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_217047_AH_NL_WK50_AH_HAND_EN_PERSSINAASAPPELEN_2_KILO_EN_BLOEDSINAASAPPELEN_13_KILO?rendition=200px&fileType=binary&version=_S96uxZ9hx9uKHqCp47I2Fap0FPUIq_iSq9o2A8WG3s"
+          },
+          {
+            "width": 708,
+            "height": 708,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_217047_AH_NL_WK50_AH_HAND_EN_PERSSINAASAPPELEN_2_KILO_EN_BLOEDSINAASAPPELEN_13_KILO?rendition=708px&fileType=binary&version=_S96uxZ9hx9uKHqCp47I2Fap0FPUIq_iSq9o2A8WG3s"
+          }
+        ],
+        "category": "Fruit, verse sappen",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": true,
+        "extraDescriptions": [
+          "1 stuk voor 2.49",
+          "2 stuks voor 4.49"
+        ],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_TIERED_PRICE",
+            "defaultDescription": "2 stuks 4.49",
+            "count": 2,
+            "price": 4.49,
+            "unit": "PIECE"
+          },
+          {
+            "code": "DISCOUNT_TIERED_PRICE",
+            "defaultDescription": "1 stuk 2.49",
+            "count": 1,
+            "price": 2.49,
+            "unit": "PIECE"
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "product": {
+        "webshopId": 177754,
+        "hqId": 587596,
+        "title": "AH Blauwe bessen 300 gram",
+        "brand": "AH",
+        "isSample": false,
+        "unitPriceDescription": "normale prijs per kg €16.63",
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239383832393636?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239383832393636?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239383832393636?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239383832393636?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239383832393636?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "segmentId": "835636",
+        "bonusSegmentId": 835636,
+        "offerId": 217046,
+        "offerStartDate": "2026-12-07",
+        "bonusSegmentDescription": "AH Blauwe bessen 300 gram",
+        "extraDescriptions": [],
+        "discountType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "isInfiniteBonus": false,
+        "bonusMechanism": "VOOR 3.99",
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_FIXED_PRICE",
+            "defaultDescription": "voor 3.99",
+            "price": 3.99
+          }
+        ],
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "bonusPeriodDescription": "",
+        "priceBeforeBonus": 4.99,
+        "hasListPrice": false,
+        "currentPrice": 3.99,
+        "isBonusPrice": true,
+        "isStapelBonus": false,
+        "isBonus": true,
+        "shopType": "AH",
+        "orderAvailabilityStatus": "IN_ASSORTMENT",
+        "availableOnline": true,
+        "isOrderable": true,
+        "mainCategory": "Fruit, verse sappen",
+        "subCategory": "Blauwe bessen",
+        "subCategoryId": 4949,
+        "propertyIcons": [
+          "vegan"
+        ],
+        "properties": {
+          "minBestBeforeDays": [
+            "2"
+          ],
+          "sp_include_intolerance_geen_melk": [
+            "Geen melk"
+          ],
+          "sp_include_intolerance_geen_kreeftachtigen": [
+            "Geen kreeftachtigen (schaaldieren)"
+          ],
+          "sp_include_intolerance_geen_soja": [
+            "Geen soja"
+          ],
+          "da_sugar_added_or_no_sugar_added": [
+            "Geen toegevoegde suikers"
+          ],
+          "sp_include_intolerance_geen_vis": [
+            "Geen vis"
+          ],
+          "da_taste": [
+            "Bessen",
+            "Blauwe bes"
+          ],
+          "sp_include_dieet_vegetarisch": [
+            "Vegetarisch"
+          ],
+          "sp_include_intolerance_geen_lupine": [
+            "Geen lupine"
+          ],
+          "promotionRestriction": [
+            "NORM"
+          ],
+          "sp_include_intolerance_geen_pindas": [
+            "Geen pinda's"
+          ],
+          "sp_include_intolerance_geen_mosterd": [
+            "Geen mosterd"
+          ],
+          "da_available_in_store": [
+            "true"
+          ],
+          "sp_include_intolerance_geen_lactose": [
+            "Geen lactose"
+          ],
+          "nutriscore": [
+            "A"
+          ],
+          "sp_include_intolerance_geen_sulfiet": [
+            "Geen sulfiet"
+          ],
+          "sp_include_dieet_veganistisch": [
+            "Veganistisch"
+          ],
+          "da_salted_or_not_salted": [
+            "Ongezouten"
+          ],
+          "productType": [
+            "NOR"
+          ],
+          "da_excluded_assortment": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_sesam": [
+            "Geen sesam"
+          ],
+          "sp_include_dieet_laag_vet": [
+            "Laag vet"
+          ],
+          "weightArticle": [
+            "false"
+          ],
+          "sp_include_dieet_laag_zout": [
+            "Laag zout"
+          ],
+          "da_free_of_sugar": [
+            "Nee"
+          ],
+          "privateLabel": [
+            "true"
+          ],
+          "da_store_department": [
+            "Vers"
+          ],
+          "ageCheck": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_schelpdieren": [
+            "Geen schelpdieren (schaaldieren)"
+          ],
+          "pricePer100Grams": [
+            "false"
+          ],
+          "sp_exclude_dieet_laag_suiker": [
+            "Laag suiker"
+          ],
+          "sp_include_intolerance_geen_eieren": [
+            "Geen eieren"
+          ],
+          "sp_include_intolerance_geen_noten": [
+            "Geen noten"
+          ],
+          "multipleImages": [
+            "true"
+          ],
+          "tenders": [
+            "VGZ cadeaukaart,AGF cadeaukaart,Krassino kras en win,FFN vers tegoed"
+          ],
+          "sp_include_intolerance_geen_selderij": [
+            "Geen selderij"
+          ],
+          "sp_include_intolerance_geen_gluten": [
+            "Geen gluten"
+          ]
+        },
+        "isPreviouslyBought": false,
+        "nix18": false,
+        "descriptionHighlights": "<p>Blauwe bessen hebben een friszoete smaak en knappige bite. Blauwe bessen kunnen uit de hand gegeten worden als gezonde snack. Maar ze zijn ook heerlijk door de yoghurt of in een smoothie.​</p><p><ul><li>Smaak: Blauwe bessen hebben een friszoete smaak en knapperige bite.​||Bewaren: In de koelkast.​||Gezondheid: Bron van vitamine K​</li></ul></p>",
+        "descriptionFull": ""
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "831393",
+        "offerId": 212802,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 831393,
+        "segmentDescription": "Alle AH Frambozen 125-225 gram",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "2e HALVE PRIJS",
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239393131393031?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239393131393031?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239393131393031?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239393131393031?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_43545239393131393031?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "category": "Fruit, verse sappen",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_ONE_HALF_PRICE",
+            "defaultDescription": "2e halve prijs",
+            "count": 2
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "product": {
+        "webshopId": 93224,
+        "hqId": 20869,
+        "title": "AH Mango",
+        "brand": "AH",
+        "isSample": false,
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_75376b2d46425368526c4334344e58722d7a55445767?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_75376b2d46425368526c4334344e58722d7a55445767?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_75376b2d46425368526c4334344e58722d7a55445767?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_75376b2d46425368526c4334344e58722d7a55445767?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_75376b2d46425368526c4334344e58722d7a55445767?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "segmentId": "835639",
+        "bonusSegmentId": 835639,
+        "offerId": 217049,
+        "offerStartDate": "2026-12-07",
+        "bonusSegmentDescription": "AH Mango",
+        "extraDescriptions": [],
+        "discountType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "isInfiniteBonus": false,
+        "bonusMechanism": "VOOR 1.49",
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_FIXED_PRICE",
+            "defaultDescription": "voor 1.49",
+            "price": 1.49
+          }
+        ],
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "bonusPeriodDescription": "",
+        "priceBeforeBonus": 1.99,
+        "hasListPrice": false,
+        "currentPrice": 1.49,
+        "isBonusPrice": true,
+        "isStapelBonus": false,
+        "isBonus": true,
+        "shopType": "AH",
+        "orderAvailabilityStatus": "IN_ASSORTMENT",
+        "availableOnline": true,
+        "isOrderable": true,
+        "mainCategory": "Fruit, verse sappen",
+        "subCategory": "Mango",
+        "subCategoryId": 2559,
+        "propertyIcons": [
+          "vegan"
+        ],
+        "properties": {
+          "minBestBeforeDays": [
+            "7"
+          ],
+          "sp_include_intolerance_geen_melk": [
+            "Geen melk"
+          ],
+          "sp_include_intolerance_geen_kreeftachtigen": [
+            "Geen kreeftachtigen (schaaldieren)"
+          ],
+          "sp_include_intolerance_geen_soja": [
+            "Geen soja"
+          ],
+          "sp_include_intolerance_geen_vis": [
+            "Geen vis"
+          ],
+          "da_taste": [
+            "Mango"
+          ],
+          "sp_include_dieet_vegetarisch": [
+            "Vegetarisch"
+          ],
+          "sp_include_intolerance_geen_lupine": [
+            "Geen lupine"
+          ],
+          "promotionRestriction": [
+            "NORM"
+          ],
+          "sp_include_intolerance_geen_pindas": [
+            "Geen pinda's"
+          ],
+          "sp_exclude_dieet_laag_vet": [
+            "Laag vet"
+          ],
+          "sp_include_intolerance_geen_mosterd": [
+            "Geen mosterd"
+          ],
+          "da_available_in_store": [
+            "true"
+          ],
+          "sp_include_intolerance_geen_lactose": [
+            "Geen lactose"
+          ],
+          "nutriscore": [
+            "A"
+          ],
+          "sp_include_intolerance_geen_sulfiet": [
+            "Geen sulfiet"
+          ],
+          "sp_include_dieet_veganistisch": [
+            "Veganistisch"
+          ],
+          "productType": [
+            "NOR"
+          ],
+          "da_excluded_assortment": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_sesam": [
+            "Geen sesam"
+          ],
+          "weightArticle": [
+            "false"
+          ],
+          "sp_exclude_dieet_laag_zout": [
+            "Laag zout"
+          ],
+          "privateLabel": [
+            "true"
+          ],
+          "da_store_department": [
+            "Vers"
+          ],
+          "ageCheck": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_schelpdieren": [
+            "Geen schelpdieren (schaaldieren)"
+          ],
+          "pricePer100Grams": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_eieren": [
+            "Geen eieren"
+          ],
+          "sp_include_intolerance_geen_noten": [
+            "Geen noten"
+          ],
+          "multipleImages": [
+            "true"
+          ],
+          "tenders": [
+            "VGZ cadeaukaart,AGF cadeaukaart,Krassino kras en win,FFN vers tegoed"
+          ],
+          "sp_include_intolerance_geen_selderij": [
+            "Geen selderij"
+          ],
+          "np_verbluffen": [
+            "true"
+          ],
+          "sp_include_intolerance_geen_gluten": [
+            "Geen gluten"
+          ]
+        },
+        "isPreviouslyBought": false,
+        "nix18": false,
+        "descriptionHighlights": "<p>Mango heeft een volzoete smaak. Een rijpe mango ruikt lekker zoet en kan licht ingedrukt worden. De kleur van de schil zegt niets over de rijpheid van de vrucht. Een mango is heerlijk in een fruitsalade of tropische smoothie. Tip: Probeer een mango ook eens in een gezonde wrap of salade.</p><p><ul><li>Smaak: mango heeft een volzoete smaak.||Bewaren: Buiten de koelkast.</li></ul></p>",
+        "descriptionFull": ""
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "832737",
+        "offerId": 214178,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 832737,
+        "segmentDescription": "Chiquita Ready to eat en Later lekker bananen",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "2 VOOR 3.50",
+        "images": [
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_214178_AH_NL_WK50_CHIQUITA_READY_TO_EAT_EN_LATER_LEKKER_BANANEN?rendition=200px&fileType=binary&version=LhCjGvbeRBO4KFzjsmi7hNlToCiOgjNA4oLb6r1oxcc"
+          },
+          {
+            "width": 708,
+            "height": 708,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_214178_AH_NL_WK50_CHIQUITA_READY_TO_EAT_EN_LATER_LEKKER_BANANEN?rendition=708px&fileType=binary&version=LhCjGvbeRBO4KFzjsmi7hNlToCiOgjNA4oLb6r1oxcc"
+          }
+        ],
+        "category": "Fruit, verse sappen",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_FOR_Y",
+            "defaultDescription": "2 voor 3.50",
+            "count": 2,
+            "price": 3.5
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "832738",
+        "offerId": 214179,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 832738,
+        "segmentDescription": "AH Verse sappen en smoothies 250 ml",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "3 VOOR 5.00",
+        "images": [
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_214179_AH_NL_WK50_AH_VERSE_SAPPEN_EN_SMOOTHIES_250_ML?rendition=200px&fileType=binary&version=f29Yk7oXHVeYjsUJsW7UaF5FSofvhOFIksoF2JxnY2M"
+          },
+          {
+            "width": 708,
+            "height": 708,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_214179_AH_NL_WK50_AH_VERSE_SAPPEN_EN_SMOOTHIES_250_ML?rendition=708px&fileType=binary&version=f29Yk7oXHVeYjsUJsW7UaF5FSofvhOFIksoF2JxnY2M"
+          }
+        ],
+        "category": "Fruit, verse sappen",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_FOR_Y",
+            "defaultDescription": "3 voor 5.00",
+            "count": 3,
+            "price": 5.0
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "product": {
+        "webshopId": 571711,
+        "hqId": 13967,
+        "title": "AH Ananas zonder kroon",
+        "brand": "AH",
+        "isSample": false,
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_764144494a77423252764f514b676d654d7a6d746351?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_764144494a77423252764f514b676d654d7a6d746351?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_764144494a77423252764f514b676d654d7a6d746351?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_764144494a77423252764f514b676d654d7a6d746351?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_764144494a77423252764f514b676d654d7a6d746351?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "segmentId": "832757",
+        "bonusSegmentId": 832757,
+        "offerId": 214198,
+        "offerStartDate": "2026-12-07",
+        "bonusSegmentDescription": "AH Ananas zonder kroon",
+        "extraDescriptions": [],
+        "discountType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "isInfiniteBonus": false,
+        "bonusMechanism": "2 voor 4.00",
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_FOR_Y",
+            "defaultDescription": "2 voor 4.00",
+            "count": 2,
+            "price": 4.0
+          }
+        ],
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "bonusPeriodDescription": "",
+        "priceBeforeBonus": 2.39,
+        "hasListPrice": false,
+        "isBonusPrice": false,
+        "isStapelBonus": false,
+        "isBonus": true,
+        "shopType": "AH",
+        "orderAvailabilityStatus": "IN_ASSORTMENT",
+        "availableOnline": true,
+        "isOrderable": true,
+        "mainCategory": "Fruit, verse sappen",
+        "subCategory": "Ananas",
+        "subCategoryId": 2545,
+        "propertyIcons": [
+          "vegan"
+        ],
+        "properties": {
+          "minBestBeforeDays": [
+            "2"
+          ],
+          "sp_include_intolerance_geen_melk": [
+            "Geen melk"
+          ],
+          "sp_include_intolerance_geen_kreeftachtigen": [
+            "Geen kreeftachtigen (schaaldieren)"
+          ],
+          "sp_include_intolerance_geen_soja": [
+            "Geen soja"
+          ],
+          "da_sugar_added_or_no_sugar_added": [
+            "Geen toegevoegde suikers"
+          ],
+          "sp_include_intolerance_geen_vis": [
+            "Geen vis"
+          ],
+          "da_taste": [
+            "Ananas"
+          ],
+          "sp_include_dieet_vegetarisch": [
+            "Vegetarisch"
+          ],
+          "sp_include_intolerance_geen_lupine": [
+            "Geen lupine"
+          ],
+          "promotionRestriction": [
+            "NORM"
+          ],
+          "sp_include_intolerance_geen_pindas": [
+            "Geen pinda's"
+          ],
+          "sp_exclude_dieet_laag_vet": [
+            "Laag vet"
+          ],
+          "sp_include_intolerance_geen_mosterd": [
+            "Geen mosterd"
+          ],
+          "da_available_in_store": [
+            "true"
+          ],
+          "sp_include_intolerance_geen_lactose": [
+            "Geen lactose"
+          ],
+          "nutriscore": [
+            "A"
+          ],
+          "sp_include_intolerance_geen_sulfiet": [
+            "Geen sulfiet"
+          ],
+          "sp_include_dieet_veganistisch": [
+            "Veganistisch"
+          ],
+          "da_salted_or_not_salted": [
+            "Ongezouten"
+          ],
+          "productType": [
+            "NOR"
+          ],
+          "da_excluded_assortment": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_sesam": [
+            "Geen sesam"
+          ],
+          "weightArticle": [
+            "false"
+          ],
+          "sp_exclude_dieet_laag_zout": [
+            "Laag zout"
+          ],
+          "privateLabel": [
+            "true"
+          ],
+          "da_store_department": [
+            "Vers"
+          ],
+          "ageCheck": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_schelpdieren": [
+            "Geen schelpdieren (schaaldieren)"
+          ],
+          "pricePer100Grams": [
+            "false"
+          ],
+          "sp_include_intolerance_geen_eieren": [
+            "Geen eieren"
+          ],
+          "sp_include_intolerance_geen_noten": [
+            "Geen noten"
+          ],
+          "multipleImages": [
+            "true"
+          ],
+          "sp_include_intolerance_geen_selderij": [
+            "Geen selderij"
+          ],
+          "sp_include_intolerance_geen_gluten": [
+            "Geen gluten"
+          ]
+        },
+        "isPreviouslyBought": false,
+        "nix18": false,
+        "descriptionHighlights": "<p>Deze ananas is fantastisch in een fruitsalade, een frisse smoothie en zelfs in warme maaltijden.</p><p><ul><li>Met een extra zoete en sappige smaak||Bewaar buiten de koelkast||Voor zowel warme als koude gerechten.||Rijp: Al onze ananassen zijn ready to eat.</li></ul></p>",
+        "descriptionFull": "Bereiden: Snij de boven- en onderkant eraf en zet de ananas rechtop. Snij de schil er met een ruime marge van boven naar beneden in één keer af en volg de ronding van de ananas. Verwijder de achtergebleven zwarte puntjes. Snij de ananas tot slot in parten of stukken en verwijder de harde kern.\n"
+      }
+    }
+  ],
+  "sectionImage": []
+}

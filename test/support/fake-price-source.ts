@@ -1,6 +1,7 @@
 import type { StoreCode } from '../../src/stores.ts';
 import type {
   Connector,
+  FolderOffer,
   HealthStatus,
   ListingRef,
   PriceSource,
@@ -74,6 +75,23 @@ export class FakeConnector extends FakePriceSource implements Connector {
     this.store = store;
   }
 
+  /** Set by `serveFolder`: a Connector without it has no Offer folder, like one that cannot read it. */
+  fetchOfferFolder: (() => Promise<FolderOffer[]>) | undefined;
+  /** Makes the Offer folder fetch fail while the rest of the Connector works. */
+  folderFailWith: Error | undefined;
+
+  /** Gives the Connector an Offer folder; assign `folder` between fetches to change it. */
+  serveFolder(folder: FolderOffer[]): this {
+    this.folder = folder;
+    this.fetchOfferFolder = async () => {
+      if (this.folderFailWith) throw this.folderFailWith;
+      return [...this.folder];
+    };
+    return this;
+  }
+
+  folder: FolderOffer[] = [];
+
   override async fetchListings(refs?: readonly ListingRef[]): Promise<SourceListing[]> {
     this.requestedRefs.push([...(refs ?? [])]);
     return super.fetchListings(refs);
@@ -91,6 +109,21 @@ export function anOffer(
     validFrom: '2026-12-07',
     validUntil: '2026-12-13',
     loyaltyCard: listing.store === 'ah' ? 'bonuskaart' : null,
+    ...overrides,
+  };
+}
+
+/** Builds a FolderOffer (AH Bonus week 2026-12-07..13 by default): a product when `storeListingId` is given, else a group. */
+export function aFolderOffer(overrides: Partial<FolderOffer> & Pick<FolderOffer, 'name'>): FolderOffer {
+  const store = overrides.store ?? 'ah';
+  return {
+    store,
+    url: overrides.storeListingId ? `https://example.test/${store}/${overrides.storeListingId}` : null,
+    mechanism: { kind: 'straight_price', priceCents: 149 },
+    description: 'voor 1.49',
+    validFrom: '2026-12-07',
+    validUntil: '2026-12-13',
+    loyaltyCard: store === 'ah' ? 'bonuskaart' : null,
     ...overrides,
   };
 }
