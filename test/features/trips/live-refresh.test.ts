@@ -176,3 +176,31 @@ describe('A failing Connector', () => {
     expect(res.body.brokenConnectors).toHaveLength(1);
   });
 });
+
+/** An AH that accepts the request and never answers. */
+class HangingAh extends FakeConnector {
+  constructor() {
+    super('ah');
+  }
+
+  override fetchListings(): Promise<never> {
+    return new Promise(() => {});
+  }
+}
+
+describe('A Connector that hangs', () => {
+  it('is given up on, so Validation still completes on the last known price', async () => {
+    const dirk = new FakeConnector('dirk', [{ ...dirkBoter, priceCents: 319 }]);
+    const api = await aShopper([new HangingAh(), dirk], { liveRefreshTimeoutMs: 20 });
+    await addToList(api, 'roomboter');
+
+    const res = await api.post('/api/trips');
+
+    expect(res.status).toBe(201);
+    expect(res.body.items[0].best).toMatchObject({ store: { code: 'ah' }, priceCents: 299, priceFrom: '2026-12-08' });
+    expect(res.body.items[0].options[1]).toMatchObject({ priceCents: 319, priceFrom: null });
+    expect(res.body.brokenConnectors).toEqual([
+      expect.objectContaining({ store: { code: 'ah', name: 'AH' }, error: 'No answer within 0.02 s' }),
+    ]);
+  });
+});

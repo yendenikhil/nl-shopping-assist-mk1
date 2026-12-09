@@ -10,4 +10,6 @@ export interface AppDeps {
   db: Database;
   clock: Clock;
   priceSources: PriceSources;
+  /** How long Validation waits for the Connectors (default: LIVE_REFRESH_TIMEOUT_MS). */
+  liveRefreshTimeoutMs?: number;
 }

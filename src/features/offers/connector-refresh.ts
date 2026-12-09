@@ -23,15 +23,21 @@ export async function refreshFromConnector(
   { db, clock }: Pick<AppDeps, 'db' | 'clock'>,
   connector: Connector,
   refs: readonly ListingRef[],
+  /** `timeoutMs`: how long the Connector gets to answer. Without it, only its requests time out. */
+  { timeoutMs }: { timeoutMs?: number } = {},
 ): Promise<RefreshResult> {
   const ours = refs.filter((ref) => ref.store === connector.store);
   // Nothing to ask, so nothing learnt about the Connector either.
   if (ours.length === 0) return { listings: 0, offers: 0 };
 
   try {
-    // Listings first: a Connector may answer fetchOffers from the same response (AH does).
-    const listings = await connector.fetchListings(ours);
-    const offers = await connector.fetchOffers(ours);
+    const fetched = async () => ({
+      // Listings first: a Connector may answer fetchOffers from the same response (AH does).
+      listings: await connector.fetchListings(ours),
+      offers: await connector.fetchOffers(ours),
+    });
+    // A late answer is dropped: nothing is written once the Connector was given up on.
+    const { listings, offers } = await (timeoutMs === undefined ? fetched() : within(timeoutMs, fetched()));
 
     const seenAt = clock.now();
     return transaction(db, () => {
@@ -45,5 +51,18 @@ export async function refreshFromConnector(
   } catch (error) {
     markConnectorBroken(db, connector.store, (error as Error).message, clock.now());
     throw error;
+  }
+}
+
+/** The promise's result, or an error when it takes longer than `ms`. */
+async function within<T>(ms: number, promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`No answer within ${ms / 1000} s`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }

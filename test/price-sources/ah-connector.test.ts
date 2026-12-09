@@ -136,4 +136,19 @@ describe('AH Connector', () => {
     await expect(connector.fetchListings(refs('wi3834'))).rejects.toThrow(/503/);
     expect(await connector.healthCheck()).toEqual({ ok: false, error: expect.stringMatching(/503/) });
   });
+
+  it('gives up on a request AH never answers, and can still send the next one', async () => {
+    let calls = 0;
+    const fetch = (_url: string, init?: RequestInit): Promise<Response> => {
+      calls += 1;
+      if (calls > 1) return Promise.resolve(new Response('ok'));
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+      });
+    };
+    const http = new PoliteHttp({ fetch, sleep: async () => {}, timeoutMs: 20 });
+
+    await expect(http.request('https://api.ah.nl/slow')).rejects.toThrow(/timeout/i);
+    expect(await (await http.request('https://api.ah.nl/next')).text()).toBe('ok');
+  });
 });
