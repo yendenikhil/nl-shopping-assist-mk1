@@ -52,6 +52,7 @@ src/
     checkjebon/             Baseline catalogue: parser + PriceSource implementation
     ah/                     AH Connector: ah-parser.ts (pure) + ah-connector.ts (HTTP)
     dirk/                   Dirk Connector: dirk-parser.ts (pure) + dirk-connector.ts (HTTP)
+    jumbo/                  Jumbo Connector: jumbo-parser.ts (pure) + jumbo-connector.ts (HTTP)
     lidl/                   Lidl Connector: lidl-parser.ts (pure) + lidl-connector.ts (HTTP)
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
@@ -485,7 +486,7 @@ After the daily Offer fetch, Watched Products on Offer are pushed through [ntfy]
 A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<store>/`. #26 Jumbo, #27 Dirk and #28 Lidl follow the AH Connector:
 
 1. **`<store>-parser.ts`, pure.** Raw response text in, `{ listings: SourceListing[], offers: SourceOffer[] }` out. Map the Store's promotions onto the four mechanisms here, and nowhere else. Use the Store's structured fields where it has them, not display text. Use the same `storeListingId` the Baseline catalogue derives for that Store (see the price source interface), so the Connector updates the Listing already there instead of adding a second one. If the Store describes goods less precisely than the catalogue, set `keepsCatalogueDetails`. Tested on recordings (Seam 2), including one with an Offer.
-2. **`<store>-connector.ts`, HTTP.** `class XConnector implements Connector`, with `store`. Every request goes through one `PoliteHttp` per Connector, passed in through the constructor (default `new PoliteHttp()`). It sends one request at a time, at least 1 s apart, over a plain connection: no proxies, nothing that gets around bot protection. Tested with a fake `fetch` answering recordings.
+2. **`<store>-connector.ts`, HTTP.** `class XConnector implements Connector`, with `store`. Every request goes through one `PoliteHttp` per Connector, passed in through the constructor (default `new PoliteHttp()`). It sends one request at a time, at least 1 s apart, over a plain connection: no proxies, nothing that gets around bot protection. The one exception is Jumbo, which sends the website's own client headers and nothing else (ADR-0005). Tested with a fake `fetch` answering recordings.
 3. **`fetchListings(refs)` then `fetchOffers(refs)`** are called back to back for the same refs by `refreshFromConnector`. If one response carries both (as at AH; likely at Dirk, Jumbo and Lidl too), keep it in `fetchListings` and use it up in the next `fetchOffers` for the same refs, so a refresh costs one request per batch. Ignore refs of other Stores and ids that aren't yours. Return only what was asked for.
 4. **`healthCheck()`**: one cheap real request (#25).
 5. **Wire it** into `connectors` in `productionDeps()` (`src/config.ts`). The daily Offer fetch and live refresh then include it with no other change.
@@ -546,6 +547,19 @@ journalctl -u nl-shopping-assist-health.service -n 20     # e.g. "ah: ok"
 - **Search**: `searchProducts`, without products that have no `productAssortment`.
 - **Health check**: product 93179; ok if it has a price.
 - Recordings: `test/recordings/dirk-*.json` (`dirk-branch-prices.json`: week of 2026-12-02, store 66).
+
+### Jumbo Connector
+
+`src/price-sources/jumbo/`. The mobile API is gone, so this uses the website's GraphQL API (`POST https://www.jumbo.com/api/graphql`) with the web client's Apollo headers (`apollographql-client-name: JUMBO_WEB-search`, `apollographql-client-version: master`) and a User-Agent naming this app. That deviates from ADR-0001's no-bot-protection rule: **read `docs/adr/0005-jumbo-via-website-api-with-client-headers.md`** for exactly what is sent, what is still refused, and how to revert (remove it from `productionDeps()`). If Jumbo answers with a block or challenge, the Connector fails and the Store shows as broken; nothing escalates.
+
+- **Listings and Offers**: aliased `product(sku)` fields, up to 20 per request. `storeListingId` is the `sku` (`698702PAK`), as in the Baseline catalogue. A sku Jumbo does not know comes back `null` and is left out.
+- **Search**: `searchProducts(input: {searchType: "keyword", searchTerms, offSet: 0})`, first page only (about 40 products).
+- **Prices**: euro cents. The Listing's price is `price.price` (regular). `price.promoPrice` is the price of one item during a price promotion, null for multi-buys. `packSizeDisplay` is the size and is often null (it is then in the name).
+- **Mechanism**: from `promotions[].tags[].text`, the only description Jumbo gives (`volumeDiscounts` was empty on every recorded promotion): `N+M gratis` is `n_plus_m_free`, `Ne halve prijs` is `nth_item_percent_off` (50%), `N voor X,XX` is `n_for_price`; otherwise a `promoPrice` below the regular price is `straight_price` (`25% korting`, `€ korting`). The window comes from `start`/`end` (day, Dutch month name, year). Not Offers: delivery deals (`Gratis bezorging`, `€ 3,00 bezorgkorting`) and anything tagged `Alleen online`. No loyalty card.
+- **Without refs**: `fetchListings()` and `fetchOffers()` return nothing.
+- **Health check**: the search `halfvolle melk`; ok if it returns products.
+- **Not done**: no EAN (it would cost a request per product), so Jumbo Listings match on name and size only.
+- Recordings: `test/recordings/jumbo-*.json`, trimmed from live responses of 2026-12-09 (`jumbo-search.json`, `jumbo-products.json`, `jumbo-graphql-error.json`). `Ne halve prijs` was not seen live; its test edits a recording's tag text.
 
 ### Lidl Connector
 

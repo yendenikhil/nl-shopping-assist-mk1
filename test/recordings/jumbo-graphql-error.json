@@ -1,0 +1,14 @@
+{
+ "errors": [
+  {
+   "message": "Cannot query field \"timestamp\" on type \"PromotionDateTime\".",
+   "path": [
+    "query",
+    "searchProducts",
+    "products",
+    "promotions",
+    "start"
+   ]
+  }
+ ]
+}
