@@ -18,6 +18,11 @@ export interface SourceListing {
   url: string;
   /** EAN barcode, when the source knows it (the Baseline catalogue never does). Used for Matching. */
   ean?: string;
+  /**
+   * Set by a source that describes goods less precisely than the catalogue does (Lidl): on a
+   * Listing already known, keep its name, and its size when `sizeText` is empty.
+   */
+  keepsCatalogueDetails?: boolean;
 }
 
 /** Identifies one Listing at one Store. */
