@@ -19,7 +19,8 @@
  *   - #23 multi-buy Offer suggestions (done): the `multibuy` kind in suggestions.ts. The
  *     `suggest` stage replans the Trip at the larger quantity, so it only proposes what
  *     accepting it would give.
- *   - #21 hand-entered prices: arrive as ordinary candidate Listings (with a staleness flag).
+ *   - #21 hand-entered prices, #33: a Listing arrives already priced with the freshest non-stale of its
+ *     fetched and hand-entered prices (`atComparisonPrice`), so the engine itself knows nothing of them.
  *   - #22 Offers (done): `PlanInput.offers` holds the running Offers by Listing id; `rank` picks
  *     each Listing's best Offer for the quantity and prices the option with it.
  */

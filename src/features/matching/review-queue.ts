@@ -42,7 +42,8 @@ export class MatchNotPendingError extends Error {}
  */
 const STILL_OPEN = `m.status = 'pending'
   AND l.product_id IS NOT m.product_id
-  AND NOT EXISTS (SELECT 1 FROM listings o WHERE o.product_id = m.product_id AND o.store = l.store)`;
+  AND NOT EXISTS (SELECT 1 FROM listings o WHERE o.product_id = m.product_id AND o.store = l.store
+    AND o.store_listing_id NOT LIKE 'hand:%')`;
 
 /**
  * One page of the queue, most useful first: Matches touching a Product on the List, then the
