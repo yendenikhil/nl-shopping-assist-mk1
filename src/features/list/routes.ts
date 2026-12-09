@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { listingOfferLookup } from '../offers/listing-offer.ts';
 import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
 import { autocomplete, sameItemCandidates } from './autocomplete.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
@@ -12,6 +13,7 @@ import {
   findItemOnList,
   listItems,
   MAX_QUANTITY,
+  type ProductRef,
   removeItem,
   setAllPicked,
   setFallback,
@@ -26,13 +28,35 @@ export function listRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /** The shared List: GET /api/list -> { items }, oldest first. */
-  routes.get('/list', (c) => c.json({ items: listItems(deps.db) }));
+  routes.get('/list', (c) => {
+    const offerOf = listingOfferLookup(deps.db, deps.clock.now());
+    // Each Product an Item names carries its Listing's best running Offer for the Item's quantity.
+    const withOffer = (ref: ProductRef, quantity: number) => ({ ...ref, offer: offerOf({ id: ref.listingId, priceCents: ref.priceCents }, quantity) });
+    const items = listItems(deps.db).map((item) =>
+      item.kind === 'store_brand'
+        ? { ...item, listing: withOffer(item.listing, item.quantity) }
+        : {
+            ...item,
+            product: withOffer(item.product, item.quantity),
+            fallback: item.fallback && withOffer(item.fallback, item.quantity),
+          },
+    );
+    return c.json({ items });
+  });
 
   /**
    * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { candidates }.
    * Products added before come first (`previouslyAdded: true`).
    */
-  routes.get('/list/autocomplete', (c) => c.json({ candidates: autocomplete(deps.db, c.req.query('q') ?? '') }));
+  routes.get('/list/autocomplete', (c) => {
+    const offerOf = listingOfferLookup(deps.db, deps.clock.now());
+    const candidates = autocomplete(deps.db, c.req.query('q') ?? '').map((candidate) => ({
+      ...candidate,
+      offer: offerOf(candidate),
+      listings: candidate.listings.map((listing) => ({ ...listing, offer: offerOf(listing) })),
+    }));
+    return c.json({ candidates });
+  });
 
   /**
    * The "+ same item" picker (#61): GET /api/list/items/:id/same-item-candidates?q=... -> { candidates },

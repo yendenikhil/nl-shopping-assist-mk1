@@ -8,6 +8,7 @@ import { countListings, upsertListing } from './listings.ts';
 import { recordPricePoint } from './price-history.ts';
 import { recordStoreFingerprints } from './catalogue-freshness.ts';
 import { matchUnmatchedListings } from '../matching/products.ts';
+import { attachFolderOffers } from '../offers/offer-folder.ts';
 
 export interface ImportResult {
   /** Listings in the imported dataset. */
@@ -40,6 +41,8 @@ export async function importBaselineCatalogue({ db, clock, priceSources }: AppDe
     }
     const created = countListings(db) - before;
     matchUnmatchedListings(db, seenAt);
+    // Offer folders (#58): an Offer stored for a product the catalogue lacked attaches to its new Listing.
+    attachFolderOffers(db);
     recordStoreFingerprints(db, sourceListings, seenAt);
     db.prepare('INSERT INTO baseline_imports (imported_at, listings, file_changed_at) VALUES (?, ?, ?)').run(
       seenAt.toISOString(),
