@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppDeps } from './deps.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
+import { offerRoutes } from './features/offers/routes.ts';
 import { tripRoutes } from './features/trips/routes.ts';
 
 /**
@@ -15,6 +16,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/api', catalogueRoutes(deps));
   app.route('/api', listRoutes(deps));
   app.route('/api', tripRoutes(deps));
+  app.route('/api', offerRoutes(deps));
 
   app.onError((error, c) => {
     console.error(error);

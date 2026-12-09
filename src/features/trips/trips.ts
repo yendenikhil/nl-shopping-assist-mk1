@@ -13,6 +13,7 @@ import { productListings } from '../catalogue/products.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { findItem, type Item, listItems } from '../list/running-list.ts';
+import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
 
@@ -30,8 +31,13 @@ export interface OptionView {
   effectivePriceCents: number;
   /** Which of the Item's Products this buys: the chosen one, or its fallback. */
   product: 'chosen' | 'fallback';
+  /** The Offer included in the Effective price, or null. */
+  offer: OfferView | null;
   url: string;
 }
+
+/** An Offer as Validation shows it. */
+export type OfferView = Omit<Offer, 'listingId'>;
 
 export interface TripItemView {
   itemId: number;
@@ -98,7 +104,7 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
     for (const item of listItems(deps.db)) insert.run(id, item.id, item.quantity);
     return id;
   });
-  return getTrip(deps.db, tripId);
+  return getTrip(deps.db, deps.clock, tripId);
 }
 
 /**
@@ -106,41 +112,43 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
  * Store lists are made from it. The Items stay on the List until bought (#17 closes the Trip).
  */
 export function confirmTrip(db: Database, clock: Clock, tripId: number): TripView {
-  const trip = getTrip(db, tripId);
+  const trip = getTrip(db, clock, tripId);
   if (trip.status !== 'draft') throw new TripNotDraftError(`Trip ${tripId} is already ${trip.status}`);
 
   transaction(db, () => {
     const freeze = db.prepare(
       `UPDATE trip_items
-       SET listing_id = ?, store = ?, product = ?, reason = ?, price_cents = ?, effective_price_cents = ?
+       SET listing_id = ?, store = ?, product = ?, reason = ?, price_cents = ?, effective_price_cents = ?, offer = ?
        WHERE trip_id = ? AND item_id = ?`,
     );
     for (const { itemId, best, reason } of trip.items) {
-      const { listingId, store, product, priceCents, effectivePriceCents } = best;
-      freeze.run(listingId, store.code, product, reason, priceCents, effectivePriceCents, tripId, itemId);
+      const { listingId, store, product, priceCents, effectivePriceCents, offer } = best;
+      const frozenOffer = offer ? JSON.stringify(offer) : null;
+      freeze.run(listingId, store.code, product, reason, priceCents, effectivePriceCents, frozenOffer, tripId, itemId);
     }
     db.prepare("UPDATE trips SET status = 'confirmed', confirmed_at = ? WHERE id = ?").run(
       clock.now().toISOString(),
       tripId,
     );
   });
-  return getTrip(db, tripId);
+  return getTrip(db, clock, tripId);
 }
 
 /** The most recently created Trip, draft or not. */
-export function latestTrip(db: Database): TripView {
+export function latestTrip(db: Database, clock: Clock): TripView {
   const row = db.prepare('SELECT MAX(id) AS id FROM trips').get() as { id: number | null };
   if (row.id === null) throw new UnknownTripError('No Trip yet');
-  return getTrip(db, row.id);
+  return getTrip(db, clock, row.id);
 }
 
-export function getTrip(db: Database, tripId: number): TripView {
+/** A draft is planned at today's prices and Offers (by the clock); a confirmed Trip is frozen. */
+export function getTrip(db: Database, clock: Clock, tripId: number): TripView {
   const trip = db.prepare('SELECT id, status, created_at, confirmed_at FROM trips WHERE id = ?').get(tripId) as
     | TripRow
     | undefined;
   if (!trip) throw new UnknownTripError(`No Trip ${tripId}`);
   const rows = tripItemRows(db, tripId);
-  const assignments = trip.status === 'draft' ? planDraft(db, rows) : frozenAssignments(db, rows);
+  const assignments = trip.status === 'draft' ? planDraft(db, clock, rows) : frozenAssignments(db, rows);
   return toTripView(db, trip, rows, assignments);
 }
 
@@ -159,21 +167,23 @@ interface TripItemRow {
   reason: AssignmentReason | null;
   price_cents: number | null;
   effective_price_cents: number | null;
+  /** The frozen OfferView as JSON. */
+  offer: string | null;
 }
 
 function tripItemRows(db: Database, tripId: number): TripItemRow[] {
   return db
     .prepare(
-      `SELECT item_id, quantity, listing_id, product, reason, price_cents, effective_price_cents
+      `SELECT item_id, quantity, listing_id, product, reason, price_cents, effective_price_cents, offer
        FROM trip_items WHERE trip_id = ? ORDER BY id`,
     )
     .all(tripId) as unknown as TripItemRow[];
 }
 
-/** Runs the comparison engine over the Trip's Items at current prices. */
-function planDraft(db: Database, rows: readonly TripItemRow[]): Assignment[] {
+/** Runs the comparison engine over the Trip's Items at current prices and today's Offers. */
+function planDraft(db: Database, clock: Clock, rows: readonly TripItemRow[]): Assignment[] {
   const items = rows.map((row) => toEngineItem(db, itemOf(db, row.item_id), row.quantity));
-  return planTrip({ items }).assignments;
+  return planTrip({ items, offers: runningOffersByListing(db, clock) }).assignments;
 }
 
 /**
@@ -219,6 +229,7 @@ function frozenAssignments(db: Database, rows: readonly TripItemRow[]): Assignme
     const option: Option = {
       listing: atPrice(listing, row.price_cents),
       product: row.product,
+      offer: row.offer ? { listingId: listing.id, ...(JSON.parse(row.offer) as OfferView) } : null,
       effectivePriceCents: row.effective_price_cents,
     };
     return { itemId: row.item_id, status: 'assigned', option, reason: row.reason ?? 'cheapest', options: [option] };
@@ -293,8 +304,13 @@ function toOptionView(option: Option): OptionView {
     priceCents: listing.priceCents,
     effectivePriceCents: option.effectivePriceCents,
     product: option.product,
+    offer: option.offer ? toOfferView(option.offer) : null,
     url: listing.url,
   };
+}
+
+function toOfferView({ listingId: _listingId, ...view }: Offer): OfferView {
+  return view;
 }
 
 function itemOf(db: Database, itemId: number): Item {

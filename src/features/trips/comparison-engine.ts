@@ -17,11 +17,13 @@
  *   - #20/#23 suggestions: a third stage over the ranked options, adding `suggestions` to an
  *     assignment. Larger Pack sizes arrive as extra candidate Listings on `EngineItem`.
  *   - #21 hand-entered prices: arrive as ordinary candidate Listings (with a staleness flag).
- *   - #22 Offers: `PlanInput` gets the running Offers; `rank` passes them to `effectivePriceCents`.
+ *   - #22 Offers (done): `PlanInput.offers` holds the running Offers by Listing id; `rank` picks
+ *     each Listing's best Offer for the quantity and prices the option with it.
  */
 import type { Listing } from '../catalogue/listings.ts';
 import { STORE_CODES } from '../../stores.ts';
-import { effectivePriceCents } from './effective-price.ts';
+import type { Offer } from '../offers/offers.ts';
+import { bestOffer, effectivePriceCents } from './effective-price.ts';
 
 export interface EngineItem {
   itemId: number;
@@ -36,6 +38,8 @@ export interface EngineItem {
 
 export interface PlanInput {
   items: readonly EngineItem[];
+  /** Offers running today, by Listing id. */
+  offers: ReadonlyMap<number, readonly Offer[]>;
 }
 
 /** One way to buy an Item: a Listing at one Store, with its Effective price for the quantity. */
@@ -43,6 +47,8 @@ export interface Option {
   listing: Listing;
   /** Which of the Item's Products this buys: the chosen one, or its fallback. */
   product: 'chosen' | 'fallback';
+  /** The Offer the Effective price includes, or null. */
+  offer: Offer | null;
   effectivePriceCents: number;
 }
 
@@ -65,15 +71,15 @@ export interface TripPlan {
 }
 
 export function planTrip(input: PlanInput): TripPlan {
-  return assignStores(input.items.map(compareItem));
+  return assignStores(input.items.map((item) => compareItem(item, input.offers)));
 }
 
-export function compareItem(item: EngineItem): ItemComparison {
+export function compareItem(item: EngineItem, offers: PlanInput['offers']): ItemComparison {
   return {
     item,
     options: [
-      ...rank(item, item.productListings, 'chosen'),
-      ...rank(item, item.fallbackListings, 'fallback'),
+      ...rank(item, item.productListings, 'chosen', offers),
+      ...rank(item, item.fallbackListings, 'fallback', offers),
     ],
   };
 }
@@ -95,9 +101,17 @@ export function assignStores(comparisons: readonly ItemComparison[]): TripPlan {
   };
 }
 
-function rank(item: EngineItem, listings: readonly Listing[], product: Option['product']): Option[] {
+function rank(
+  item: EngineItem,
+  listings: readonly Listing[],
+  product: Option['product'],
+  offers: PlanInput['offers'],
+): Option[] {
   return listings
-    .map((listing) => ({ listing, product, effectivePriceCents: effectivePriceCents(listing, item.quantity) }))
+    .map((listing) => {
+      const offer = bestOffer(listing, item.quantity, offers.get(listing.id) ?? []);
+      return { listing, product, offer, effectivePriceCents: effectivePriceCents(listing, item.quantity, offer) };
+    })
     .sort(byBestOption);
 }
 
