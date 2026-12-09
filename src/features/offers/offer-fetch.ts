@@ -5,13 +5,15 @@
  * is reported and leaves its last prices and Offers in place; the others still run. Idempotent:
  * a re-run on the same day replaces the day's Price history point and the Offers.
  *
- * Alert evaluation runs last, over what is now stored: the result's `watchedOnOffer`.
+ * Alert evaluation runs last, over what is now stored: the result's `watchedOnOffer`. Then the
+ * ntfy push goes out for it (`push`).
  */
 import type { AppDeps } from '../../deps.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
 import { productListings } from '../catalogue/products.ts';
 import { householdListingIds } from '../list/running-list.ts';
+import { type PushResult, pushOfferAlert } from '../watches/offer-push.ts';
 import { type WatchedProduct, watchedProducts, watchedProductsOnOffer } from '../watches/watches.ts';
 import { refreshFromConnector } from './connector-refresh.ts';
 
@@ -23,6 +25,7 @@ export interface OfferFetchResult {
   connectors: ConnectorFetchResult[];
   /** The Watched Products on Offer today, after the fetch. */
   watchedOnOffer: WatchedProduct[];
+  push: PushResult;
 }
 
 export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult> {
@@ -35,7 +38,8 @@ export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult>
       connectors.push({ store: connector.store, ok: false, error: (error as Error).message });
     }
   }
-  return { connectors, watchedOnOffer: watchedProductsOnOffer(deps.db, deps.clock.now()) };
+  const watchedOnOffer = watchedProductsOnOffer(deps.db, deps.clock.now());
+  return { connectors, watchedOnOffer, push: await pushOfferAlert(deps, watchedOnOffer) };
 }
 
 /**
