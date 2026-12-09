@@ -306,3 +306,25 @@ main {
   font-weight: 700;
   text-align: right;
 }
+
+/* Trip page: Stores for this Trip (#19). Tap a Store to exclude it; excluded ones are struck through. */
+.store-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.store-toggle {
+  min-width: 4.5rem;
+  min-height: 2.5rem; /* comfortable tap target */
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.store-toggle.excluded {
+  background: var(--line);
+  color: var(--muted);
+  text-decoration: line-through;
+}
