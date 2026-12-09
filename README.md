@@ -192,6 +192,8 @@ The response is `{ results, products }`. `results` is the ranked Listings. `prod
 
 **Same item (#40).** Tick two results from different Stores and tap "Same item": `POST /api/matches/link { listingId, otherListingId }` merges the other Listing's Product into this one's (all its Listings, and a hand-entered price unless the kept Product has one at that Store), records a confirmed Match, and returns `{ productId, listings }`. 409 when both Products already sell at one Store or either is a Store brand item; 404 for an unknown Listing.
 
+**One linking tool (#61).** The List page's add-search has the same tool as the Search tab: every Store's result under a candidate Product has a tick box and a link to its Store page, and ticking two at different Stores shows the "Same item" bar. Linking changes only Products' Listings; Items refer to Listings, so other Items on the List are untouched. `GET /api/list/items/:id/same-item-candidates?q=…` feeds "+ same item at another Store": `{ candidates }`, Listings (with `url`) of Products that sell at none of the Stores the Item's Product sells at, so not linked yet, not its own Store, and linking cannot clash; never Store brand or hand-entered Listings; 404 for an unknown Item, 400 for a Store brand Item.
+
 ## Pack size and Unit price
 
 Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 'piece', text }`, the total with multipacks multiplied out), `unitPrice` (`{ cents, per: 'kg' | 'l' | 'piece' }`) and `comparable`. Both are computed when a Listing is read (`src/features/catalogue/pack-size.ts`, `listingPackSize`), not stored, so improving the parser needs no migration.
@@ -226,7 +228,7 @@ Page: `public/review.html` (nav "Review"). Code: `src/features/matching/review-q
 
 | request | does |
 |---|---|
-| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first. `&scope=list` keeps only those; `&scope=mine` keeps Matches touching a Product the shopper uses: on the List, bought (a ticked Trip Item) or Watched by hand. The Review page and its nav badge use `mine` only (#43) |
+| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first. `&scope=list` keeps only those; `&scope=mine` keeps Matches touching a Product the shopper uses: on the List, or bought (a ticked Trip Item). The Review page and its nav badge use `mine` only (#43) |
 | `POST /api/matches/:id/confirm` | the Listing joins the candidate Product; its old Product is deleted if no Listing is left on it (cascading that Product's Matches). Returns `{ id, status: 'confirmed', listingId, productId, decidedAt }` |
 | `POST /api/matches/:id/reject` | remembers the pair as `rejected`. Same response shape |
 
@@ -482,7 +484,7 @@ To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with i
 
 Validate today, shop tomorrow (#39): "Re-check prices" on the Trip page calls `POST /api/trips/:id/recheck`. On a confirmed Trip it refreshes live prices and Offers for the unticked Items and plans them again, exactly like Extend with every unticked Item replanned (`extendTrip(deps, id, { repriceAll: true })`): the Trip's Stores and main Store stand, ticked Items keep what they were ticked as. On a draft it refreshes live and returns the replanned draft. A closed Trip answers 409.
 
-The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37). The List page's "+ same item at another Store" picks a Listing from search and links it to the Item's Product (`POST /api/matches/link`, #45).
+The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37). The List page's "+ same item at another Store" chooses a Listing from that picker and links it to the Item's Product (`POST /api/matches/link`, #45).
 
 Every page's nav shows the List's size, the open Trip's state (draft / shopping) and the Matches to review in scope `mine` (`public/banner.js`, #44); the Trip page shows a state line ("Shopping · 3 of 8 ticked · 2 Stores"). Pages and scripts are served with `Cache-Control: no-cache` (`src/server.ts`), so the browser always revalidates them.
 
@@ -530,32 +532,29 @@ If a Listing has more than one running Offer, the one cheapest for the quantity 
 
 - `offers` table: one row per Offer, mechanism as JSON. `runningOffers(db, clock)` / `runningOffersByListing` (`offers.ts`) return only Offers whose window contains today's household day by the injected clock, so expired Offers are ignored without being deleted.
 - `refreshFromConnector(deps, connector, refs)` (`connector-refresh.ts`): for the refs at the Connector's Store, calls `fetchListings(refs)` then `fetchOffers(refs)`, then in one transaction upserts each Listing at its fetched price, records it as the day's Price history point (latest wins, as for the import), and replaces those Listings' Offers with the ones returned. A Connector that throws writes nothing.
-- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer, push }` (`watchedOnOffer`, `push` and the extra fetching of Watched Products: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
+- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer, push }` (`watchedOnOffer` and `push`: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
 - `GET /api/offers`: `{ offers: [{ listingId, store, name, priceCents, description, mechanism, validFrom, validUntil, loyaltyCard }] }`, the Offers running today, by Listing id.
 
 The fetch runs daily at 08:30, after the import (see Daily jobs).
 
 ## Watches and alerts
 
-Code: `src/features/watches/`. GLOSSARY: Watch. In the app: "+ Watch" / "stop" on each Item of the List page, the Watch tab (`public/watches.html`: Watched Products, those on Offer first with links to the Offers), and the banner "N of your Items are on Offer this week" on every page (`public/banner.js`).
+Code: `src/features/watches/`. GLOSSARY: Watch. Every Item on the List is watched, Picked or not: both its chosen and its fallback Product trigger Offer alerts. There is no Watch button, no manual Watch and no automatic Watch; taking an Item off the List stops its alerts. In the app: the Watch tab (`public/watches.html`: the List Items on Offer first, with links to the Offers; #60 turns it into the Offers tab) and the banner "N of your Items are on Offer this week" on every page (`public/banner.js`).
 
 | request | does |
 |---|---|
-| `PUT /api/watches/:listingId` `{ watched }` | watches, or stops watching, the Product of that Listing (e.g. an Item's). 404 for an unknown Listing, 400 without a boolean `watched` |
-| `GET /api/watches` | `{ watches }`: every Watched Product, by name |
-| `GET /api/watches/on-offer` | `{ count, products }`: the Watched Products on Offer today; what the banner shows |
+| `GET /api/watches` | `{ watches }`: every watched Product, by name |
+| `GET /api/watches/on-offer` | `{ count, products }`: the watched Products on Offer today; `count` is the number of Items on the List with a chosen or fallback Product on Offer (an Item counts once); what the banner shows |
 
-A Watched Product is `{ listingId, productId, name, sizeText, source: 'manual' | 'automatic', itemIds, offers }`. Each of `offers` is an Offer running today on one of the Product's Listings (any Store), with that Listing's `listingId`, `store`, `name`, `priceCents` (shelf price) and `url`.
+A watched Product is `{ listingId, productId, name, sizeText, itemIds, offers }`. `itemIds` are the Items that have it as chosen or fallback Product. Each of `offers` is an Offer running today on one of the Product's Listings (any Store), with that Listing's `listingId`, `store`, `name`, `priceCents` (shelf price) and `url`.
 
-- A Watch is on the Product (a Store brand Listing: on itself), not on the Item row, so it survives the Item being bought or removed.
-- **Automatic**: the Product was bought (`listPurchases`) on at least 2 Trips, ticked off in the last 8 weeks. It is worked out on each read, not stored, so it lapses when the Product is no longer bought that often.
-- **By hand**: only these decisions are stored (`watches`, keyed on a Listing of the Product). Off beats automatic and stays off until the shopper watches it again.
+- Nothing is stored: the watched Products are read from the List on each call (a Store brand Listing is watched as itself).
+- **Migration** `202612140000_watch-whole-list.sql`: Watches set by hand, whose Product was not on the List, became unpicked Items (quantity 1) once, and the `watches` table was dropped. Automatic Watches were never stored; bought Products return to the List as unpicked Items in another ticket.
 - **Alert evaluation** is `watchedProductsOnOffer(db, now)` (`watches.ts`). It only reads, so it is idempotent. `fetchOffersDaily` runs it after the Connectors, returns it as `watchedOnOffer` and sends the ntfy push for it.
-- The daily Offer fetch also asks about Watched Products no Item names (e.g. a bigger pack bought through an Upsize suggestion).
 
 ### ntfy push
 
-After the daily Offer fetch, Watched Products on Offer are pushed through [ntfy](https://ntfy.sh) (`offer-push.ts`). Set `ntfyServerUrl` (an http(s) address, e.g. `https://ntfy.sh` or your own server) and `ntfyTopic` (letters, digits, `-`, `_`) on the Settings page, and subscribe to the topic in the ntfy app. The push is off while either is blank. On a public server anyone who knows the topic can read it, so choose one that is hard to guess. Servers that require an access token are not supported.
+After the daily Offer fetch, Products of List Items on Offer are pushed through [ntfy](https://ntfy.sh) (`offer-push.ts`). Set `ntfyServerUrl` (an http(s) address, e.g. `https://ntfy.sh` or your own server) and `ntfyTopic` (letters, digits, `-`, `_`) on the Settings page, and subscribe to the topic in the ntfy app. The push is off while either is blank. On a public server anyone who knows the topic can read it, so choose one that is hard to guess. Servers that require an access token are not supported.
 
 - One message per run, `POST <server>/<topic>`: the title is "N Watched Products on Offer", then a line per Product with Store, Offer text and last day. A very long one ends with "and N more: see the app".
 - **Not re-sent**: only Offers not pushed before are listed (`pushed_offers`). An Offer is the same one while its Listing, validity window and mechanism are, so next week's Offer or new terms are pushed again.
