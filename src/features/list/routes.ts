@@ -79,7 +79,10 @@ export function listRoutes(deps: AppDeps): Hono {
       const body = await jsonBody(c.req.raw);
       if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
       const quantity = body.quantity === undefined ? 1 : parseQuantity(body.quantity);
-      return c.json(addItem(deps.db, deps.clock, body.listingId as number, quantity, parseKind(body.kind)), 201);
+      const item = addItem(deps.db, deps.clock, body.listingId as number, quantity, parseKind(body.kind));
+      // Added again while on the open Trip: the Trip takes the new quantity, as for a PATCH.
+      if (item.onTrip) await syncQuantityToOpenTrip(deps, item.id);
+      return c.json(findItemOnList(deps.db, item.id), 201);
     } catch (error) {
       return errorResponse(error);
     }

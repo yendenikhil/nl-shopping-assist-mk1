@@ -105,8 +105,10 @@ export function listItems(db: Database): Item[] {
 }
 
 /**
- * Puts a Product, or a Store brand item, on the List. If that Listing is already on the List,
- * its quantity goes up instead of it appearing twice.
+ * Puts a Product, or a Store brand item, on the List. If it is already on the List (the same
+ * Listing, or for a Product any Store's Listing of the same Product), that Item gets one more
+ * instead of appearing twice: its quantity goes up and it is Picked, unless it is on the open Trip
+ * (then the Trip takes the new quantity, see the route). The owner's rule A for milestone 2 (#50).
  *
  * The kind follows from the Listing: a recognised own label (`isStoreBrand`) becomes a Store
  * brand item. `kind: 'store_brand'` marks an own label the name doesn't give away (Lidl's
@@ -127,15 +129,33 @@ export function addItem(
   }
   const kind: ItemKind = storeBrand ? 'store_brand' : (requestedKind ?? 'product');
 
-  const existing = db
-    .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND listing_id = ?')
-    .get(listingId) as { id: number; quantity: number } | undefined;
-  if (existing) return setQuantity(db, existing.id, Math.min(existing.quantity + quantity, MAX_QUANTITY));
+  const existing = itemOnListFor(db, listing.id, kind === 'product' ? listing.productId : null);
+  if (existing) {
+    setQuantity(db, existing.id, Math.min(existing.quantity + quantity, MAX_QUANTITY));
+    return existing.onTrip ? getItem(db, existing.id) : setPicked(db, existing.id, true);
+  }
 
   const { lastInsertRowid } = db
     .prepare('INSERT INTO items (kind, listing_id, quantity, added_at) VALUES (?, ?, ?, ?)')
     .run(kind, listingId, quantity, clock.now().toISOString());
   return getItem(db, Number(lastInsertRowid));
+}
+
+/**
+ * The Item on the List for this Listing: the one holding the Listing itself, else a Product Item
+ * whose chosen Product is `productId` (another Store's Listing of it).
+ */
+function itemOnListFor(db: Database, listingId: number, productId: number | null): Item | undefined {
+  const row = db
+    .prepare(
+      `SELECT i.id FROM items i JOIN listings l ON l.id = i.listing_id
+       WHERE i.removed_at IS NULL
+         AND (i.listing_id = ? OR (i.kind = 'product' AND ? IS NOT NULL AND l.product_id = ?))
+       ORDER BY i.listing_id = ? DESC, i.id
+       LIMIT 1`,
+    )
+    .get(listingId, productId, productId, listingId) as { id: number } | undefined;
+  return row ? getItem(db, row.id) : undefined;
 }
 
 export function setQuantity(db: Database, itemId: number, quantity: number): Item {
