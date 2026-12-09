@@ -1,8 +1,8 @@
 /**
  * Settings (spec: Persistence, "Settings"): the household's preferences, edited on the settings
  * page. Each setting is declared once in `SETTING_DEFINITIONS` with its default and how to parse
- * a new value; the `settings` table only holds values that were changed. To add a setting (ntfy
- * #31), add one entry there: no migration, no new route.
+ * a new value; the `settings` table only holds values that were changed. To add a setting,
+ * add one entry there: no migration, no new route.
  */
 import { transaction, type Database } from '../../db/database.ts';
 import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
@@ -49,6 +49,34 @@ const homeBranches: SettingDefinition<HomeBranches> = {
   },
 };
 
+/** A text setting that a blank value clears. `normalise` returns undefined for text it cannot accept. */
+function optionalText(normalise: (text: string) => string | undefined, error: string): SettingDefinition<string> {
+  return {
+    default: '',
+    parse: (value) => {
+      const text = typeof value === 'string' ? value.trim() : undefined;
+      const normalised = text === '' ? '' : text === undefined ? undefined : normalise(text);
+      return normalised === undefined ? { ok: false, error } : { ok: true, value: normalised };
+    },
+  };
+}
+
+const MAX_NTFY_SERVER_URL_LENGTH = 200;
+
+/** The ntfy server to publish to, without a trailing slash: `<server>/<topic>` is the topic's address. */
+const ntfyServerUrl = optionalText((text) => {
+  if (text.length > MAX_NTFY_SERVER_URL_LENGTH || !URL.canParse(text)) return undefined;
+  const url = new URL(text);
+  const plain = ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(text);
+  return plain ? url.href.replace(/\/+$/, '') : undefined;
+}, 'must be an http(s) address such as https://ntfy.sh, without a user name or query');
+
+/** ntfy's own rule for topic names. */
+const ntfyTopic = optionalText(
+  (text) => (/^[-_A-Za-z0-9]{1,64}$/.test(text) ? text : undefined),
+  'must be at most 64 letters, digits, - or _',
+);
+
 export const SETTING_DEFINITIONS = {
   /** An Item only moves to another Store when that saves at least this many cents (€0.50). */
   moveThresholdCents: wholeNumber(0, 10_000, 50),
@@ -56,6 +84,9 @@ export const SETTING_DEFINITIONS = {
   storeCap: wholeNumber(1, STORE_CODES.length, 2),
   /** Shown to the shopper only: no Connector prices by branch yet (README, "Dirk Connector"). */
   homeBranches,
+  /** Where the push after the daily Offer fetch goes. Off while either of the two is blank. */
+  ntfyServerUrl,
+  ntfyTopic,
 };
 
 type Definitions = typeof SETTING_DEFINITIONS;
