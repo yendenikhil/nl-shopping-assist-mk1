@@ -235,6 +235,7 @@ describe('Store assignment: the Store cap', () => {
 
   it('never uses a 3rd Store with a cap of 2, even when it would save more', async () => {
     const api = await shopperWithThreeItems();
+    await api.patch('/api/settings', { storeCap: 2 });
 
     const trip = (await api.post('/api/trips')).body;
 
@@ -244,6 +245,21 @@ describe('Store assignment: the Store cap', () => {
       'Barilla Spaghetti n5': 'jumbo',
     });
     expect(itemNamed(trip, 'Barilla Spaghetti n5')).toMatchObject({ reason: 'store_cap', best: { effectivePriceCents: 200 } });
+  });
+
+  it('defaults to a cap of 3 Stores, so a 4th Store is not used even when it would save more', async () => {
+    const wijn = aProductAt('Gall Wijn rood', '750 ml', { ah: 100, jumbo: 300, lidl: 300, dirk: 300 });
+    const rijst = aProductAt('Lassie Rijst', '1 kg', { ah: 300, jumbo: 100, lidl: 300, dirk: 300 });
+    const brood = aProductAt('Bolletje Beschuit', '300 g', { ah: 300, jumbo: 300, lidl: 100, dirk: 300 });
+    const kaas = aProductAt('Old Amsterdam Kaas', '500 g', { ah: 400, jumbo: 400, lidl: 400, dirk: 200 });
+    const api = await aShopper([...wijn, ...rijst, ...brood, ...kaas]);
+    for (const q of ['gall wijn', 'lassie rijst', 'beschuit', 'old amsterdam']) await addToList(api, q);
+
+    const trip = (await api.post('/api/trips')).body;
+
+    expect(new Set(Object.values(storesOf(trip))).size).toBe(3);
+    expect(itemNamed(trip, 'Old Amsterdam Kaas')).toMatchObject({ reason: 'store_cap' });
+    expect((await api.get('/api/settings')).body.storeCap).toBe(3);
   });
 
   it('uses the Store cap from the settings', async () => {
@@ -261,6 +277,7 @@ describe('Store assignment: the Store cap', () => {
   it("counts a Store brand item's Store toward the cap", async () => {
     const pindakaas = aListing({ store: 'ah', name: 'AH Pindakaas', priceCents: 189, sizeText: '600 g' });
     const api = await aShopper([pindakaas, ...koffie, ...thee]);
+    await api.patch('/api/settings', { storeCap: 2 });
     await addToList(api, 'pindakaas');
     await addToList(api, 'aroma rood');
     await addToList(api, 'engelse melange');
@@ -278,6 +295,7 @@ describe('Store assignment: the Store cap', () => {
 
   it('picks Stores so every Item can still be bought, when the cap allows', async () => {
     const api = await aShopper([hagelslagOnlyAtVomar, ...koffie, ...thee]);
+    await api.patch('/api/settings', { storeCap: 2 });
     await addToList(api, 'hagelslag');
     await addToList(api, 'aroma rood');
     await addToList(api, 'engelse melange');
@@ -311,6 +329,7 @@ describe('Store assignment: Store brand items and the Store cap', () => {
 
   it('never uses more Stores than the cap, even when Store brand items force them', async () => {
     const api = await aShopper([ahPindakaas, jumboMelk, lidlYoghurt]);
+    await api.patch('/api/settings', { storeCap: 2 });
     await addToList(api, 'pindakaas');
     await addToList(api, 'halfvolle melk');
     await addToList(api, 'yoghurt naturel');
@@ -327,6 +346,7 @@ describe('Store assignment: Store brand items and the Store cap', () => {
   it('keeps every Store brand item whose Store the Trip already uses', async () => {
     const ahYoghurt = aListing({ store: 'ah', name: 'AH Yoghurt naturel', priceCents: 89, sizeText: '500 g' });
     const api = await aShopper([ahPindakaas, jumboMelk, ahYoghurt, lidlYoghurt]);
+    await api.patch('/api/settings', { storeCap: 2 });
     await addToList(api, 'pindakaas');
     await addToList(api, 'halfvolle melk');
     await addToList(api, 'milbona');

@@ -403,8 +403,8 @@ Page: `public/settings.html` (the Settings tab). Code: `src/features/settings/`.
 
 | request | does |
 |---|---|
-| `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 2, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' }` |
-| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5, `homeBranches` see below, `ntfyServerUrl` and `ntfyTopic` see Watches and alerts (ntfy push) |
+| `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 3, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' }` |
+| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5 (default 3), `homeBranches` see below, `ntfyServerUrl` and `ntfyTopic` see Watches and alerts (ntfy push) |
 
 `homeBranches` holds the Home branch per Store as free text, e.g. `{ "dirk": "3026 Amsterdam Sierplein" }` (Store codes as keys, at most 100 characters each). A change replaces the whole map, and a blank entry clears that Store. **It is for display only: no price depends on it** (AH prices are national; Dirk prices are not branch-specific, see Dirk Connector).
 
