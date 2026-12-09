@@ -907,6 +907,17 @@ export function dropFromOpenTrip(db: Database, itemId: number): void {
   db.prepare('DELETE FROM trip_items WHERE trip_id = ? AND item_id = ? AND ticked_at IS NULL').run(tripId, itemId);
 }
 
+/** How many of these Items are on the open Trip unticked, so would leave it if removed from the List. */
+export function countLeavingOpenTrip(db: Database, itemIds: readonly number[]): number {
+  const tripId = openTripId(db);
+  if (tripId === undefined || itemIds.length === 0) return 0;
+  const rows = db.prepare('SELECT item_id FROM trip_items WHERE trip_id = ? AND ticked_at IS NULL').all(tripId) as Array<{
+    item_id: number;
+  }>;
+  const leaving = new Set(itemIds);
+  return rows.filter((row) => leaving.has(row.item_id)).length;
+}
+
 function tripRow(db: Database, tripId: number): TripRow {
   return db.prepare('SELECT id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?').get(tripId) as unknown as TripRow;
 }
