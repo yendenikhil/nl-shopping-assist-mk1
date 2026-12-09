@@ -14,8 +14,13 @@ const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR'
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
 let trip;
 
-async function api(method, path) {
-  const res = await fetch(path, { method });
+async function api(method, path, body) {
+  const init = { method };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    init.headers = { 'content-type': 'application/json' };
+  }
+  const res = await fetch(path, init);
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
   if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
@@ -72,8 +77,34 @@ function renderNotMatched(item) {
 function renderOption(item) {
   const li = document.createElement('li');
   li.className = 'result';
-  li.append(storeBadge(item.best.store), optionName(item.quantity, item.best), optionPrice(item.best));
+  const name = optionName(item.quantity, item.best);
+  const vomarButton = handPriceButton(item);
+  if (vomarButton) name.append(vomarButton);
+  li.append(storeBadge(item.best.store), name, optionPrice(item.best));
   return li;
+}
+
+// Vomar has no Connector and the catalogue misses most of its range, so its price can be typed in.
+// Offered when Vomar has no catalogue price for the Item; then the Trip is replanned.
+function handPriceButton(item) {
+  const vomar = item.options.find((option) => option.store.code === 'vomar' && option.product === 'chosen');
+  if (vomar && !vomar.handEntered) return null;
+  const chosen = item.options.find((option) => option.product === 'chosen');
+  if (!chosen || item.reason === 'store_brand') return null;
+  const button = textEl('button', 'link note', vomar ? `Update Vomar price (${euro.format(vomar.priceCents / 100)})` : 'Enter Vomar price');
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    const typed = prompt(`Vomar price for one ${chosen.name}, in euros`, vomar ? (vomar.priceCents / 100).toFixed(2) : '');
+    if (typed === null) return;
+    const priceCents = Math.round(Number(typed.replace(',', '.')) * 100);
+    try {
+      await api('POST', '/api/hand-entered-prices', { listingId: chosen.listingId, store: 'vomar', priceCents });
+      render(await api('GET', `/api/trips/${trip.id}`));
+    } catch (error) {
+      status.textContent = `Could not save the Vomar price: ${error.message}`;
+    }
+  });
+  return button;
 }
 
 function renderStoreList(list) {
@@ -95,8 +126,13 @@ function renderStoreList(list) {
 
 function optionName(quantity, option) {
   const el = textEl('span', 'name', `${quantity} × ${option.name}`);
-  const details = [option.packSize?.text, option.product === 'fallback' ? 'fallback' : ''].filter(Boolean);
+  const details = [
+    option.packSize?.text,
+    option.product === 'fallback' ? 'fallback' : '',
+    option.handEntered ? 'price entered by hand' : '',
+  ].filter(Boolean);
   if (details.length) el.append(textEl('span', 'size', details.join(' · ')));
+  if (option.stale) el.append(textEl('span', 'stale', 'Stale: entered over 14 days ago'));
   return el;
 }
 

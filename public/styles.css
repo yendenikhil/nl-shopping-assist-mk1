@@ -306,3 +306,11 @@ main {
   font-weight: 700;
   text-align: right;
 }
+
+/* A hand-entered price more than 14 days old (#21). */
+.stale {
+  display: block;
+  color: #a35b00;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
