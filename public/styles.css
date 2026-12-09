@@ -449,3 +449,22 @@ main {
   border: 1px solid var(--line);
   border-radius: 0.5rem;
 }
+
+/* Watches (#30): the on-Offer banner on every page, and the Watch page. */
+.offer-banner {
+  display: block;
+  margin-bottom: 0.75rem;
+  padding: 0.8rem 1rem;
+  border-radius: 0.75rem;
+  background: #fff4c2;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.watch {
+  grid-template-columns: 1fr auto;
+}
+
+.watch .offer {
+  padding: 0.25rem 0;
+}
