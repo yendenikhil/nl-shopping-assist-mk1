@@ -12,7 +12,7 @@ npm run dev        # API + phone frontend + SQLite on http://localhost:3000, res
 npm run check      # typecheck + full test suite (what must stay green)
 ```
 
-Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once).
+Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once).
 
 The catalogue starts empty. Fill it once:
 
@@ -35,7 +35,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ## Layout
 
 ```
-deploy/systemd/             Pi units: daily Baseline catalogue import and Offer fetch timers
+deploy/systemd/             Pi units: daily health check, Baseline catalogue import and Offer fetch timers
 migrations/                 one .sql file per schema change (see Migrations)
 public/                     frontend: index.html (search), list.html, trip.html, watches.html, review.html, settings.html, styles.css, <page>.js per page, banner.js (every page)
 src/
@@ -55,7 +55,7 @@ src/
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
-  cli/                      one-off commands (import-baseline.ts, fetch-offers.ts)
+  cli/                      one-off commands (import-baseline.ts, fetch-offers.ts, check-connectors.ts)
 test/
   support/                  test-app.ts, fake-price-source.ts, recordings.ts
   recordings/               recorded real responses (Seam 2)
@@ -489,11 +489,24 @@ One status per Store, in `src/features/connector-status/connector-status.ts` (ta
 | `markConnectorWorking(db, store)` | clears it |
 | `brokenConnectors(db)` | `[{ store: { code, name }, since, error }]`, in Store order |
 
-`refreshFromConnector` sets it on failure and clears it on success, so the daily Offer fetch and live refresh both do; a refresh with no Listings at that Store changes nothing. The daily health check (#25) uses the same two functions.
+`refreshFromConnector` sets it on failure and clears it on success, so the daily Offer fetch and live refresh both do; a refresh with no Listings at that Store changes nothing. The daily health check uses the same two functions (below).
 
 - `GET /api/connectors`: `{ broken: [...] }`.
-- Every Trip carries `brokenConnectors`, shown as a warning on the Trip page.
+- Every Trip carries `brokenConnectors`, shown as a warning on the Trip page. The other pages that load `banner.js` (all but Watch) warn from `GET /api/connectors`.
 - Every option of a Trip carries `priceFrom`: while its Store is broken, the household day (`YYYY-MM-DD`) its price was last seen, shown as "price from <date>"; otherwise `null`. Confirming the Trip freezes it with the price.
+
+### Daily health check
+
+`checkConnectorHealth(deps)` (`src/features/connector-status/health-check.ts`) calls each Connector's `healthCheck()` in turn, 30 s apart (`HEALTH_CHECK_STAGGER_MS`; `deps.sleep` in tests). A failed check, or one that throws, sets "Connector broken" and a successful one clears it. Every Connector in `deps.priceSources.connectors` is included. Run it with `POST /api/connectors/health-check` (`{ connectors: [{ store, ok: true } | { store, ok: false, error }] }`) or `npm run check:connectors` (exit code 1 if any failed). The tests never run the live check.
+
+On the Pi it runs as a systemd timer at 07:00 Amsterdam time; a failed run is retried every 20 minutes, up to 3 times. Install it as for the import:
+
+```sh
+sudo cp deploy/systemd/nl-shopping-assist-health.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nl-shopping-assist-health.timer
+journalctl -u nl-shopping-assist-health.service -n 20     # e.g. "ah: ok"
+```
 
 ### AH Connector
 
