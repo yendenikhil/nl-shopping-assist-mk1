@@ -15,6 +15,10 @@ const storesEl = document.querySelector('#stores');
 const rejectedEl = document.querySelector('#rejected');
 const closeButton = document.querySelector('#close');
 const brokenEl = document.querySelector('#broken-connectors');
+const choiceSection = document.querySelector('#choice-section');
+const choiceText = document.querySelector('#choice-text');
+const extendButton = document.querySelector('#extend');
+const replaceButton = document.querySelector('#replace');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
@@ -56,7 +60,7 @@ async function change(method, path, body) {
 closeButton.addEventListener('click', async () => {
   const unticked = trip.storeLists.flatMap((list) => list.items).filter((item) => !item.ticked).length;
   const question = unticked
-    ? `Close the Trip? ${unticked} unticked Item${unticked === 1 ? '' : 's'} will stay on the List.`
+    ? `Close the Trip? ${unticked} unticked Item${unticked === 1 ? '' : 's'} will be removed from the List.`
     : 'Close the Trip? Everything was ticked off.';
   if (!confirm(question)) return;
   closeButton.disabled = true;
@@ -68,9 +72,39 @@ closeButton.addEventListener('click', async () => {
   closeButton.disabled = false;
 });
 
+/** Validating while this Trip is open (/trip.html?id=N&validate=1): add to it, or close it and start anew. */
+async function askExtendOrReplace() {
+  const answer = await api('POST', '/api/trips');
+  if (!answer.choice) {
+    location.replace(`/trip.html?id=${answer.id}`);
+    return;
+  }
+  const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const parts = [`${count(answer.newItems.length, 'new Item')} on the List.`];
+  if (answer.changedItems.length) parts.push(`${count(answer.changedItems.length, 'quantity change')} will be applied.`);
+  if (answer.removedItems.length) parts.push(`${count(answer.removedItems.length, 'removed Item')} will leave the Trip.`);
+  parts.push('Add to this Trip, or close it and start a new one? Closing removes its unticked Items from the List.');
+  choiceText.textContent = parts.join(' ');
+  choiceSection.hidden = false;
+  const choose = (open) => async () => {
+    extendButton.disabled = replaceButton.disabled = true;
+    try {
+      const next = await api('POST', '/api/trips', { open });
+      location.replace(`/trip.html?id=${next.id}`);
+    } catch (error) {
+      status.textContent = `Could not continue: ${error.message}`;
+      extendButton.disabled = replaceButton.disabled = false;
+    }
+  };
+  extendButton.addEventListener('click', choose('extend'));
+  replaceButton.addEventListener('click', choose('replace'));
+}
+
 async function load() {
-  const id = new URLSearchParams(location.search).get('id');
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id');
   try {
+    if (params.get('validate')) await askExtendOrReplace();
     render(await api('GET', id ? `/api/trips/${encodeURIComponent(id)}` : '/api/trips/latest'));
   } catch (error) {
     status.textContent = id ? `Could not load the Trip: ${error.message}` : 'No Trip yet. Validate the List to start one.';
@@ -85,7 +119,7 @@ function render(next) {
   status.textContent = draft
     ? 'Each Item at its best Store within your settings. Confirm to make the Store lists.'
     : shopping
-      ? 'Tick Items off as you shop. Close the Trip when done: unticked Items stay on the List.'
+      ? 'Tick Items off as you shop. Close the Trip when done: unticked Items are removed from the List.'
       : `Closed ${new Date(trip.closedAt).toLocaleString('nl-NL')}. Ticked Items were bought.`;
 
   const broken = trip.status === 'closed' ? [] : trip.brokenConnectors;

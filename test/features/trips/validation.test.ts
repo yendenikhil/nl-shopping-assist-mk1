@@ -203,7 +203,7 @@ describe('Validation across Stores', () => {
 });
 
 describe('One live Trip at a time', () => {
-  it('replaces an unconfirmed draft, but refuses a new Validation while a confirmed Trip is open', async () => {
+  it('replaces an unconfirmed draft, and an open confirmed Trip never blocks a new Validation', async () => {
     const api = await aShopper();
     await addToList(api, 'botergoud');
     const first = (await api.post('/api/trips')).body;
@@ -211,12 +211,13 @@ describe('One live Trip at a time', () => {
     expect((await api.get(`/api/trips/${first.id}`)).status).toBe(404);
 
     await api.post(`/api/trips/${second.id}/confirm`);
-    const refused = await api.post('/api/trips');
-    expect(refused.status).toBe(409);
-    expect(refused.body.error).toContain('close');
+    const asked = await api.post('/api/trips');
+    expect(asked.status).toBe(200);
+    expect(asked.body.choice).toBe('extend_or_replace');
     expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: second.id, status: 'confirmed' });
 
     await api.post(`/api/trips/${second.id}/close`);
+    await addToList(api, 'botergoud');
     expect((await api.post('/api/trips')).status).toBe(201);
   });
 });
@@ -321,6 +322,7 @@ describe('Confirming a Trip', () => {
 
     // A confirmed Trip stays the live one until it is closed; then a new Validation makes the latest.
     await api.post(`/api/trips/${confirmed.body.id}/close`);
+    await addToList(api, 'botergoud');
     const draft = await api.post('/api/trips');
     expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: draft.body.id, status: 'draft' });
   });

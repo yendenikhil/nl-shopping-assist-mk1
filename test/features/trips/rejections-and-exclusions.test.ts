@@ -205,12 +205,15 @@ describe('Rejections and exclusions belong to one Trip', () => {
     await api.post(`/api/trips/${first.id}/confirm`);
     await api.post(`/api/trips/${first.id}/close`);
 
+    // Closing took both Items off the List; they are wanted again.
+    const nextPindakaasId = await addToList(api, 'pindakaas');
+    const nextHagelId = await addToList(api, 'hagelslag');
     const next = (await api.post('/api/trips')).body;
 
     expect(next.rejectedOptions).toEqual([]);
     expect(next.excludedStores).toEqual([]);
-    expect(storesOf(itemOf(next, pindakaasId))).toEqual(['jumbo', 'ah', 'dirk']);
-    expect(storesOf(itemOf(next, hagelId))).toEqual(['jumbo', 'dirk', 'ah']);
+    expect(storesOf(itemOf(next, nextPindakaasId))).toEqual(['jumbo', 'ah', 'dirk']);
+    expect(storesOf(itemOf(next, nextHagelId))).toEqual(['jumbo', 'dirk', 'ah']);
   });
 
   it('cannot change once the Trip is confirmed', async () => {
