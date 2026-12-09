@@ -238,6 +238,15 @@ A rejected pair is never asked again: the Listing keeps its own Product, so late
 
 **For Validation (#16).** A Product's Listings across Stores are `findListingsOfProducts(db, [productId])` in `src/features/catalogue/listings.ts`. A List Item stores a Listing id, so its Product is `listing.productId`.
 
+### The Linked tab
+
+Page: `public/linked.html` (nav "Linked"). Code: `src/features/matching/linked.ts`. Lists the Products sold at 2 or more Stores that are on the List (chosen or fallback) or were bought before (a ticked purchase in a closed Trip), with each Store's Listing, Store link and price. Automatic and confirmed links both show, since a wrong automatic link is the one most worth catching.
+
+| request | does |
+|---|---|
+| `GET /api/matches/linked` | `{ products: [{ productId, onList, boughtBefore, listings }] }` |
+| `POST /api/matches/unlink` | "Not the same": `{ listingId }` leaves its Product and becomes a Product of its own; the pair is recorded as a `rejected` Match, so Matching never links it again. Returns `{ productId, listings }`. 404 unknown Listing, 409 when it is alone on its Product or hand-entered |
+
 ### When matching runs
 
 At the end of each Baseline catalogue import, in the same transaction (`matchUnmatchedListings`, `src/features/matching/products.ts`). Only Listings without a Product are considered. A Listing keeps its Product on later imports, even if its name changes. A new Listing is compared only with Products of the same brand that have no Listing at its Store yet:
