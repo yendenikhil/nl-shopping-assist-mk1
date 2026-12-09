@@ -263,7 +263,7 @@ One shared List, no login (ADR-0003). Page: `public/list.html` (type to get auto
 |---|---|
 | `GET /api/list` | `{ items }`, oldest first |
 | `POST /api/list/items` `{ listingId, quantity?, kind? }` | adds the Listing (quantity defaults to 1); if it is already on the List its quantity goes up. `kind` defaults to `'store_brand'` when `isStoreBrand` recognises the Listing, otherwise `'product'`; pass `'store_brand'` to mark an unrecognised own label. 201 with the Item; 400 for an unknown Listing, a bad quantity or kind, or `kind: 'product'` on a recognised Store brand Listing |
-| `GET /api/list/autocomplete?q=…` | `{ suggestions }`: up to 8 candidate Products (Listings plus `previouslyAdded`) |
+| `GET /api/list/autocomplete?q=…` | `{ candidates }`: up to 8 candidate Products, one per Product. Each carries its cheapest Listing's fields, `listings` (every Store's Listing, cheapest first) and `previouslyAdded` |
 | `PATCH /api/list/items/:id` `{ quantity?, fallbackListingId? }` | at least one. Sets the quantity (whole number 1–99) and/or the fallback Product (`null` clears it). All or nothing: 400 if either part is invalid |
 | `PUT /api/list/items/:id/product` `{ listingId }` | swaps the Item's Listing for another variant, keeping its quantity. If that variant is already on the List, the two Items combine into that one. Swapping to a recognised Store brand Listing makes it a Store brand item; a Store brand item stays one only when swapped within its own Store. 400 for an unknown Product, 404 if the Item is not on the List |
 | `DELETE /api/list/items/:id/rejected-suggestions` | Item settings: forgets the suggestions rejected for the Item, so they can be made again. Returns the Item (404 if not on the List) |
@@ -280,7 +280,7 @@ Removed Items stay in the `items` table with `removed_at` set, so autocomplete c
 
 ### Autocomplete
 
-`GET /api/list/autocomplete` runs the same fuzzy search as `/api/search` (no LLM, ADR-0004), then puts every matching Product that has ever been an Item (on the List now, removed or bought) ahead of all other results, keeping search order within each group. It returns the top 8. An unbranded description such as `melk bio` gives candidate Products across brands, and the shopper picks one exact variant (brand, bio or not, Pack size) to add. The query is matched against Dutch catalogue names, so `milk` does not find `melk`. A Product that was swapped away no longer counts as added before.
+`GET /api/list/autocomplete` runs the same fuzzy search as `/api/search` (no LLM, ADR-0004), groups the Listings by Product, then puts every matching Product that has ever been an Item (on the List now, removed or bought, through any of its Listings) ahead of all others, keeping search order within each group. It returns the top 8 Products. An unbranded description such as `melk bio` gives candidate Products across brands, and the shopper picks one exact variant (brand, bio or not, Pack size) to add. The query is matched against Dutch catalogue names, so `milk` does not find `melk`. A Product that was swapped away no longer counts as added before.
 
 ## Validation and Trips
 

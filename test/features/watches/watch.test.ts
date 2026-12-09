@@ -169,11 +169,27 @@ describe('Watched Products on Offer (the banner)', () => {
     await buy(api, 'botergoud');
     const listingId = await buy(api, 'botergoud');
     await api.post('/api/offers/fetch');
-    expect((await onOffer(api)).count).toBe(1);
+    expect((await onOffer(api)).products).toHaveLength(1);
 
     await api.put(`/api/watches/${listingId}`, { watched: false });
 
-    expect((await onOffer(api)).count).toBe(0);
+    expect((await onOffer(api)).products).toHaveLength(0);
+  });
+
+  it('counts Items on the List, not Watched Products with no Item on the List', async () => {
+    const ah = new FakeConnector('ah', [boter], [halfOff]);
+    const api = await aShopper({ connectors: [ah] });
+    await buy(api, 'botergoud');
+    await buy(api, 'botergoud');
+    await api.post('/api/offers/fetch');
+
+    // Watched automatically and on Offer, but nothing on the List asks for it.
+    const bought = await onOffer(api);
+    expect(bought.products).toHaveLength(1);
+    expect(bought.count).toBe(0);
+
+    await addToList(api, 'botergoud');
+    expect((await onOffer(api)).count).toBe(1);
   });
 
   it('counts an Offer at any Store that sells the Watched Product, once per Product', async () => {
@@ -229,6 +245,6 @@ describe('Alert evaluation after the daily Offer fetch', () => {
 
     await api.post('/api/offers/fetch');
 
-    expect((await onOffer(api)).count).toBe(1);
+    expect((await onOffer(api)).products).toHaveLength(1);
   });
 });

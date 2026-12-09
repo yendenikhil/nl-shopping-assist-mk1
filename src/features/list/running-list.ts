@@ -272,3 +272,9 @@ export function householdListingIds(db: Database): number[] {
     .all() as unknown as Array<{ id: number }>;
   return rows.map((row) => row.id);
 }
+
+/** The id of every Listing that has ever been an Item's Product, including removed and bought Items. */
+export function everAddedListingIds(db: Database): Set<number> {
+  const rows = db.prepare('SELECT DISTINCT listing_id FROM items').all() as unknown as Array<{ listing_id: number }>;
+  return new Set(rows.map((r) => r.listing_id));
+}

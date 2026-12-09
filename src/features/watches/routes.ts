@@ -8,10 +8,14 @@ export function watchRoutes(deps: AppDeps): Hono {
   /** Every Watched Product: GET /api/watches -> { watches }. */
   routes.get('/watches', (c) => c.json({ watches: watchedProducts(deps.db, deps.clock.now()) }));
 
-  /** The banner: the Watched Products on Offer today, with their Offers -> { count, products }. */
+  /**
+   * The banner: the Watched Products on Offer today, with their Offers -> { count, products }.
+   * `count` is the number of Items on the List whose Product is Watched and on Offer ("N of your
+   * Items are on Offer"); `products` also holds Watched Products with no Item on the List.
+   */
   routes.get('/watches/on-offer', (c) => {
     const products = watchedProductsOnOffer(deps.db, deps.clock.now());
-    return c.json({ count: products.length, products });
+    return c.json({ count: products.reduce((total, product) => total + product.itemIds.length, 0), products });
   });
 
   /** Watch, or stop watching, the Product of a Listing (e.g. an Item's): { watched }. */

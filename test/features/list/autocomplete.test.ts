@@ -14,12 +14,17 @@ async function aShopper() {
   return api;
 }
 
-type Suggestion = { id: number; name: string; previouslyAdded: boolean };
+type Candidate = {
+  id: number;
+  name: string;
+  previouslyAdded: boolean;
+  listings: Array<{ id: number; store: { code: string }; priceCents: number }>;
+};
 
-async function autocomplete(api: Awaited<ReturnType<typeof aShopper>>, query: string): Promise<Suggestion[]> {
+async function autocomplete(api: Awaited<ReturnType<typeof aShopper>>, query: string): Promise<Candidate[]> {
   const res = await api.get(`/api/list/autocomplete?q=${encodeURIComponent(query)}`);
   expect(res.status).toBe(200);
-  return res.body.suggestions;
+  return res.body.candidates;
 }
 
 async function listingNamed(api: Awaited<ReturnType<typeof aShopper>>, name: string): Promise<number> {
@@ -102,6 +107,42 @@ describe('Autocomplete', () => {
       expect(list.body.items).toEqual([
         expect.objectContaining({ product: expect.objectContaining({ name: 'Arla Biologische halfvolle melk' }) }),
       ]);
+    });
+  });
+
+  describe('candidate Products', () => {
+    const nine = Array.from({ length: 9 }, (_, i) => [
+      aListing({ store: 'ah', storeListingId: `ah-${i}`, name: `Merk${i} Halfvolle melk`, sizeText: '1 l', priceCents: 120 + i }),
+      aListing({ store: 'jumbo', storeListingId: `j-${i}`, name: `Merk${i} Halfvolle melk`, sizeText: '1 l', priceCents: 110 + i }),
+    ]).flat();
+
+    it('offers one candidate per Product, with the Product\'s price at every Store', async () => {
+      const api = createTestApp({ listings: nine });
+      await api.post('/api/catalogue/import');
+
+      const candidates = await autocomplete(api, 'halfvolle melk');
+
+      // Nine Products at two Stores each: 8 candidates, not 4 Products' worth of Listings.
+      expect(candidates).toHaveLength(8);
+      expect(new Set(candidates.map((c) => c.name)).size).toBe(8);
+      for (const candidate of candidates) {
+        expect(candidate.listings.map((l) => l.store.code)).toEqual(['jumbo', 'ah']);
+        expect(candidate.id).toBe(candidate.listings[0]!.id);
+      }
+    });
+
+    it('counts a Product as added before when any of its Listings was added', async () => {
+      const api = createTestApp({ listings: nine });
+      await api.post('/api/catalogue/import');
+      const [first] = (await api.get('/api/search?q=merk3')).body.results as Array<{ id: number; store: { code: string } }>;
+      const ahListing = (await api.get('/api/search?q=merk3')).body.results.find((r: { store: { code: string } }) => r.store.code === 'ah');
+      await api.post('/api/list/items', { listingId: ahListing.id });
+      expect(first).toBeDefined();
+
+      const candidates = await autocomplete(api, 'halfvolle melk');
+
+      expect(candidates[0]).toMatchObject({ name: expect.stringContaining('Merk3'), previouslyAdded: true });
+      expect(candidates.filter((c) => c.previouslyAdded)).toHaveLength(1);
     });
   });
 
