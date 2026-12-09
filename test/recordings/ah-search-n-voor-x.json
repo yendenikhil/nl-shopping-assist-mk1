@@ -1,0 +1,906 @@
+{
+  "page" : {
+    "size" : 5,
+    "totalElements" : 18,
+    "totalPages" : 4,
+    "number" : 0
+  },
+  "products" : [ {
+    "webshopId" : 624534,
+    "hqId" : 77750,
+    "title" : "Philadelphia Light knoflook & fijne kruiden",
+    "salesUnitSize" : "185 g",
+    "unitPriceDescription" : "normale prijs per kg €16.16",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_74694d333536506952366533503563337538764b6651?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_74694d333536506952366533503563337538764b6651?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_74694d333536506952366533503563337538764b6651?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_74694d333536506952366533503563337538764b6651?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_74694d333536506952366533503563337538764b6651?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2 voor 3.79",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.99,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Kaas",
+    "subCategory" : "Roomkaas",
+    "brand" : "Philadelphia",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Ontdek de frisse en romige smaak van Philadelphia knoflook & fijne kruiden zuivelspread in een lichtere versie met 40% minder vet. Perfect om te smeren of in gerechten voor extra smaak in je maaltijd.</p><p><ul><li>Ontdek onze Philadelphia knoflook en kruiden in de light-versie.||Bereid met 40% minder vet dan de Philadelphia knoflook & fijne Kruiden.||Met een heerlijk frisse en romige smaak en smeuïge textuur.||Ideaal om te smeren op je brood, wrap of toastjes of om te koken.</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "C",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821755,
+    "bonusSegmentDescription" : "Alle Philadelphia 145-200 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Philadelphia heerlijk romig. Je kunt erop rekenen dat je met Philadelphia eenvoudige, maar heerlijke maaltijden maakt waar iedereen van houdt. Of het nu wordt belegd met gerookte zalm, als aanvulling op vleeswaren of royaal op een versgebakken sneetje brood wordt gesmeerd, Philadelphia is de perfecte aanvulling. Wij staan altijd voor je klaar. We beschouwen onszelf als een echte vriend van eten. Het opfleuren van ontbijt, lunch en diner en het onvergetelijk maken van tussendoortjes. En zoals elke goede vriend, zijn we er door dik en dun. Je kunt altijd op Philadelphia vertrouwen om mensen samen te brengen. We zijn er voor die zoete en zoute momenten!",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : true,
+    "auctionId" : "0b07c5d3-6112-45b8-b098-c10cdd098ab7",
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_FOR_Y",
+      "defaultDescription" : "2 voor 3.79",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : 3.79,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 384174,
+    "hqId" : 842511,
+    "title" : "Philadelphia Zonder lactose",
+    "salesUnitSize" : "175 g",
+    "unitPriceDescription" : "normale prijs per kg €19.94",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_644a7841757a7963544971726e646a596e5330444851?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_644a7841757a7963544971726e646a596e5330444851?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_644a7841757a7963544971726e646a596e5330444851?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_644a7841757a7963544971726e646a596e5330444851?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_644a7841757a7963544971726e646a596e5330444851?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2 voor 3.79",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 3.49,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Kaas",
+    "subCategory" : "Roomkaas",
+    "brand" : "Philadelphia",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Geniet van de heerlijke romige textuur van Philadelphia lactosevrij. Om volop van te genieten, ook voor wie lactose-intolerant is.</p><p><ul><li>Verse smeerkaas||Romige textuur||Lactosevrij||Handig ovaal kuipje</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "D",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821755,
+    "bonusSegmentDescription" : "Alle Philadelphia 145-200 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : true,
+    "auctionId" : "0b07c5d3-6112-45b8-b098-c10cdd098ab7",
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_FOR_Y",
+      "defaultDescription" : "2 voor 3.79",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : 3.79,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 384175,
+    "hqId" : 842512,
+    "title" : "Philadelphia Philadelphia original",
+    "salesUnitSize" : "200 g",
+    "unitPriceDescription" : "normale prijs per kg €14.95",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_59565443356b4d62547a43506a7732654b67766c5551?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_59565443356b4d62547a43506a7732654b67766c5551?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_59565443356b4d62547a43506a7732654b67766c5551?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_59565443356b4d62547a43506a7732654b67766c5551?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_59565443356b4d62547a43506a7732654b67766c5551?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2 voor 3.79",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.99,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Kaas",
+    "subCategory" : "Roomkaas",
+    "brand" : "Philadelphia",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>De naturel smaak van philadelphia. Heerlijk fris en romig.</p><p><ul><li>Zachte zuivelspread met een frisse en romige smaak||Ovaal kuipje voor een betere houdbaarheid||Perfect om simpelweg te smeren, te koken en een cheesecake mee te maken</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "D",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821755,
+    "bonusSegmentDescription" : "Alle Philadelphia 145-200 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_FOR_Y",
+      "defaultDescription" : "2 voor 3.79",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : 3.79,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 611561,
+    "hqId" : 0,
+    "title" : "Philadelphia Light 3-pack",
+    "salesUnitSize" : "3 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_695646782d345a3251612d484d325976727862323641?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_695646782d345a3251612d484d325976727862323641?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_695646782d345a3251612d484d325976727862323641?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_695646782d345a3251612d484d325976727862323641?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_695646782d345a3251612d484d325976727862323641?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 6.78,
+    "priceBeforeBonus" : 8.97,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Kaas",
+    "subCategory" : "Roomkaas",
+    "brand" : "Philadelphia",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Philadelphia Light 3x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 384176,
+      "quantity" : 3
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 162764,
+    "hqId" : 631937,
+    "title" : "Philadelphia Knoflook & fijne kruiden",
+    "salesUnitSize" : "185 g",
+    "unitPriceDescription" : "normale prijs per kg €16.16",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_7543364f4e6a2d3152507941546a49315765416e5f77?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_7543364f4e6a2d3152507941546a49315765416e5f77?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_7543364f4e6a2d3152507941546a49315765416e5f77?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_7543364f4e6a2d3152507941546a49315765416e5f77?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_7543364f4e6a2d3152507941546a49315765416e5f77?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2 voor 3.79",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.99,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Kaas",
+    "subCategory" : "Roomkaas",
+    "brand" : "Philadelphia",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>De heerlijke frisse en romige smaak van philadelphia, vermengd met knoflook en fijne kruiden.</p><p><ul><li>Zacht-frisse kruidenkaas met knoflook en kruiden||Fris en romig van smaak||Ovaal kuipje voor een betere houdbaarheid||Heerlijk op brood, op een wrap of in een pasta</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "D",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821755,
+    "bonusSegmentDescription" : "Alle Philadelphia 145-200 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_FOR_Y",
+      "defaultDescription" : "2 voor 3.79",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : 3.79,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 518778,
+    "hqId" : 885641,
+    "title" : "Philadelphia Extra proteïne",
+    "salesUnitSize" : "175 g",
+    "unitPriceDescription" : "normale prijs per kg €18.23",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_51356b6b6c6f2d5a5161433876437a574b4d7a653351?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_51356b6b6c6f2d5a5161433876437a574b4d7a653351?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_51356b6b6c6f2d5a5161433876437a574b4d7a653351?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_51356b6b6c6f2d5a5161433876437a574b4d7a653351?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_51356b6b6c6f2d5a5161433876437a574b4d7a653351?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2 voor 3.79",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 3.19,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Kaas",
+    "subCategory" : "Roomkaas",
+    "brand" : "Philadelphia",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>De zacht-frisse smaak van philadelphia. Nu met extra proteine en verminderd vetgehalte.</p><p><ul><li>Verse smeerkaas||Met extra proteine||Eiwitrijke variant||Handig ovaal kuipje</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "C",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821755,
+    "bonusSegmentDescription" : "Alle Philadelphia 145-200 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : true,
+    "auctionId" : "0b07c5d3-6112-45b8-b098-c10cdd098ab7",
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_FOR_Y",
+      "defaultDescription" : "2 voor 3.79",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : 3.79,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : 12,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 384176,
+    "hqId" : 842513,
+    "title" : "Philadelphia Light",
+    "salesUnitSize" : "200 g",
+    "unitPriceDescription" : "normale prijs per kg €14.95",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_7a7672665a30664a533661736c686b586647732d6d51?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_7a7672665a30664a533661736c686b586647732d6d51?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_7a7672665a30664a533661736c686b586647732d6d51?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_7a7672665a30664a533661736c686b586647732d6d51?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_7a7672665a30664a533661736c686b586647732d6d51?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2 voor 3.79",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.99,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Kaas",
+    "subCategory" : "Roomkaas",
+    "brand" : "Philadelphia",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>De frisse en romige smaak van philadelphia, maar dan light.</p><p><ul><li>Light, 40% minder vet dan Philadelphia original||Fris en romig van smaak||Ovaal kuipje voor een betere houdbaarheid||Perfect om te smeren, te koken en een cheesecake mee te maken</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "C",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821755,
+    "bonusSegmentDescription" : "Alle Philadelphia 145-200 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_FOR_Y",
+      "defaultDescription" : "2 voor 3.79",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : 3.79,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 384177,
+    "hqId" : 842514,
+    "title" : "Philadelphia Original XL",
+    "salesUnitSize" : "300 g",
+    "unitPriceDescription" : "prijs per kg €13.97",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_62576a56494e755054312d2d615965703850735a6177?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_62576a56494e755054312d2d615965703850735a6177?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_62576a56494e755054312d2d615965703850735a6177?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_62576a56494e755054312d2d615965703850735a6177?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_62576a56494e755054312d2d615965703850735a6177?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : null,
+    "bonusEndDate" : null,
+    "discountType" : null,
+    "segmentType" : null,
+    "promotionType" : null,
+    "bonusMechanism" : null,
+    "currentPrice" : null,
+    "priceBeforeBonus" : 4.19,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Kaas",
+    "subCategory" : "Roomkaas",
+    "brand" : "Philadelphia",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : null,
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>De naturel smaak van philadelphia. Heerlijk fris en romig.</p><p><ul><li>Zachte zuivelspread met een frisse en romige smaak||Ovaal kuipje voor een betere houdbaarheid||Xl formaat||Perfect om simpelweg te smeren, te koken en een cheesecake mee te maken</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "D",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : null,
+    "isBonus" : false,
+    "hasListPrice" : null,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : null,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : null,
+    "multipleItemPromotion" : null,
+    "labelType" : null,
+    "discountLabels" : [ ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  } ],
+  "links" : {
+    "first" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=philadelphia&sortBy=RELEVANCE&page=0&size=5"
+    },
+    "current" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=philadelphia&sortBy=RELEVANCE&page=0&size=5"
+    },
+    "next" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=philadelphia&sortBy=RELEVANCE&page=1&size=5"
+    },
+    "prev" : null,
+    "last" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=philadelphia&sortBy=RELEVANCE&page=3&size=5"
+    }
+  },
+  "filters" : [ {
+    "id" : "brand",
+    "allLabel" : null,
+    "label" : "Merk",
+    "options" : [ {
+      "id" : "Philadelphia",
+      "label" : "Philadelphia",
+      "count" : 18,
+      "display" : true
+    } ],
+    "type" : "BRAND",
+    "booleanFilter" : false
+  }, {
+    "id" : "taxonomy",
+    "allLabel" : null,
+    "label" : "Soort",
+    "options" : [ {
+      "id" : "2761",
+      "label" : "Hartig beleg",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "18539",
+      "label" : "Kaas voor borrel",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "18541",
+      "label" : "Kaas voor maaltijden",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "18581",
+      "label" : "Mascarpone, ricotta, monchou",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "5282",
+      "label" : "Plantaardige alternatieven",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "18543",
+      "label" : "Plantaardige plakken, stukken en rasp",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "4687",
+      "label" : "Roomkaas",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "18549",
+      "label" : "Smeerkaas, roomkaas, cottage cheese",
+      "count" : 17,
+      "display" : true
+    } ],
+    "type" : "TAXONOMY",
+    "booleanFilter" : false
+  }, {
+    "id" : "intolerance",
+    "allLabel" : null,
+    "label" : "Allergie",
+    "options" : [ {
+      "id" : "sp_include_intolerance_geen_eieren",
+      "label" : "eieren",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_gluten",
+      "label" : "gluten",
+      "count" : 9,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_lactose",
+      "label" : "lactose",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_lupine",
+      "label" : "lupine",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_melk",
+      "label" : "melk",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_mosterd",
+      "label" : "mosterd",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_noten",
+      "label" : "noten",
+      "count" : 9,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_pindas",
+      "label" : "pinda's",
+      "count" : 9,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_schelpdieren",
+      "label" : "schelpdieren",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_selderij",
+      "label" : "selderij",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_sesam",
+      "label" : "sesam",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_soja",
+      "label" : "soja",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_sulfiet",
+      "label" : "sulfiet",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_vis",
+      "label" : "vis",
+      "count" : 10,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : false
+  }, {
+    "id" : "diet",
+    "allLabel" : null,
+    "label" : "Dieet",
+    "options" : [ {
+      "id" : "sp_include_dieet_laag_suiker",
+      "label" : "Laag suiker",
+      "count" : 7,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_laag_vet",
+      "label" : "Laag vet",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_vegetarisch",
+      "label" : "Vegetarisch",
+      "count" : 9,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : false
+  }, {
+    "id" : "nutriscore",
+    "allLabel" : null,
+    "label" : "Nutri-Score",
+    "options" : [ {
+      "id" : "c",
+      "label" : "Score C",
+      "count" : 4,
+      "display" : true
+    }, {
+      "id" : "d",
+      "label" : "Score D",
+      "count" : 6,
+      "display" : true
+    } ],
+    "type" : "NUTRISCORE",
+    "booleanFilter" : false
+  }, {
+    "id" : "bonus",
+    "allLabel" : null,
+    "label" : "Bonus",
+    "options" : [ {
+      "id" : "Bonus",
+      "label" : "Bonus",
+      "count" : 17,
+      "display" : true
+    } ],
+    "type" : "BONUS",
+    "booleanFilter" : true
+  }, {
+    "id" : "sp_include_dieet_vegetarisch",
+    "allLabel" : null,
+    "label" : "Vegetarisch",
+    "options" : [ {
+      "id" : "sp_include_dieet_vegetarisch",
+      "label" : "Vegetarisch",
+      "count" : 9,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : true
+  } ],
+  "sortOn" : [ "RELEVANCE", "PRICEHIGHLOW", "PRICELOWHIGH", "TAXONOMY", "PURCHASE_FREQUENCY", "PURCHASE_DATE", "PURCHASE_DEPARTMENT", "NUTRISCORE" ],
+  "configuration" : {
+    "googleBanners" : {
+      "adUnitMainPath" : "/21888805090/ah.nl_app/zoeken/1",
+      "adUnitSecondaryPath" : "/21888805090/ah.nl_app/zoeken/2",
+      "customTemplateId" : "11894057",
+      "divGptAd" : "1577185579002-0"
+    }
+  },
+  "ads" : [ ],
+  "taxonomyNodes" : [ ]
+}
