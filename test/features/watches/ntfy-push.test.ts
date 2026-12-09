@@ -28,11 +28,10 @@ async function aShopper(offers = [boterOffer]) {
   return { api, ah };
 }
 
-/** Puts the Product on the List and Watches it. */
+/** Puts the Product on the List, which watches it. */
 async function watch(api: Api, query: string): Promise<void> {
   const [found] = (await api.get(`/api/search?q=${encodeURIComponent(query)}`)).body.results;
   await api.post('/api/list/items', { listingId: found.id });
-  await api.put(`/api/watches/${found.id}`, { watched: true });
 }
 
 async function dailyFetch(api: Api) {
@@ -60,6 +59,34 @@ describe('ntfy push after the daily Offer fetch', () => {
       },
     ]);
     expect(fetched.push).toEqual({ status: 'sent', products: 2 });
+  });
+});
+
+describe('ntfy push follows the List', () => {
+  it('pushes an Offer on an unpicked Item, or on a fallback Product', async () => {
+    const { api } = await aShopper([boterOffer, melkOffer]);
+    await watch(api, 'botergoud');
+    const [butter] = (await api.get('/api/list')).body.items;
+    await api.patch(`/api/list/items/${butter.id}`, { picked: false });
+    const [found] = (await api.get('/api/search?q=halfvolle')).body.results;
+    await api.patch(`/api/list/items/${butter.id}`, { fallbackListingId: found.id });
+
+    const fetched = await dailyFetch(api);
+
+    expect(fetched.push).toEqual({ status: 'sent', products: 2 });
+    expect(ntfy.published[0]?.title).toBe('2 Watched Products on Offer');
+  });
+
+  it('stops pushing for an Item taken off the List', async () => {
+    const { api } = await aShopper();
+    await watch(api, 'botergoud');
+    const [butter] = (await api.get('/api/list')).body.items;
+    await api.delete(`/api/list/items/${butter.id}`);
+
+    const fetched = await dailyFetch(api);
+
+    expect(ntfy.published).toEqual([]);
+    expect(fetched.push).toEqual({ status: 'nothing_new' });
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * The daily Offer fetch: each Connector in turn refreshes the household's Listings at its Store
- * (every Listing ever put on the List or Watched, and its matches at that Store). Connectors run one after
+ * (every Listing ever put on the List, and its matches at that Store). Connectors run one after
  * another and each spaces its own requests at least 1 s apart (PoliteHttp). A failing Connector
  * is reported and leaves its last prices and Offers in place; the others still run. Idempotent:
  * a re-run on the same day replaces the day's Price history point and the Offers.
@@ -15,7 +15,7 @@ import { findListingById } from '../catalogue/listings.ts';
 import { otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { householdListingIds } from '../list/running-list.ts';
 import { type PushResult, pushOfferAlert } from '../watches/offer-push.ts';
-import { type WatchedProduct, watchedProducts, watchedProductsOnOffer } from '../watches/watches.ts';
+import { type WatchedProduct, watchedProductsOnOffer } from '../watches/watches.ts';
 import { refreshFromConnector } from './connector-refresh.ts';
 
 export type ConnectorFetchResult =
@@ -43,21 +43,17 @@ export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult>
   return { connectors, watchedOnOffer, push: await pushOfferAlert(deps, watchedOnOffer) };
 }
 
-/**
- * Every Listing of every Product the household has put on the List or Watches, once each. A
- * Watched Product need not be on any Item: e.g. a bigger pack bought through an Upsize suggestion.
- */
-function householdListingRefs({ db, clock }: AppDeps): ListingRef[] {
+/** Every Listing of every Product the household has put on the List (watched), once each. */
+function householdListingRefs({ db }: AppDeps): ListingRef[] {
   const seen = new Set<number>();
   const refs: ListingRef[] = [];
-  const watchedIds = watchedProducts(db, clock.now()).map((product) => product.listingId);
   const listed = householdListingIds(db);
   // Upsize suggestions compare with other Pack sizes of the same good, so those need today's Offers too.
   const otherPacks = listed.flatMap((id) => {
     const productId = findListingById(db, id)?.productId ?? null;
     return productId === null ? [] : otherPackSizeListings(db, productId).map((listing) => listing.id);
   });
-  for (const id of [...listed, ...otherPacks, ...watchedIds]) {
+  for (const id of [...listed, ...otherPacks]) {
     for (const listing of productListings(db, id)) {
       if (seen.has(listing.id)) continue;
       seen.add(listing.id);

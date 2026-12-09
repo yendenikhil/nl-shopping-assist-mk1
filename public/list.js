@@ -20,8 +20,6 @@ let latestQuery = '';
 // What tapping a suggestion does: null adds a new Item; { item, mode: 'swap' | 'fallback' } swaps
 // that Item's variant or sets its fallback Product.
 let picking = null;
-// The Items whose Product is Watched, as of the last load.
-let watchedItemIds = new Set();
 // Each Item's option on the latest open Trip (draft or confirmed), by Item id: the Store and live
 // price Validation chose, shown instead of the Store the Item was chosen at.
 let tripOptions = new Map();
@@ -195,12 +193,10 @@ function clearSearch() {
 
 async function loadList() {
   try {
-    const [{ items }, { watches }, trip] = await Promise.all([
+    const [{ items }, trip] = await Promise.all([
       api('GET', '/api/list'),
-      api('GET', '/api/watches'),
       api('GET', '/api/trips/latest').catch(() => null),
     ]);
-    watchedItemIds = new Set(watches.flatMap((watch) => watch.itemIds));
     tripOptions = optionsOnTrip(trip);
     validateButton.hidden = items.length === 0;
     pickAllLabel.hidden = items.length === 0;
@@ -259,7 +255,6 @@ function renderItem(item) {
   name.append(swap, item.kind === 'store_brand' ? note(`Store brand, only at ${item.store.name}`) : fallbackNote(item));
   if (item.kind === 'product') name.append(sameItemNote(item));
   if (item.rejectedSuggestions > 0) name.append(rejectedSuggestionsNote(item));
-  name.append(watchNote(item));
 
   const onTrip = tripOptions.get(item.id);
   name.append(priceNote(item, product, onTrip));
@@ -344,27 +339,6 @@ function rejectedSuggestionsNote(item) {
       await loadList();
     } catch (error) {
       listStatus.textContent = `Could not reset the suggestions: ${error.message}`;
-    }
-  });
-  el.append(' ', button);
-  return el;
-}
-
-/** "+ Watch", or "Watching for Offers · stop". */
-function watchNote(item) {
-  const watched = watchedItemIds.has(item.id);
-  const el = note(watched ? 'Watching for Offers' : '');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'link';
-  button.textContent = watched ? 'stop' : '+ Watch';
-  button.setAttribute('aria-label', `${watched ? 'Stop watching' : 'Watch'} ${itemListing(item).name}`);
-  button.addEventListener('click', async () => {
-    try {
-      await api('PUT', `/api/watches/${itemListing(item).listingId}`, { watched: !watched });
-      await loadList();
-    } catch (error) {
-      listStatus.textContent = `Could not change the Watch: ${error.message}`;
     }
   });
   el.append(' ', button);
