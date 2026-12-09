@@ -356,6 +356,7 @@ main {
 
 .review-button:disabled {
   opacity: 0.6;
+}
 
 /* Trip page: Stores for this Trip (#19). Tap a Store to exclude it; excluded ones are struck through. */
 .store-toggles {
