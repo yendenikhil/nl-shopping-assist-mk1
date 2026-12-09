@@ -1,6 +1,17 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { confirmTrip, EmptyListError, getTrip, latestTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
+import {
+  acceptSuggestion,
+  confirmTrip,
+  EmptyListError,
+  getTrip,
+  latestTrip,
+  rejectSuggestion,
+  TripNotDraftError,
+  UnknownSuggestionError,
+  UnknownTripError,
+  validateList,
+} from './trips.ts';
 
 export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
@@ -40,6 +51,26 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** Accept a suggestion (e.g. an Upsize suggestion) for this Trip only. */
+  routes.post('/trips/:id/items/:itemId/suggestions/:suggestionId/accept', (c) => {
+    try {
+      const { id, itemId, suggestionId } = c.req.param();
+      return c.json(acceptSuggestion(deps.db, tripId(id), Number(itemId), suggestionId));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Reject a suggestion: remembered on the Item, so it is not made again. */
+  routes.post('/trips/:id/items/:itemId/suggestions/:suggestionId/reject', (c) => {
+    try {
+      const { id, itemId, suggestionId } = c.req.param();
+      return c.json(rejectSuggestion(deps.db, deps.clock, tripId(id), Number(itemId), suggestionId));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
   return routes;
 }
 
@@ -50,7 +81,7 @@ function tripId(param: string): number {
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof UnknownTripError) return Response.json({ error: error.message }, { status: 404 });
+  if (error instanceof UnknownTripError || error instanceof UnknownSuggestionError) return Response.json({ error: error.message }, { status: 404 });
   if (error instanceof EmptyListError || error instanceof TripNotDraftError) {
     return Response.json({ error: error.message }, { status: 409 });
   }

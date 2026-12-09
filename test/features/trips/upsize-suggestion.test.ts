@@ -75,3 +75,69 @@ describe('Upsize suggestion', () => {
     expect(trip.items[0].suggestions).toEqual([]);
   });
 });
+
+describe('Deciding on an Upsize suggestion', () => {
+  it('swaps the option for this Trip when accepted', async () => {
+    const api = await aShopper([boter250, boter500(568)]);
+    const { itemId, trip } = await validateBoter(api, 2);
+    const [suggestion] = trip.items[0].suggestions;
+
+    const res = await api.post(`/api/trips/${trip.id}/items/${itemId}/suggestions/${suggestion.id}/accept`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.items[0]).toMatchObject({
+      itemId,
+      quantity: 2,
+      best: { listingId: suggestion.option.listingId, priceCents: 568, effectivePriceCents: 1136 },
+      suggestions: [],
+      acceptedSuggestions: [suggestion.id],
+    });
+    const confirmed = await api.post(`/api/trips/${trip.id}/confirm`);
+    expect(confirmed.body.storeLists[0].items[0].option).toMatchObject({ priceCents: 568 });
+
+    // Only this Trip: the List keeps the 250 g pack, and the next Validation suggests again.
+    expect((await api.get('/api/list')).body.items[0].product).toMatchObject({ sizeText: '250 g' });
+    const next = await api.post('/api/trips');
+    expect(next.body.items[0]).toMatchObject({ best: { priceCents: 355 }, suggestions: [{ id: suggestion.id }] });
+  });
+
+  it('remembers a rejection on the Item, so it is not suggested again', async () => {
+    const api = await aShopper([boter250, boter500(568)]);
+    const { itemId, trip } = await validateBoter(api);
+    const [suggestion] = trip.items[0].suggestions;
+
+    const res = await api.post(`/api/trips/${trip.id}/items/${itemId}/suggestions/${suggestion.id}/reject`);
+    expect(res.status).toBe(200);
+    expect(res.body.items[0]).toMatchObject({ best: { priceCents: 355 }, suggestions: [] });
+
+    api.clock.advanceDays(7);
+    await api.post('/api/catalogue/import');
+    const nextWeek = await api.post('/api/trips');
+    expect(nextWeek.body.items[0].suggestions).toEqual([]);
+    expect((await api.get('/api/list')).body.items[0]).toMatchObject({ id: itemId, rejectedSuggestions: 1 });
+  });
+
+  it("brings a rejected suggestion back once the Item's rejections are reset", async () => {
+    const api = await aShopper([boter250, boter500(568)]);
+    const { itemId, trip } = await validateBoter(api);
+    await api.post(`/api/trips/${trip.id}/items/${itemId}/suggestions/${trip.items[0].suggestions[0].id}/reject`);
+
+    const reset = await api.delete(`/api/list/items/${itemId}/rejected-suggestions`);
+    expect(reset.status).toBe(200);
+    expect(reset.body).toMatchObject({ id: itemId, rejectedSuggestions: 0 });
+
+    const again = await api.post('/api/trips');
+    expect(again.body.items[0].suggestions).toEqual([expect.objectContaining({ kind: 'upsize', savingsCents: 142 })]);
+  });
+
+  it('only decides suggestions the draft Trip is making', async () => {
+    const api = await aShopper([boter250, boter500(568)]);
+    const { itemId, trip } = await validateBoter(api);
+    const { id } = trip.items[0].suggestions[0];
+
+    expect((await api.post(`/api/trips/${trip.id}/items/${itemId}/suggestions/upsize-999/accept`)).status).toBe(404);
+    expect((await api.post(`/api/trips/${trip.id}/items/999/suggestions/${id}/reject`)).status).toBe(404);
+    await api.post(`/api/trips/${trip.id}/confirm`);
+    expect((await api.post(`/api/trips/${trip.id}/items/${itemId}/suggestions/${id}/accept`)).status).toBe(409);
+  });
+});
