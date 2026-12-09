@@ -1,0 +1,336 @@
+{
+ "data": {
+  "searchProducts": {
+   "start": 0,
+   "count": 9,
+   "products": [
+    {
+     "id": "498518PAK",
+     "sku": "498518PAK",
+     "brand": "Jumbo",
+     "title": "Jumbo Verse Halfvolle Melk 1 L",
+     "packSizeDisplay": "1 L",
+     "link": "/producten/jumbo-verse-halfvolle-melk-1-l-498518PAK",
+     "price": {
+      "price": 129,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 129,
+       "unit": "l"
+      }
+     },
+     "promotions": []
+    },
+    {
+     "id": "74004DSL",
+     "sku": "74004DSL",
+     "brand": "Campina",
+     "title": "Campina Halfvolle Melk Voordeelpack 4 x 2.4 L",
+     "packSizeDisplay": "4 x 2.4 liter",
+     "link": "/producten/campina-halfvolle-melk-voordeelpack-4-x-24-l-74004DSL",
+     "price": {
+      "price": 1116,
+      "promoPrice": 1004,
+      "pricePerUnit": {
+       "price": 116,
+       "unit": "l"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3024022",
+       "tags": [
+        {
+         "text": "10% korting"
+        },
+        {
+         "text": "Alleen online"
+        }
+       ],
+       "start": {
+        "date": 2
+       },
+       "end": {
+        "date": 27
+       },
+       "volumeDiscounts": [],
+       "maxPromotionQuantity": null,
+       "durationTexts": {
+        "shortTitle": "wo 2 t/m zo 27 dec"
+       }
+      }
+     ]
+    },
+    {
+     "id": "698702PAK",
+     "sku": "698702PAK",
+     "brand": "Campina",
+     "title": "Campina Halfvolle Melk 1L Pak",
+     "packSizeDisplay": null,
+     "link": "/producten/campina-halfvolle-melk-1l-pak-698702PAK",
+     "price": {
+      "price": 149,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 149,
+       "unit": "l"
+      }
+     },
+     "promotions": []
+    },
+    {
+     "id": "216438STK",
+     "sku": "216438STK",
+     "brand": "Calvé",
+     "title": "Calvé Pindakaas Regular 350 g",
+     "packSizeDisplay": "350 g",
+     "link": "/producten/calve-pindakaas-regular-350-g-216438STK",
+     "price": {
+      "price": 349,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 997,
+       "unit": "kg"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3023173",
+       "tags": [
+        {
+         "text": "Gratis bezorging​"
+        },
+        {
+         "text": "Vanaf € 12,00"
+        }
+       ],
+       "start": {
+        "date": 9,
+        "month": "december",
+        "year": 2026
+       },
+       "end": {
+        "date": 13,
+        "month": "december",
+        "year": 2026
+       },
+       "volumeDiscounts": [],
+       "maxPromotionQuantity": null,
+       "durationTexts": {
+        "shortTitle": "wo 9 t/m zo 13 dec"
+       }
+      }
+     ]
+    },
+    {
+     "id": "668551POT",
+     "sku": "668551POT",
+     "brand": "Jumbo's",
+     "title": "Jumbo's 100% Pindakaas Naturel 350g",
+     "packSizeDisplay": "350 g",
+     "link": "/producten/jumbo-s-100-pindakaas-naturel-350g-668551POT",
+     "price": {
+      "price": 249,
+      "promoPrice": 186,
+      "pricePerUnit": {
+       "price": 531,
+       "unit": "kg"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3023617",
+       "tags": [
+        {
+         "text": "25% korting"
+        }
+       ],
+       "start": {
+        "date": 9,
+        "month": "december",
+        "year": 2026
+       },
+       "end": {
+        "date": 13,
+        "month": "december",
+        "year": 2026
+       },
+       "volumeDiscounts": [],
+       "maxPromotionQuantity": null,
+       "durationTexts": {
+        "shortTitle": "wo 9 t/m zo 13 dec"
+       }
+      }
+     ]
+    },
+    {
+     "id": "739541DS",
+     "sku": "739541DS",
+     "brand": "Ariel",
+     "title": "Ariel All-in-1 Pods Wasmiddel Original, 30 Wasbeurten",
+     "packSizeDisplay": null,
+     "link": "/producten/ariel-all-in-1-pods-wasmiddel-original-30-wasbeurten-739541DS",
+     "price": {
+      "price": 2175,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 73,
+       "unit": "wb"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3022999",
+       "tags": [
+        {
+         "text": "1+1 gratis"
+        }
+       ],
+       "start": {
+        "date": 2,
+        "month": "december",
+        "year": 2026
+       },
+       "end": {
+        "date": 13,
+        "month": "december",
+        "year": 2026
+       },
+       "volumeDiscounts": [],
+       "maxPromotionQuantity": null,
+       "durationTexts": {
+        "shortTitle": "wo 2 t/m zo 13 dec"
+       }
+      }
+     ]
+    },
+    {
+     "id": "526937PAK",
+     "sku": "526937PAK",
+     "brand": "Campina",
+     "title": "Campina Volle Yoghurt 1 L",
+     "packSizeDisplay": null,
+     "link": "/producten/campina-volle-yoghurt-1-l-526937PAK",
+     "price": {
+      "price": 199,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 199,
+       "unit": "l"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3023304",
+       "tags": [
+        {
+         "text": "2 voor 2,99"
+        }
+       ],
+       "start": {
+        "date": 9,
+        "month": "december",
+        "year": 2026
+       },
+       "end": {
+        "date": 13,
+        "month": "december",
+        "year": 2026
+       },
+       "volumeDiscounts": [],
+       "maxPromotionQuantity": 4,
+       "durationTexts": {
+        "shortTitle": "wo 9 t/m zo 13 dec"
+       }
+      }
+     ]
+    },
+    {
+     "id": "154530ZK",
+     "sku": "154530ZK",
+     "brand": "Mars",
+     "title": "Mars Minimix chocolade repen uitdeelzak 500g",
+     "packSizeDisplay": null,
+     "link": "/producten/mars-minimix-chocolade-repen-uitdeelzak-500g-154530ZK",
+     "price": {
+      "price": 599,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 1198,
+       "unit": "kg"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3023206",
+       "tags": [
+        {
+         "text": "€ 3,00 bezorgkorting"
+        },
+        {
+         "text": "Bij elke 2 stuks"
+        }
+       ],
+       "start": {
+        "date": 9,
+        "month": "december",
+        "year": 2026
+       },
+       "end": {
+        "date": 13,
+        "month": "december",
+        "year": 2026
+       },
+       "volumeDiscounts": [],
+       "maxPromotionQuantity": null,
+       "durationTexts": {
+        "shortTitle": "wo 9 t/m zo 13 dec"
+       }
+      }
+     ]
+    },
+    {
+     "id": "688091STK",
+     "sku": "688091STK",
+     "brand": "E&g",
+     "title": "E + G Choco Sint Lolly 8 x 15 g",
+     "packSizeDisplay": "8 x 15 g",
+     "link": "/producten/e-g-choco-sint-lolly-8-x-15-g-688091STK",
+     "price": {
+      "price": 229,
+      "promoPrice": null,
+      "pricePerUnit": {
+       "price": 1908,
+       "unit": "kg"
+      }
+     },
+     "promotions": [
+      {
+       "id": "3025365",
+       "tags": [
+        {
+         "text": "1+1 gratis"
+        }
+       ],
+       "start": {
+        "date": 6,
+        "month": "december",
+        "year": 2026
+       },
+       "end": {
+        "date": 20,
+        "month": "december",
+        "year": 2026
+       },
+       "volumeDiscounts": [],
+       "maxPromotionQuantity": null,
+       "durationTexts": {
+        "shortTitle": "zo 6 t/m zo 20 dec"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

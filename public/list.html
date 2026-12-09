@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f7a4d" />
+    <title>List · NL Shopping Assist</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>NL Shopping Assist</h1>
+      <nav>
+        <a href="/list.html" aria-current="page">List</a>
+        <a href="/trip.html">Trip</a>
+        <a href="/">Search</a>
+        <a href="/watches.html">Watch</a>
+        <a href="/review.html">Review</a>
+        <a href="/settings.html">Settings</a>
+      </nav>
+    </header>
+
+    <main>
+      <form id="add-form" role="search" class="search-bar">
+        <input
+          id="add-input"
+          type="search"
+          name="q"
+          placeholder="Add a product, e.g. melk bio"
+          autocomplete="off"
+          autocapitalize="none"
+          enterkeyhint="search"
+          aria-label="Search products to add"
+        />
+        <label class="check"><input id="add-store-brand" type="checkbox" /> Store brand (own label, never compared)</label>
+      </form>
+      <p id="add-status" class="status" aria-live="polite"></p>
+      <ul id="add-results" class="results"></ul>
+
+      <h2 class="section-title">On the List <span id="item-count"></span></h2>
+      <p id="list-status" class="status" aria-live="polite"></p>
+      <ul id="items" class="results"></ul>
+      <button id="validate" type="button" class="primary-button" hidden>Validate the List</button>
+    </main>
+
+    <script type="module" src="/list.js"></script>
+    <script type="module" src="/banner.js"></script>
+  </body>
+</html>

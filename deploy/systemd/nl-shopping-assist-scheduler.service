@@ -1,0 +1,22 @@
+# The daily jobs: 07:00 Connector health check, 08:00 Baseline catalogue import, 08:30 Offer fetch
+# (Europe/Amsterdam). The schedule is in src/scheduler/daily-jobs.ts, the same one the Docker
+# `scheduler` service runs (#49). It catches up a run missed while the machine was off, retries a
+# failed one every 20 min (3 tries a day), and imports an empty catalogue at once.
+# Installed by deploy/install.sh, which fills in User, WorkingDirectory and the node path.
+[Unit]
+Description=NL Shopping Assist: daily jobs
+Wants=network-online.target
+After=network-online.target nl-shopping-assist.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/nl-shopping-assist
+Environment=DATABASE_PATH=data/shopping.db
+EnvironmentFile=-/etc/nl-shopping-assist.env
+ExecStart=/usr/bin/env node src/cli/scheduler.ts
+Restart=always
+RestartSec=30s
+
+[Install]
+WantedBy=multi-user.target

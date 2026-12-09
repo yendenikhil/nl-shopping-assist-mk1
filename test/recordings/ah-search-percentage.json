@@ -1,0 +1,712 @@
+{
+  "page" : {
+    "size" : 5,
+    "totalElements" : 27,
+    "totalPages" : 6,
+    "number" : 0
+  },
+  "products" : [ {
+    "webshopId" : 611555,
+    "hqId" : 0,
+    "title" : "Oreo Koekjes omhuld witte chocosmaak 3-pack",
+    "salesUnitSize" : "3 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f75773251527165537653394a5030487158695a6267?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f75773251527165537653394a5030487158695a6267?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f75773251527165537653394a5030487158695a6267?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f75773251527165537653394a5030487158695a6267?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f75773251527165537653394a5030487158695a6267?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 6.73,
+    "priceBeforeBonus" : 8.97,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Koek, snoep, chocolade",
+    "subCategory" : "Koekjes met chocolade",
+    "brand" : "Oreo",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Oreo Koekjes omhuld met witte chocoladesmaak 3x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 142577,
+      "quantity" : 3
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 611557,
+    "hqId" : 0,
+    "title" : "Oreo Original 6-pack",
+    "salesUnitSize" : "6 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_4f48707764344e3952746d69516d5576732d44377877?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_4f48707764344e3952746d69516d5576732d44377877?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_4f48707764344e3952746d69516d5576732d44377877?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_4f48707764344e3952746d69516d5576732d44377877?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_4f48707764344e3952746d69516d5576732d44377877?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 5.35,
+    "priceBeforeBonus" : 7.14,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Koek, snoep, chocolade",
+    "subCategory" : "Koekjes met chocolade",
+    "brand" : "Oreo",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Oreo Original 6x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 165965,
+      "quantity" : 6
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 611553,
+    "hqId" : 0,
+    "title" : "Oreo Koekjes omhuld melkchocosmaak 2-pack",
+    "salesUnitSize" : "2 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f5277414452686e5276364d5974634a343232524651?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f5277414452686e5276364d5974634a343232524651?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f5277414452686e5276364d5974634a343232524651?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f5277414452686e5276364d5974634a343232524651?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_6f5277414452686e5276364d5974634a343232524651?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 4.48,
+    "priceBeforeBonus" : 5.98,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Koek, snoep, chocolade",
+    "subCategory" : "Koekjes met chocolade",
+    "brand" : "Oreo",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Oreo Koekjes omhuld met melkchocoladesmaak 2x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 196305,
+      "quantity" : 2
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 572362,
+    "hqId" : 0,
+    "title" : "Oreo Original koekjes 3-pack",
+    "salesUnitSize" : "3 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_4950336532434c4b51526d414757546b5a6478684177?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_4950336532434c4b51526d414757546b5a6478684177?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_4950336532434c4b51526d414757546b5a6478684177?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_4950336532434c4b51526d414757546b5a6478684177?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_4950336532434c4b51526d414757546b5a6478684177?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 2.68,
+    "priceBeforeBonus" : 3.57,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Koek, snoep, chocolade",
+    "subCategory" : "Koekjes met chocolade",
+    "brand" : "Oreo",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Oreo is een uniek koekje met twee cacaohelften een heerlijke vanille crèmevulling. Lekker om mee te bakken, of door de koffie of milkshake! Oreo is gemaakt met duurzaam geproduceerde cacao uit het Cocoa Life programma. Een verpakking bevat ca. 14 koeken. Oreo, al meer dan 100 jaar onverminderd populair!</p><p><ul><li>Oreo Original 3x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 165965,
+      "quantity" : 3
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 142577,
+    "hqId" : 599037,
+    "title" : "Oreo Covered Wit 246 gr 10ca",
+    "salesUnitSize" : "6 x 2 stuks",
+    "unitPriceDescription" : "normale prijs per kg €12.15",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_423671556a574979514c616e7a2d74636f456c614367?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_423671556a574979514c616e7a2d74636f456c614367?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_423671556a574979514c616e7a2d74636f456c614367?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_423671556a574979514c616e7a2d74636f456c614367?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_423671556a574979514c616e7a2d74636f456c614367?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "25% korting",
+    "currentPrice" : 2.24,
+    "priceBeforeBonus" : 2.99,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Koek, snoep, chocolade",
+    "subCategory" : "Koekjes met chocolade",
+    "brand" : "Oreo",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Oreo enrobed, het klassieke OREO koekje omhuld met een heerlijke witte chocoladesmaak.</p><p><ul><li>Omhuld met een glazuur met witte chocoladesmaak||Oreo, al meer dan 100 jaar onverminderd populair||Per 2 koeken verpakt en daardoor handig om mee te nemen</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "E",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821206,
+    "bonusSegmentDescription" : "Alle Oreo koek",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 23,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_PERCENTAGE",
+      "defaultDescription" : "25% korting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : 25,
+      "unit" : null,
+      "precisePercentage" : 25
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  } ],
+  "links" : {
+    "first" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=oreo&sortBy=RELEVANCE&page=0&size=5"
+    },
+    "current" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=oreo&sortBy=RELEVANCE&page=0&size=5"
+    },
+    "next" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=oreo&sortBy=RELEVANCE&page=1&size=5"
+    },
+    "prev" : null,
+    "last" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=oreo&sortBy=RELEVANCE&page=5&size=5"
+    }
+  },
+  "filters" : [ {
+    "id" : "brand",
+    "allLabel" : null,
+    "label" : "Merk",
+    "options" : [ {
+      "id" : "Grenade",
+      "label" : "Grenade",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "Milka",
+      "label" : "Milka",
+      "count" : 6,
+      "display" : true
+    }, {
+      "id" : "Oreo",
+      "label" : "Oreo",
+      "count" : 19,
+      "display" : true
+    } ],
+    "type" : "BRAND",
+    "booleanFilter" : false
+  }, {
+    "id" : "taxonomy",
+    "allLabel" : null,
+    "label" : "Soort",
+    "options" : [ {
+      "id" : "2148",
+      "label" : "Alledaagse koeken",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "998",
+      "label" : "Chocolade",
+      "count" : 5,
+      "display" : true
+    }, {
+      "id" : "8741",
+      "label" : "Chocoladerepen met biscuit",
+      "count" : 4,
+      "display" : true
+    }, {
+      "id" : "11642",
+      "label" : "Fruit-, noten-, haver-, mueslirepen",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "1171",
+      "label" : "IJs",
+      "count" : 3,
+      "display" : true
+    }, {
+      "id" : "20010",
+      "label" : "IJs bitesizes",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "1246",
+      "label" : "Koek",
+      "count" : 18,
+      "display" : true
+    }, {
+      "id" : "2152",
+      "label" : "Koekjes met chocolade",
+      "count" : 15,
+      "display" : true
+    }, {
+      "id" : "10820",
+      "label" : "Luxe toetjes",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "8726",
+      "label" : "Melkchocolade met biscuit",
+      "count" : 4,
+      "display" : true
+    }, {
+      "id" : "7964",
+      "label" : "Melkchocolade repen",
+      "count" : 4,
+      "display" : true
+    }, {
+      "id" : "18339",
+      "label" : "Proteïnerepen",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "8729",
+      "label" : "Repen en tabletten",
+      "count" : 5,
+      "display" : true
+    }, {
+      "id" : "1849",
+      "label" : "Room handijs",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "11398",
+      "label" : "Roomijs",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "10866",
+      "label" : "Sportvoeding",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "2322",
+      "label" : "Toetjes",
+      "count" : 3,
+      "display" : true
+    }, {
+      "id" : "2819",
+      "label" : "Witte chocolade repen",
+      "count" : 1,
+      "display" : true
+    } ],
+    "type" : "TAXONOMY",
+    "booleanFilter" : false
+  }, {
+    "id" : "intolerance",
+    "allLabel" : null,
+    "label" : "Allergie",
+    "options" : [ {
+      "id" : "sp_include_intolerance_geen_eieren",
+      "label" : "eieren",
+      "count" : 13,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_lupine",
+      "label" : "lupine",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_mosterd",
+      "label" : "mosterd",
+      "count" : 16,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_noten",
+      "label" : "noten",
+      "count" : 9,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_pindas",
+      "label" : "pinda's",
+      "count" : 9,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_schelpdieren",
+      "label" : "schelpdieren",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_selderij",
+      "label" : "selderij",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_sesam",
+      "label" : "sesam",
+      "count" : 17,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_sulfiet",
+      "label" : "sulfiet",
+      "count" : 16,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_vis",
+      "label" : "vis",
+      "count" : 17,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : false
+  }, {
+    "id" : "diet",
+    "allLabel" : null,
+    "label" : "Dieet",
+    "options" : [ {
+      "id" : "sp_include_dieet_laag_suiker",
+      "label" : "Laag suiker",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_laag_zout",
+      "label" : "Laag zout",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_vegetarisch",
+      "label" : "Vegetarisch",
+      "count" : 12,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : false
+  }, {
+    "id" : "nutriscore",
+    "allLabel" : null,
+    "label" : "Nutri-Score",
+    "options" : [ {
+      "id" : "d",
+      "label" : "Score D",
+      "count" : 3,
+      "display" : true
+    }, {
+      "id" : "e",
+      "label" : "Score E",
+      "count" : 15,
+      "display" : true
+    } ],
+    "type" : "NUTRISCORE",
+    "booleanFilter" : false
+  }, {
+    "id" : "bonus",
+    "allLabel" : null,
+    "label" : "Bonus",
+    "options" : [ {
+      "id" : "Bonus",
+      "label" : "Bonus",
+      "count" : 18,
+      "display" : true
+    } ],
+    "type" : "BONUS",
+    "booleanFilter" : true
+  }, {
+    "id" : "sp_include_dieet_vegetarisch",
+    "allLabel" : null,
+    "label" : "Vegetarisch",
+    "options" : [ {
+      "id" : "sp_include_dieet_vegetarisch",
+      "label" : "Vegetarisch",
+      "count" : 12,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : true
+  } ],
+  "sortOn" : [ "RELEVANCE", "PRICEHIGHLOW", "PRICELOWHIGH", "TAXONOMY", "PURCHASE_FREQUENCY", "PURCHASE_DATE", "PURCHASE_DEPARTMENT", "NUTRISCORE" ],
+  "configuration" : {
+    "googleBanners" : {
+      "adUnitMainPath" : "/21888805090/ah.nl_app/zoeken/1",
+      "adUnitSecondaryPath" : "/21888805090/ah.nl_app/zoeken/2",
+      "customTemplateId" : "11894057",
+      "divGptAd" : "1577185579002-0"
+    }
+  },
+  "ads" : [ ],
+  "taxonomyNodes" : [ ]
+}

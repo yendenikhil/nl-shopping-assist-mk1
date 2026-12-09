@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { aListing, anOffer, FakeConnector } from '../../support/fake-price-source.ts';
+import { createTestApp } from '../../support/test-app.ts';
+
+// Re-checking an open Trip's prices: the shopper validated today but shops tomorrow.
+
+const boterAh = aListing({ store: 'ah', storeListingId: 'wi1', name: 'Campina Botergoud ongezouten', priceCents: 465, sizeText: '250 g' });
+const boterDirk = aListing({ store: 'dirk', storeListingId: '18278', name: 'Campina Botergoud ongezouten', priceCents: 455, sizeText: '250 g' });
+const melkAh = aListing({ store: 'ah', storeListingId: 'wi2', name: 'Arla Halfvolle melk', priceCents: 149, sizeText: '1 l' });
+
+type Api = ReturnType<typeof createTestApp>;
+
+async function aShopper(ah: FakeConnector, dirk: FakeConnector): Promise<Api> {
+  const api = createTestApp({ listings: [boterAh, boterDirk, melkAh], connectors: [ah, dirk] });
+  await api.post('/api/catalogue/import');
+  await api.patch('/api/settings', { storeCap: 2, moveThresholdCents: 0 });
+  return api;
+}
+
+async function addToList(api: Api, query: string): Promise<number> {
+  const [found] = (await api.get(`/api/search?q=${encodeURIComponent(query)}`)).body.results;
+  return (await api.post('/api/list/items', { listingId: found.id })).body.id;
+}
+
+describe('Re-checking prices on an open Trip', () => {
+  it('re-plans unticked Items on the live prices of the day the shopper re-checks', async () => {
+    const ah = new FakeConnector('ah', [boterAh, melkAh]);
+    const dirk = new FakeConnector('dirk', [boterDirk]);
+    const api = await aShopper(ah, dirk);
+    await addToList(api, 'botergoud');
+    await addToList(api, 'halfvolle melk');
+    const draft = await api.post('/api/trips');
+    const confirmed = await api.post(`/api/trips/${draft.body.id}/confirm`);
+    const boterStore = (trip: { storeLists: Array<{ store: { code: string }; items: Array<{ name: string }> }> }) =>
+      trip.storeLists.find((list) => list.items.some((item) => item.name.includes('Botergoud')))?.store.code;
+    expect(boterStore(confirmed.body)).toBe('dirk');
+
+    // Next day AH puts the boter on Offer.
+    api.clock.advanceDays(1);
+    ah.offers = [anOffer(boterAh, { mechanism: { kind: 'straight_price', priceCents: 299 } })];
+
+    const rechecked = await api.post(`/api/trips/${draft.body.id}/recheck`);
+
+    expect(rechecked.status).toBe(200);
+    expect(rechecked.body.status).toBe('confirmed');
+    expect(boterStore(rechecked.body)).toBe('ah');
+    expect(rechecked.body.totalCents).toBe(299 + 149);
+  });
+
+  it('keeps a ticked Item as it was ticked', async () => {
+    const ah = new FakeConnector('ah', [boterAh, melkAh]);
+    const dirk = new FakeConnector('dirk', [boterDirk]);
+    const api = await aShopper(ah, dirk);
+    const boterId = await addToList(api, 'botergoud');
+    const draft = await api.post('/api/trips');
+    await api.post(`/api/trips/${draft.body.id}/confirm`);
+    await api.patch(`/api/trips/${draft.body.id}/items/${boterId}`, { ticked: true });
+    ah.offers = [anOffer(boterAh, { mechanism: { kind: 'straight_price', priceCents: 299 } })];
+
+    const rechecked = await api.post(`/api/trips/${draft.body.id}/recheck`);
+
+    const items = rechecked.body.storeLists.flatMap((l: { items: unknown[] }) => l.items);
+    expect(items).toEqual([expect.objectContaining({ itemId: boterId, ticked: true, option: expect.objectContaining({ store: expect.objectContaining({ code: 'dirk' }) }) })]);
+  });
+
+  it('refreshes a draft Trip live too', async () => {
+    const ah = new FakeConnector('ah', [boterAh, melkAh]);
+    const dirk = new FakeConnector('dirk', [boterDirk]);
+    const api = await aShopper(ah, dirk);
+    await addToList(api, 'botergoud');
+    const draft = await api.post('/api/trips');
+    dirk.listings = [{ ...boterDirk, priceCents: 399 }];
+
+    const rechecked = await api.post(`/api/trips/${draft.body.id}/recheck`);
+
+    expect(rechecked.body.status).toBe('draft');
+    expect(rechecked.body.items[0].best).toMatchObject({ store: { code: 'dirk' }, priceCents: 399 });
+  });
+
+  it('refuses to re-check a closed Trip', async () => {
+    const api = await aShopper(new FakeConnector('ah', [boterAh]), new FakeConnector('dirk', [boterDirk]));
+    await addToList(api, 'botergoud');
+    const draft = await api.post('/api/trips');
+    await api.post(`/api/trips/${draft.body.id}/confirm`);
+    await api.post(`/api/trips/${draft.body.id}/close`);
+
+    expect((await api.post(`/api/trips/${draft.body.id}/recheck`)).status).toBe(409);
+  });
+});

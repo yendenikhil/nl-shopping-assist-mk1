@@ -1,0 +1,150 @@
+import { Hono } from 'hono';
+import { transaction } from '../../db/database.ts';
+import type { AppDeps } from '../../deps.ts';
+import { autocomplete } from './autocomplete.ts';
+import { resetRejectedSuggestions } from './rejected-suggestions.ts';
+import {
+  addItem,
+  InvalidItemError,
+  type ItemKind,
+  findItemOnList,
+  listItems,
+  MAX_QUANTITY,
+  removeItem,
+  setFallback,
+  setQuantity,
+  swapProduct,
+  UnknownItemError,
+  UnknownProductError,
+} from './running-list.ts';
+
+export function listRoutes(deps: AppDeps): Hono {
+  const routes = new Hono();
+
+  /** The shared List: GET /api/list -> { items }, oldest first. */
+  routes.get('/list', (c) => c.json({ items: listItems(deps.db) }));
+
+  /**
+   * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { candidates }.
+   * Products added before come first (`previouslyAdded: true`).
+   */
+  routes.get('/list/autocomplete', (c) => c.json({ candidates: autocomplete(deps.db, c.req.query('q') ?? '') }));
+
+  /**
+   * Add a Product or Store brand item picked from search: { listingId, quantity?, kind? }.
+   * quantity defaults to 1; kind ('product' | 'store_brand') defaults to what the Listing is.
+   */
+  routes.post('/list/items', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
+      const quantity = body.quantity === undefined ? 1 : parseQuantity(body.quantity);
+      return c.json(addItem(deps.db, deps.clock, body.listingId as number, quantity, parseKind(body.kind)), 201);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /**
+   * Change an Item: { quantity?, fallbackListingId? }, at least one. fallbackListingId sets
+   * the fallback Product to that Listing; null clears it. All or nothing.
+   */
+  routes.patch('/list/items/:id', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      const id = itemId(c.req.param('id'));
+      const hasQuantity = body.quantity !== undefined;
+      const hasFallback = body.fallbackListingId !== undefined;
+      if (!hasQuantity && !hasFallback) throw new BadRequestError('Give a quantity or a fallbackListingId');
+      const quantity = hasQuantity ? parseQuantity(body.quantity) : undefined;
+      const fallbackListingId = hasFallback ? parseFallbackListingId(body.fallbackListingId) : undefined;
+      return c.json(
+        transaction(deps.db, () => {
+          if (fallbackListingId !== undefined) setFallback(deps.db, id, fallbackListingId);
+          if (quantity !== undefined) setQuantity(deps.db, id, quantity);
+          return findItemOnList(deps.db, id);
+        }),
+      );
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Swap an Item's Product for another variant, keeping its quantity: { listingId } */
+  routes.put('/list/items/:id/product', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
+      return c.json(swapProduct(deps.db, deps.clock, itemId(c.req.param('id')), body.listingId as number));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Item settings: forget the suggestions rejected for this Item, so they can be made again. */
+  routes.delete('/list/items/:id/rejected-suggestions', (c) => {
+    try {
+      const id = itemId(c.req.param('id'));
+      return c.json(
+        transaction(deps.db, () => {
+          findItemOnList(deps.db, id);
+          resetRejectedSuggestions(deps.db, id);
+          return findItemOnList(deps.db, id);
+        }),
+      );
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Take an Item off the List. */
+  routes.delete('/list/items/:id', (c) => {
+    try {
+      removeItem(deps.db, deps.clock, itemId(c.req.param('id')));
+      return c.body(null, 204);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  return routes;
+}
+
+class BadRequestError extends Error {}
+
+function errorResponse(error: unknown): Response {
+  if (error instanceof UnknownItemError) return Response.json({ error: error.message }, { status: 404 });
+  if (error instanceof UnknownProductError || error instanceof InvalidItemError || error instanceof BadRequestError) {
+    return Response.json({ error: error.message }, { status: 400 });
+  }
+  throw error;
+}
+
+async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+  const body: unknown = await request.json().catch(() => undefined);
+  if (body && typeof body === 'object' && !Array.isArray(body)) return body as Record<string, unknown>;
+  throw new BadRequestError('Expected a JSON object body');
+}
+
+function parseQuantity(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > MAX_QUANTITY) {
+    throw new BadRequestError(`quantity must be a whole number from 1 to ${MAX_QUANTITY}`);
+  }
+  return value;
+}
+
+function parseFallbackListingId(value: unknown): number | null {
+  if (value === null || Number.isInteger(value)) return value as number | null;
+  throw new BadRequestError('fallbackListingId must be an integer, or null to clear the fallback Product');
+}
+
+function parseKind(value: unknown): ItemKind | undefined {
+  if (value === undefined || value === 'product' || value === 'store_brand') return value;
+  throw new BadRequestError("kind must be 'product' or 'store_brand'");
+}
+
+function itemId(param: string): number {
+  const id = Number(param);
+  if (!Number.isInteger(id)) throw new UnknownItemError(`No Item ${param} on the List`);
+  return id;
+}

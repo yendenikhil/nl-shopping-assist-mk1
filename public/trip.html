@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f7a4d" />
+    <title>Trip · NL Shopping Assist</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>NL Shopping Assist</h1>
+      <nav>
+        <a href="/list.html">List</a>
+        <a href="/trip.html" aria-current="page">Trip</a>
+        <a href="/">Search</a>
+        <a href="/watches.html">Watch</a>
+        <a href="/review.html">Review</a>
+        <a href="/settings.html">Settings</a>
+      </nav>
+    </header>
+
+    <main>
+      <h2 id="trip-title" class="section-title">Trip</h2>
+      <p id="trip-state"></p>
+      <p id="trip-status" class="status" aria-live="polite"></p>
+      <div id="broken-connectors" role="alert"></div>
+
+      <section id="not-matched-section" hidden>
+        <h2 class="section-title">Not matched</h2>
+        <p class="status">These Items cannot be bought on this Trip; each says why. Tap one to pick a substitute.</p>
+        <ul id="not-matched" class="results"></ul>
+      </section>
+
+      <section id="options-section" hidden>
+        <h2 class="section-title">Best options</h2>
+        <ul id="options" class="results"></ul>
+      </section>
+
+      <section id="choices-section" hidden>
+        <h2 class="section-title">Stores for this Trip</h2>
+        <p class="status">Exclude a Store to recalculate every Item without it.</p>
+        <div id="stores" class="store-toggles"></div>
+        <ul id="rejected" class="results"></ul>
+      </section>
+
+      <section id="choice-section" hidden>
+        <h2 class="section-title">A Trip is already open</h2>
+        <p id="choice-text" class="status"></p>
+        <button id="extend" type="button" class="primary-button">Add to this Trip</button>
+        <button id="replace" type="button" class="primary-button">Close it and start a new Trip</button>
+      </section>
+
+      <div id="store-lists"></div>
+
+      <p id="total" class="trip-total"></p>
+      <button id="recheck" type="button" class="primary-button secondary" hidden>Re-check prices</button>
+      <button id="confirm" type="button" class="primary-button" hidden>Confirm Trip</button>
+      <button id="close" type="button" class="primary-button" hidden>Close Trip</button>
+    </main>
+
+    <script type="module" src="/trip.js"></script>
+    <script type="module" src="/banner.js"></script>
+  </body>
+</html>

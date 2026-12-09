@@ -1,0 +1,1060 @@
+{
+  "page" : {
+    "size" : 10,
+    "totalElements" : 18,
+    "totalPages" : 2,
+    "number" : 0
+  },
+  "products" : [ {
+    "webshopId" : 49816,
+    "hqId" : 503972,
+    "title" : "Blue Band Goede start met calcium",
+    "salesUnitSize" : "500 g",
+    "unitPriceDescription" : "prijs per kg €3.98",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_6671444c5944767253456944736a6f6d544a76776d77?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_6671444c5944767253456944736a6f6d544a76776d77?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_6671444c5944767253456944736a6f6d544a76776d77?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_6671444c5944767253456944736a6f6d544a76776d77?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_6671444c5944767253456944736a6f6d544a76776d77?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : null,
+    "bonusEndDate" : null,
+    "discountType" : null,
+    "segmentType" : null,
+    "promotionType" : null,
+    "bonusMechanism" : null,
+    "currentPrice" : null,
+    "priceBeforeBonus" : 1.99,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Halvarine",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : null,
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Blue band goede start is gemaakt met een unieke mix van olien welke essentiele vetten bevatten die belangrijk zijn voor de groei en ontwikkeling van kinderen. Verrijkt met calcium.</p><p><ul><li>Met essentiele vetten voor de groei en ontwikkeling van kinderen||100% plantaardig||Bevat 8 vitamines en verrijkt met calcium||100% palmolievrij</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "C",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : null,
+    "isBonus" : false,
+    "hasListPrice" : null,
+    "descriptionFull" : "Blue band goede start! Bevat net als Blue band halvarine en alle margarineproducten essentiele vetten die belangrijk zijn voor de groei en ontwikkeling van kinderen. Waarom we deze vetten essentieel noemen? omdat ons lichaam ze zelf niet kan aanmaken. Net als vitamines moeten we ze via de voeding binnen krijgen. Ze komen van nature voor in plantaardige olien.dagelijks gebruik van Blue band is een makkelijke en smakelijke Manier om ze binnen te krijgen. Als onderdeel van een gevarieerde voeding en gezonde leefstijl, leveren 4 besmeerde boterhammen met Blue band (20g) per dag een belangrijke bijdrage aan de hoeveelheid essentiele vetten die nodig zijn voor de groei en ontwikkeling van kinderen. De benodigde dagelijkse inname is 2g alfa-linoleenzuur en 10g linolzuur.blue band goede start! Is net als Blue band halvarine een belangrijke bron van de vetoplosbare vitamines a, d en e. Vitamine a draagt bij tot de instandhouding van een normaal gezichtsvermogen. vitamine D draagt bij tot de instandhouding van normale botten en tanden. Vitamine e draagt bij tot de bescherming van cellen tegen oxidatieve stress.blue band goede start! Is daarnaast nog eens verrijkt met vitamine b1, b2, b6, foliumzuur (b11) en b12 en extra calcium:calcium is nodig voor de instandhouding van normale botten en tanden- vitamine b1 daagt bij tot een normaal energieleverend metabolisme- vitamine b2 draagt bij tot een normaal energieleverend metabolisme- vitamine b6 draagt bij tot een normaal energieleverend metabolisme, de normale werking van het zenuwstelsel en tot de normale vorming van rode bloedcellen.- vitamine b12 draagt bij tot een normale vorming van rode bloedcellen en de normale werking van het zenuwstelsel",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : null,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : null,
+    "multipleItemPromotion" : null,
+    "labelType" : null,
+    "discountLabels" : [ ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 3834,
+    "hqId" : 1849,
+    "title" : "Blue Band Voor koken, bakken en braden",
+    "salesUnitSize" : "250 g",
+    "unitPriceDescription" : "normale prijs per kg €7.96",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_724e39755a58344b53484f464d38416b694c75334e77?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_724e39755a58344b53484f464d38416b694c75334e77?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_724e39755a58344b53484f464d38416b694c75334e77?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_724e39755a58344b53484f464d38416b694c75334e77?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_724e39755a58344b53484f464d38416b694c75334e77?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "1 + 1 gratis",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 1.99,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Bak- en braadboter",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>100% plantaardig product voor koken, bakken en braden.</p><p><ul><li>Bron van vitamine a, d en e||100% plantaardig||Perfect voor koken, bakken en braden||Bevat 35% minder verzadigde vetten dan roomboter</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "E",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821229,
+    "bonusSegmentDescription" : "Alle Blue Band en Croma vloeibaar 450 ml en wikkels",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Als je van traditioneel koken en bakken houdt geeft Blue band je die vertrouwde smaak. Dit product is gemaakt met 100% natuurlijke plantaardige ingredienten en bevat 35% minder verzadigde vetten dan roomboter.met handige maatstreepjes voor het bakken en braden.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_PLUS_Y_FREE",
+      "defaultDescription" : "1+1 gratis",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 1,
+      "freeCount" : 1,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 607360,
+    "hqId" : 63714,
+    "title" : "Blue Band Vloeibaar voordeelpak",
+    "salesUnitSize" : "0,7 l",
+    "unitPriceDescription" : "prijs per liter €4.99",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_44676b374a6a4e6354653250414144556f3372486841?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_44676b374a6a4e6354653250414144556f3372486841?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_44676b374a6a4e6354653250414144556f3372486841?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_44676b374a6a4e6354653250414144556f3372486841?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_44676b374a6a4e6354653250414144556f3372486841?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : null,
+    "bonusEndDate" : null,
+    "discountType" : null,
+    "segmentType" : null,
+    "promotionType" : null,
+    "bonusMechanism" : null,
+    "currentPrice" : null,
+    "priceBeforeBonus" : 3.49,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Bak- en braadboter",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : null,
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Blue band iedere dag vloeibaar is perfect om je dagelijkse maaltijd van aardappelen, groente, vlees of vis mee te bereiden. Het heeft een milde smaak en spettert niet in de pan.</p><p><ul><li>Bron van vitamine A, d en e||100% plantaardig||Perfect voor koken, bakken en braden</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "C",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : null,
+    "isBonus" : false,
+    "hasListPrice" : null,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : null,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : null,
+    "multipleItemPromotion" : null,
+    "labelType" : null,
+    "discountLabels" : [ ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 31482,
+    "hqId" : 74752,
+    "title" : "Blue Band Voor koken, bakken en braden voordeelpak",
+    "salesUnitSize" : "500 g",
+    "unitPriceDescription" : "normale prijs per kg €7.50",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_586d35317733445252314f526c5f4873735678586e41?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_586d35317733445252314f526c5f4873735678586e41?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_586d35317733445252314f526c5f4873735678586e41?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_586d35317733445252314f526c5f4873735678586e41?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_586d35317733445252314f526c5f4873735678586e41?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "1 + 1 gratis",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 3.75,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Bak- en braadboter",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>100% plantaardig product voor koken, bakken en braden.</p><p><ul><li>Bron van vitamine a, d en e||100% plantaardig||Perfect voor koken, bakken en braden||Bevat 35% minder verzadigde vetten dan roomboter</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "E",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821229,
+    "bonusSegmentDescription" : "Alle Blue Band en Croma vloeibaar 450 ml en wikkels",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Als je van traditioneel koken en bakken houdt geeft Blue band je die vertrouwde smaak. Dit product is gemaakt met 100% natuurlijke plantaardige ingredienten en bevat 35% minder verzadigde vetten dan roomboter.met handige maatstreepjes voor het bakken en braden.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_PLUS_Y_FREE",
+      "defaultDescription" : "1+1 gratis",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 1,
+      "freeCount" : 1,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 3826,
+    "hqId" : 1855,
+    "title" : "Blue Band Halvarine palmolievrij voordeelpak",
+    "salesUnitSize" : "500 g",
+    "unitPriceDescription" : "prijs per kg €4.38",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_524f576849347965546a536d47665448546c6a6b5867?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_524f576849347965546a536d47665448546c6a6b5867?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_524f576849347965546a536d47665448546c6a6b5867?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_524f576849347965546a536d47665448546c6a6b5867?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_524f576849347965546a536d47665448546c6a6b5867?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : null,
+    "bonusEndDate" : null,
+    "discountType" : null,
+    "segmentType" : null,
+    "promotionType" : null,
+    "bonusMechanism" : null,
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.19,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Halvarine",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : null,
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Blue band halvarine is gemaakt met een unieke mix van olien welke essentiele vetten bevatten die belangrijk zijn voor de groei en ontwikkeling van kinderen. 100% plantaardig en palmolievrij.</p><p><ul><li>Met essentiele vetten voor de groei en ontwikkeling van kinderen||100% plantaardig||Bevat 8 vitamines: a, b1, b6, foliumzuur, b12, d en e||100% palmolievrij</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "C",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : null,
+    "isBonus" : false,
+    "hasListPrice" : null,
+    "descriptionFull" : "Halvarine is gemaakt van 100% natuurlijke plantaardige ingredienten en bevat 8 vitamines. Blue band halvarine bevat de helft van de hoeveelheid vet, die in margarine zit, daarom heet het halva-rine.blue band halvarine bevat essentiele vetten die belangrijk zijn voor de groei en ontwikkeling van kinderen. Waarom we deze vetten essentieel noemen? omdat ons lichaam ze zelf niet kan aanmaken. Net als vitamines moeten we ze via de voeding binnen krijgen. Ze komen van nature voor in plantaardige olien.dagelijks gebruik van Blue band is een makkelijke en smakelijke Manier om ze binnen te krijgen. Als onderdeel van een gevarieerde voeding en gezonde leefstijl, leveren 4 besmeerde boterhammen met Blue band (20g) per dag een belangrijke bijdrage aan de hoeveelheid essentiele vetten die nodig zijn voor de groei en ontwikkeling van kinderen. De benodigde dagelijkse inname is 2g alfa-linoleenzuur en 10g linolzuur.blue band halvarine is net als Blue band goede start een belangrijke bron van de vetoplosbare vitamines a, d en e. Vitamine a draagt bij tot de instandhouding van een normaal gezichtsvermogen. vitamine D draagt bij tot de instandhouding van normale botten en tanden. Vitamine e draagt bij tot de bescherming van cellen tegen oxidatieve stress.blue band halvarine is daarnaast nog eens verrijkt met vitamine b1, b2, b6, foliumzuur (b11) en b12.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : null,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : null,
+    "multipleItemPromotion" : null,
+    "labelType" : null,
+    "discountLabels" : [ ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 607359,
+    "hqId" : 63713,
+    "title" : "Blue Band Vloeibaar",
+    "salesUnitSize" : "450 ml",
+    "unitPriceDescription" : "normale prijs per liter €5.98",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_377a357a496b465153617569746f776964664d366777?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_377a357a496b465153617569746f776964664d366777?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_377a357a496b465153617569746f776964664d366777?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_377a357a496b465153617569746f776964664d366777?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_377a357a496b465153617569746f776964664d366777?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "1 + 1 gratis",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.69,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Bak- en braadboter",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Blue band iedere dag vloeibaar is perfect om je dagelijkse maaltijd van aardappelen, groente, vlees of vis mee te bereiden. Het heeft een milde smaak en spettert niet in de pan.</p><p><ul><li>Bron van vitamine A, d en e||100% plantaardig||Perfect voor koken, bakken en braden</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "C",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821229,
+    "bonusSegmentDescription" : "Alle Blue Band en Croma vloeibaar 450 ml en wikkels",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_PLUS_Y_FREE",
+      "defaultDescription" : "1+1 gratis",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 1,
+      "freeCount" : 1,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 514807,
+    "hqId" : 33992,
+    "title" : "Blue Band Heerlijk romig ongezouten",
+    "salesUnitSize" : "215 g",
+    "unitPriceDescription" : "prijs per kg €12.79",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_70636f4f4a6f356f52666176702d7a4961316e567667?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_70636f4f4a6f356f52666176702d7a4961316e567667?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_70636f4f4a6f356f52666176702d7a4961316e567667?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_70636f4f4a6f356f52666176702d7a4961316e567667?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_70636f4f4a6f356f52666176702d7a4961316e567667?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : null,
+    "bonusEndDate" : null,
+    "discountType" : null,
+    "segmentType" : null,
+    "promotionType" : null,
+    "bonusMechanism" : null,
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.75,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Plantaardig smeeralternatief",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : null,
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Blue band heerlijk romig is een 100% plantaardig alternatief voor roomboter. Perfect voor op een croissantje, beschuit of feestelijke stol.</p><p><ul><li>68% minder klimaatimpact dan roomboter||Heerlijk romig, vol van smaak en vrij van palmolie||Perfect smeerbaar vanuit de koelkast||In biologisch afbreekbare papieren kuip</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "D",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : null,
+    "isBonus" : false,
+    "hasListPrice" : null,
+    "descriptionFull" : "Life cycle assesment tool (ontwikkeld door quantis) vergelijkt Blue band met roomboter in Nederland (2025).",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : null,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : null,
+    "multipleItemPromotion" : null,
+    "labelType" : null,
+    "discountLabels" : [ ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 514805,
+    "hqId" : 31051,
+    "title" : "Blue Band Heerlijk romig ongezouten",
+    "salesUnitSize" : "250 g",
+    "unitPriceDescription" : "normale prijs per kg €9.56",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_776b4135724834715158535248616e2d5937475a6251?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_776b4135724834715158535248616e2d5937475a6251?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_776b4135724834715158535248616e2d5937475a6251?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_776b4135724834715158535248616e2d5937475a6251?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_776b4135724834715158535248616e2d5937475a6251?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "1 + 1 gratis",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.39,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Blue band heerlijk romig is een 100% plantaardig alternatief voor roomboter. Perfect smeerbaar uit de koelkast.</p><p><ul><li>81% minder klimaatimpact dan roomboter||Heerlijk romig en vol van smaak||Vrij van palmolie||Voor koken, smeren en bakken</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "D",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821229,
+    "bonusSegmentDescription" : "Alle Blue Band en Croma vloeibaar 450 ml en wikkels",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 9,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_X_PLUS_Y_FREE",
+      "defaultDescription" : "1+1 gratis",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 1,
+      "freeCount" : 1,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 552788,
+    "hqId" : 83639,
+    "title" : "Blue Band Halvarine palmolievrij",
+    "salesUnitSize" : "225 g",
+    "unitPriceDescription" : "prijs per kg €5.29",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_633333596c79625f53433273653268396b7469533451?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_633333596c79625f53433273653268396b7469533451?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_633333596c79625f53433273653268396b7469533451?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_633333596c79625f53433273653268396b7469533451?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_633333596c79625f53433273653268396b7469533451?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : null,
+    "bonusEndDate" : null,
+    "discountType" : null,
+    "segmentType" : null,
+    "promotionType" : null,
+    "bonusMechanism" : null,
+    "currentPrice" : null,
+    "priceBeforeBonus" : 1.19,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Halvarine",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : null,
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Blue band halvarine is gemaakt met een unieke mix van olien welke essentiele vetten bevatten die belangrijk zijn voor de groei en ontwikkeling van kinderen. 100% plantaardig en palmolievrij.</p><p><ul><li>Met essentiele vetten voor de groei en ontwikkeling van kinderen||100% plantaardig||Bevat 8 vitamines: a, b1, b6, foliumzuur, b12, d en e||100% palmolievrij</li></ul></p>",
+    "propertyIcons" : [ "vegan" ],
+    "stickers" : null,
+    "nutriscore" : "C",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : null,
+    "isBonus" : false,
+    "hasListPrice" : null,
+    "descriptionFull" : "Halvarine is gemaakt van 100% natuurlijke plantaardige ingredienten en bevat 8 vitamines. Blue band halvarine bevat de helft van de hoeveelheid vet, die in margarine zit, daarom heet het halva-rine.blue band halvarine bevat essentiele vetten die belangrijk zijn voor de groei en ontwikkeling van kinderen. Waarom we deze vetten essentieel noemen? omdat ons lichaam ze zelf niet kan aanmaken. Net als vitamines moeten we ze via de voeding binnen krijgen. Ze komen van nature voor in plantaardige olien.dagelijks gebruik van Blue band is een makkelijke en smakelijke Manier om ze binnen te krijgen. Als onderdeel van een gevarieerde voeding en gezonde leefstijl, leveren 4 besmeerde boterhammen met Blue band (20g) per dag een belangrijke bijdrage aan de hoeveelheid essentiele vetten die nodig zijn voor de groei en ontwikkeling van kinderen. De benodigde dagelijkse inname is 2g alfa-linoleenzuur en 10g linolzuur.blue band halvarine is net als Blue band goede start een belangrijke bron van de vetoplosbare vitamines a, d en e. Vitamine a draagt bij tot de instandhouding van een normaal gezichtsvermogen. vitamine D draagt bij tot de instandhouding van normale botten en tanden. Vitamine e draagt bij tot de bescherming van cellen tegen oxidatieve stress.blue band halvarine is daarnaast nog eens verrijkt met vitamine b1, b2, b6, foliumzuur (b11) en b12.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : null,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : null,
+    "multipleItemPromotion" : null,
+    "labelType" : null,
+    "discountLabels" : [ ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 625824,
+    "hqId" : 0,
+    "title" : "Blue Band Goede start met calcium 4-pack",
+    "salesUnitSize" : "4 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_3249424a48484e7752526d626d632d5a45696f737251?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_3249424a48484e7752526d626d632d5a45696f737251?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_3249424a48484e7752526d626d632d5a45696f737251?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_3249424a48484e7752526d626d632d5a45696f737251?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_3249424a48484e7752526d626d632d5a45696f737251?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2999-12-31",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : "10% volume voordeel",
+    "currentPrice" : 7.16,
+    "priceBeforeBonus" : 7.96,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Halvarine",
+    "brand" : "Blue Band",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Blue Band Goede start met calcium</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 49816,
+      "quantity" : 4
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "ONLINE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE_BULK",
+      "defaultDescription" : "10% volume voordeel",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : 10,
+      "unit" : null,
+      "precisePercentage" : 10
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  } ],
+  "links" : {
+    "first" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=blue%20band&sortBy=RELEVANCE&page=0&size=10"
+    },
+    "current" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=blue%20band&sortBy=RELEVANCE&page=0&size=10"
+    },
+    "next" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=blue%20band&sortBy=RELEVANCE&page=1&size=10"
+    },
+    "prev" : null,
+    "last" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=blue%20band&sortBy=RELEVANCE&page=1&size=10"
+    }
+  },
+  "filters" : [ {
+    "id" : "brand",
+    "allLabel" : null,
+    "label" : "Merk",
+    "options" : [ {
+      "id" : "Blue Band",
+      "label" : "Blue Band",
+      "count" : 18,
+      "display" : true
+    } ],
+    "type" : "BRAND",
+    "booleanFilter" : false
+  }, {
+    "id" : "taxonomy",
+    "allLabel" : null,
+    "label" : "Soort",
+    "options" : [ {
+      "id" : "18190",
+      "label" : "Bak- en braadboter",
+      "count" : 4,
+      "display" : true
+    }, {
+      "id" : "951",
+      "label" : "Boter en margarine",
+      "count" : 15,
+      "display" : true
+    }, {
+      "id" : "1544",
+      "label" : "Creme fraiche, room, kokosmelk",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "1136",
+      "label" : "Halvarine",
+      "count" : 9,
+      "display" : true
+    }, {
+      "id" : "1263",
+      "label" : "Kookroom",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "2316",
+      "label" : "Ongezouten roomboter",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "10948",
+      "label" : "Plantaardig kookalternatief",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "21167",
+      "label" : "Plantaardig smeeralternatief",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "5282",
+      "label" : "Plantaardige alternatieven",
+      "count" : 3,
+      "display" : true
+    }, {
+      "id" : "2317",
+      "label" : "Roomboter",
+      "count" : 1,
+      "display" : true
+    } ],
+    "type" : "TAXONOMY",
+    "booleanFilter" : false
+  }, {
+    "id" : "intolerance",
+    "allLabel" : null,
+    "label" : "Allergie",
+    "options" : [ {
+      "id" : "sp_include_intolerance_geen_eieren",
+      "label" : "eieren",
+      "count" : 12,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_gluten",
+      "label" : "gluten",
+      "count" : 12,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_lactose",
+      "label" : "lactose",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_lupine",
+      "label" : "lupine",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_melk",
+      "label" : "melk",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_mosterd",
+      "label" : "mosterd",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_noten",
+      "label" : "noten",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_pindas",
+      "label" : "pinda's",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_schelpdieren",
+      "label" : "schelpdieren",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_selderij",
+      "label" : "selderij",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_sesam",
+      "label" : "sesam",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_soja",
+      "label" : "soja",
+      "count" : 7,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_sulfiet",
+      "label" : "sulfiet",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_vis",
+      "label" : "vis",
+      "count" : 11,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : false
+  }, {
+    "id" : "diet",
+    "allLabel" : null,
+    "label" : "Dieet",
+    "options" : [ {
+      "id" : "sp_include_dieet_laag_suiker",
+      "label" : "Laag suiker",
+      "count" : 12,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_laag_zout",
+      "label" : "Laag zout",
+      "count" : 5,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_veganistisch",
+      "label" : "Veganistisch",
+      "count" : 11,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_vegetarisch",
+      "label" : "Vegetarisch",
+      "count" : 12,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : false
+  }, {
+    "id" : "nutriscore",
+    "allLabel" : null,
+    "label" : "Nutri-Score",
+    "options" : [ {
+      "id" : "c",
+      "label" : "Score C",
+      "count" : 7,
+      "display" : true
+    }, {
+      "id" : "d",
+      "label" : "Score D",
+      "count" : 3,
+      "display" : true
+    }, {
+      "id" : "e",
+      "label" : "Score E",
+      "count" : 2,
+      "display" : true
+    } ],
+    "type" : "NUTRISCORE",
+    "booleanFilter" : false
+  }, {
+    "id" : "bonus",
+    "allLabel" : null,
+    "label" : "Bonus",
+    "options" : [ {
+      "id" : "Bonus",
+      "label" : "Bonus",
+      "count" : 10,
+      "display" : true
+    } ],
+    "type" : "BONUS",
+    "booleanFilter" : true
+  }, {
+    "id" : "sp_include_dieet_vegetarisch",
+    "allLabel" : null,
+    "label" : "Vegetarisch",
+    "options" : [ {
+      "id" : "sp_include_dieet_vegetarisch",
+      "label" : "Vegetarisch",
+      "count" : 12,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : true
+  }, {
+    "id" : "sp_include_dieet_veganistisch",
+    "allLabel" : null,
+    "label" : "Veganistisch",
+    "options" : [ {
+      "id" : "sp_include_dieet_veganistisch",
+      "label" : "Veganistisch",
+      "count" : 11,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : true
+  } ],
+  "sortOn" : [ "RELEVANCE", "PRICEHIGHLOW", "PRICELOWHIGH", "TAXONOMY", "PURCHASE_FREQUENCY", "PURCHASE_DATE", "PURCHASE_DEPARTMENT", "NUTRISCORE" ],
+  "configuration" : {
+    "googleBanners" : {
+      "adUnitMainPath" : "/21888805090/ah.nl_app/zoeken/1",
+      "adUnitSecondaryPath" : "/21888805090/ah.nl_app/zoeken/2",
+      "customTemplateId" : "11894057",
+      "divGptAd" : "1577185579002-0"
+    }
+  },
+  "ads" : [ ],
+  "taxonomyNodes" : [ ]
+}

@@ -1,0 +1,17 @@
+import type { Clock } from './clock.ts';
+import type { Database } from './db/database.ts';
+import type { PriceSources } from './price-sources/price-source.ts';
+
+/**
+ * Everything a feature may depend on, built once in src/server.ts (real) or
+ * test/support/test-app.ts (fresh in-memory DB, fake price sources, FakeClock).
+ */
+export interface AppDeps {
+  db: Database;
+  clock: Clock;
+  priceSources: PriceSources;
+  /** How long Validation waits for the Connectors (default: LIVE_REFRESH_TIMEOUT_MS). */
+  liveRefreshTimeoutMs?: number;
+  /** How the health check waits between Connectors (default: a real timer). */
+  sleep?: (ms: number) => Promise<void>;
+}

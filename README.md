@@ -1,0 +1,646 @@
+# NL Shopping Assist
+
+A household grocery List with cross-Store price comparison, for one household, running on a Raspberry Pi and reached over Tailscale (ADR-0003). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`. Spec: issue #1.
+
+## Run it
+
+Needs Node.js 22.18 or later. Node runs the TypeScript directly, so there is no build step. SQLite is Node's built-in `node:sqlite`, so nothing native has to compile on the Pi.
+
+```sh
+npm install
+npm run dev        # API + phone frontend + SQLite on http://localhost:3000, restarts on change
+npm run check      # typecheck + full test suite (what must stay green)
+```
+
+Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once), `npm run scheduler` (the daily jobs, see Daily jobs).
+
+The catalogue starts empty. Fill it once:
+
+```sh
+npm run import:baseline                                                  # live Checkjebon dataset (~10 MB)
+npm run import:baseline -- --recording test/recordings/checkjebon-sample.json   # offline, 184 Listings
+```
+
+Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can connect), `DATABASE_PATH` (`data/shopping.db`, git-ignored).
+
+### Install on a Pi or VM (systemd)
+
+On a Linux machine with systemd, from a checkout, as the user the app should run as (not root):
+
+```sh
+git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-shopping-assist-mk1
+./deploy/install.sh          # first install
+git pull && ./deploy/install.sh   # every update
+```
+
+`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. It then restarts both and waits until the server answers. Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never touched. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
+
+### Install with Docker
+
+On a machine with Docker and Compose v2, from a checkout:
+
+```sh
+git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-shopping-assist-mk1
+./deploy/docker-install.sh          # first install
+git pull && ./deploy/docker-install.sh   # every update
+```
+
+The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`) and starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs), from the same image. The database is in the Docker volume `nl-shopping-assist_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
+
+Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. Logs: `docker compose logs -f app scheduler`. A job by hand: `docker compose exec app node src/cli/import-baseline.ts`.
+
+### Daily jobs
+
+One schedule, in `src/scheduler/daily-jobs.ts`, run by `src/cli/scheduler.ts` (`npm run scheduler`): the systemd scheduler service and the Docker `scheduler` service both run it, so the jobs and their times are the same either way. Times are Europe/Amsterdam, summer time included:
+
+| Time | Job | If it fails |
+|---|---|---|
+| 07:00 | Connector health check (`check-connectors.ts`) | not retried: a Store that is down is not asked again and again |
+| 08:00 | Baseline catalogue import (`import-baseline.ts`), after Checkjebon's usual 06:30 to 07:30 update | retried every 20 min, 4 tries a day |
+| 08:30 | Offer fetch (`fetch-offers.ts`), after the import | retried every 20 min, 4 tries a day |
+
+The scheduler checks once a minute and runs each due job as its own process, one at a time. It records each day's runs in `scheduler.json` next to the database, so a restart neither repeats a run nor loses one, and a run missed while the machine was off is caught up when it is back. While the catalogue is empty (a new install) the import runs at once instead of at 08:00. The jobs and the server share the SQLite file (WAL mode, 30 s busy timeout).
+
+## Stack
+
+- **Backend**: TypeScript on Node, [Hono](https://hono.dev) for HTTP (`@hono/node-server`).
+- **Database**: SQLite through `node:sqlite` (`DatabaseSync`, synchronous).
+- **Frontend**: static HTML, CSS and plain ES modules in `public/`, with no framework and no build. It is phone first. There are no frontend tests in mk1.
+- **Tests**: Vitest.
+
+TypeScript runs through Node's type stripping, so source files must only use erasable syntax: no `enum`, no `namespace`, no constructor parameter properties. Import local files with their `.ts` extension. `tsconfig.json` enforces both rules.
+
+## Layout
+
+```
+deploy/install.sh           install or update under systemd; deploy/docker-install.sh: under Docker (Dockerfile, compose.yaml)
+deploy/systemd/             units: the server and the scheduler of the daily jobs
+migrations/                 one .sql file per schema change (see Migrations)
+public/                     frontend: index.html (search), list.html, trip.html, watches.html, review.html, settings.html, styles.css, <page>.js per page, banner.js (every page)
+src/
+  server.ts                 entry point: real deps, serves /api and public/
+  app.ts                    createApp(deps): mounts each feature router
+  config.ts                 env settings + productionDeps()
+  deps.ts                   AppDeps: { db, clock, priceSources, liveRefreshTimeoutMs?, sleep? } (the last two only let tests shorten waits)
+  clock.ts                  Clock interface, systemClock, FakeClock
+  stores.ts                 the Store codes in scope
+  db/                       openDatabase(), transaction(), migration runner
+  price-sources/
+    price-source.ts         THE price source interface, the Offer model, Connector, PriceSources
+    polite-http.ts          the only HTTP client a Connector uses (one at a time, >= 1 s apart)
+    checkjebon/             Baseline catalogue: parser + PriceSource implementation
+    ah/                     AH Connector: ah-parser.ts (pure) + ah-connector.ts (HTTP)
+    dirk/                   Dirk Connector: dirk-parser.ts (pure) + dirk-connector.ts (HTTP)
+    jumbo/                  Jumbo Connector: jumbo-parser.ts (pure) + jumbo-connector.ts (HTTP)
+    lidl/                   Lidl Connector: lidl-parser.ts (pure) + lidl-connector.ts (HTTP)
+  features/<area>/          one folder per feature area (catalogue, list, matching, …)
+    routes.ts               <area>Routes(deps): Hono router
+    *.ts                    the feature's logic and persistence
+  cli/                      one-off commands (import-baseline.ts, fetch-offers.ts, check-connectors.ts) and scheduler.ts (runs them daily)
+  scheduler/                the daily jobs and when they are due (pure)
+test/
+  support/                  test-app.ts, fake-price-source.ts, recordings.ts
+  recordings/               recorded real responses (Seam 2)
+  features/<area>/          API tests (Seam 1), mirroring src/features
+  price-sources/            parser and Connector tests (Seam 2)
+```
+
+### Adding a feature area
+
+1. Create `src/features/<area>/routes.ts` exporting `<area>Routes(deps: AppDeps): Hono`, and keep its logic in sibling files.
+2. Mount it with one line in `src/app.ts`: `app.route('/api', <area>Routes(deps));`.
+3. If it needs tables, add a migration file.
+4. If it needs a page, add `public/<page>.html` and `public/<page>.js`, and add a link to the `<nav>` in each page.
+5. Put its tests in `test/features/<area>/`.
+
+Read other areas' data through their modules (for example `src/features/catalogue/listings.ts`), not with raw SQL against their tables.
+
+Known exceptions, left on purpose: Matching and the catalogue are one tight pair around `listings.product_id` and the `products` table, so they import each other (`catalogue/baseline-import.ts` runs Matching after an import; `matching/products.ts` and `review-queue.ts` read `listings` joined to `products` and `matches`, and `catalogue/products.ts` reads `products` for `good_key`). Matching only writes a Listing's Product through `setListingProduct`. Offers, Watches and Trips also form a loop (`offers` → `watches` → `trips` → `offers`) through the daily fetch, which needs the household's Listings and Watches. Splitting these needs a decision about who owns `products`.
+
+### Migrations
+
+These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g. `202612080900_stores-and-listings.sql`). At startup, `openDatabase()` applies every file not yet recorded in `schema_migrations`, in file-name order, each in its own transaction. Files are tracked by name, so tickets built in parallel can each add one without conflict, and a file that sorts before one already applied still runs. To keep that safe:
+
+- Use the current time in the name, plus a slug specific to your ticket.
+- The name is the key. Never rename a merged migration, even though a few carry a date that was in the future when merged (`202612100015`, `202612100100`, `202612100400`) and some share a timestamp (`202612090010`, `202612091200`): a renamed file would look new and run again. `test/migrations.test.ts` checks the name format and that every applied name is recorded. A new migration is named with the real current time; if that sorts before an already merged one, that is fine as long as it only depends on tables that already exist.
+- Never edit a migration after it has been merged. Add a new one instead.
+- Only depend on tables from migrations that are already merged, not on another in-flight ticket's migration.
+
+## The price source interface
+
+`src/price-sources/price-source.ts`. The Baseline catalogue and every Store Connector implement `PriceSource`:
+
+| method | meaning |
+|---|---|
+| `search(query)` | free-text search at the source |
+| `fetchListings(refs?)` | current Listings for those `{ store, storeListingId }` refs. With no refs it returns everything the source has, which is how the Baseline catalogue import gets the whole dataset |
+| `fetchOffers(refs?)` | Offers running now for those refs. With no refs, whatever Offers the source can list on its own (a Store folder). The Baseline catalogue has none |
+| `healthCheck()` | one cheap real request: `{ ok: true }` or `{ ok: false, error }` |
+
+The app receives its sources as `deps.priceSources`: `{ baseline, connectors }` (`PriceSources` in the same file). A `Connector` is a `PriceSource` with a `store`; add yours to `connectors` in `productionDeps()` (`src/config.ts`). Nothing outside `src/price-sources/` and `src/config.ts` imports a concrete source. Prices are integer euro cents throughout. Offers and Connectors: see the Offers and Connectors sections.
+
+`CheckjebonPriceSource` (`src/price-sources/checkjebon/`) is the Baseline catalogue. `parseCheckjebonDataset` turns the raw `supermarkets.json` into `SourceListing`s. It derives a stable `storeListingId` per Store: AH `wi…`, Jumbo SKU+suffix, Vomar's trailing number, and the whole value for Dirk and Lidl. Listings are unique on `(store, storeListingId)`.
+
+## The clock
+
+Read time only through `deps.clock.now()`. `src/clock.ts` is the only file allowed to touch the system time, and `test/clock-guard.test.ts` fails if any other file calls `Date.now()`, `new Date()`, or SQL `CURRENT_TIMESTAMP`/`'now'`. Store timestamps as ISO 8601 strings.
+
+## Writing tests
+
+There are two seams (spec, Testing Decisions). Test behaviour a shopper would recognise, not tables or internal calls.
+
+**Seam 1, the HTTP API (the default).** `createTestApp()` builds the real app on a fresh in-memory SQLite database. Only the price sources (a `FakePriceSource`) and the clock (a `FakeClock`) are substituted.
+
+```ts
+import { expect, it } from 'vitest';
+import { aListing } from '../../support/fake-price-source.ts';
+import { createTestApp } from '../../support/test-app.ts';
+
+it('updates a Listing with the next day\'s price', async () => {
+  const api = createTestApp({
+    now: '2026-12-08T06:30:00Z',                       // injected clock start
+    listings: [aListing({ store: 'dirk', storeListingId: '1341', name: 'Campina Botergoud gezouten', priceCents: 355 })],
+  });
+  await api.post('/api/catalogue/import');
+
+  api.clock.set('2026-12-09T06:30:00Z');               // or api.clock.advanceDays(1)
+  api.baseline.listings = [aListing({ store: 'dirk', storeListingId: '1341', name: 'Campina Botergoud gezouten', priceCents: 329 })];
+  await api.post('/api/catalogue/import');
+
+  const res = await api.get('/api/search?q=botergoud');
+  expect(res.body.results).toEqual([expect.objectContaining({ priceCents: 329 })]);
+});
+```
+
+- `api.get/post/put/patch/delete(path, body?)` returns `{ status, body }` with the JSON already parsed.
+- `api.baseline` is the fake Baseline catalogue. Change its `listings` or `offers` between calls, or set `failWith = new Error(...)` to simulate an outage.
+- `aListing({ name, ...overrides })` fills in defaults, so a test only spells out what it cares about. `anOffer(listing, { mechanism, ...overrides })` does the same for an Offer (AH Bonus week 2026-12-07..13 by default).
+- Store Connectors: `createTestApp({ connectors: [new FakeConnector('ah', listings, offers)] })`. `requestedRefs` shows which Listings it was asked about. See `test/features/offers/` and `test/features/trips/effective-price.test.ts`.
+- To run the real Checkjebon code over a recording, pass `baseline: new CheckjebonPriceSource({ download: async () => readRecording('checkjebon-sample.json') })`.
+
+**Seam 2, Connectors and parsers.** Raw recorded response in, Listings and Offers out (see `test/price-sources/checkjebon-parser.test.ts`, `ah-parser.test.ts`). Put recordings in `test/recordings/` and load them with `readRecording(fileName)`. A Connector's HTTP behaviour (token, batching, spacing) is tested by giving its `PoliteHttp` a fake `fetch` that answers with recordings, plus a `FakeClock` and a `sleep` that advances it (`test/price-sources/ah-connector.test.ts`). Tests never touch the network.
+
+## Search
+
+`GET /api/search?q=…` searches the names of every Store's Listings, which covers brands because the brand starts the name. Matching ignores case, accents and punctuation (`calve` finds `Calvé`, `coca-cola` finds `Coca cola`). Every query word must match a word in the name: exactly, as the start of a word, inside a word, or with one typo (two for words of 8 or more letters; not within the first three letters). Results are ranked by match quality, then shorter name, then price, and capped at 50.
+
+The response is `{ results, products }`. `results` is the ranked Listings. `products` groups the same Listings by Product, in the order each Product first ranks: `[{ productId, name, listings }]`. Each group holds **all** of that Product's Listings, cheapest first, including Listings at other Stores whose names did not match the query (Lidl's `Campina halfv. melk` appears when you search `halfvolle`). A Store brand Listing is a group of its own with `productId: null`. The search page shows these groups.
+
+**Live or catalogue price (#41).** Each Listing carries `liveAt`: when a Store's Connector fetched its current price, or null for a Baseline catalogue price. The search page shows "live 12:59" or "catalogue 09:27" under the price. Validation only refreshes the List's Products, so other results stay at the catalogue price until "Check live prices" calls `POST /api/listings/refresh { listingIds }` (1–50 ids; returns `{ listings }`; best effort like Validation). A Baseline import does not overwrite a price fetched live in the last 24 h (`LIVE_PRICE_KEPT_MS`, `listings.live_at`); after that the catalogue price wins again and `liveAt` is null.
+
+**Questions in search (#43).** The response also has `matches`: the pending Matches of the Listings shown (the Listing in question, or its Product is the candidate), highest score first, at most 10. The search page lists them under "Same product?" with links and Same product / Different, so the shopper reviews what they search for instead of the whole queue.
+
+**Same item (#40).** Tick two results from different Stores and tap "Same item": `POST /api/matches/link { listingId, otherListingId }` merges the other Listing's Product into this one's (all its Listings, and a hand-entered price unless the kept Product has one at that Store), records a confirmed Match, and returns `{ productId, listings }`. 409 when both Products already sell at one Store or either is a Store brand item; 404 for an unknown Listing.
+
+## Pack size and Unit price
+
+Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 'piece', text }`, the total with multipacks multiplied out), `unitPrice` (`{ cents, per: 'kg' | 'l' | 'piece' }`) and `comparable`. Both are computed when a Listing is read (`src/features/catalogue/pack-size.ts`, `listingPackSize`), not stored, so improving the parser needs no migration.
+
+- Reads g/kg/ml/cl/l and stuks in the spellings Checkjebon uses (`gr.`, `GRM`, `KILO`, `Mililiters`, `lt`, `ST`, `330GR`…), Dutch decimal commas, nested multipacks (`4 x 6 x 330 ml`) and packaging notes (`• Zonder doos`, `- met doos`).
+- An empty size string falls back to a size at the very end of the name (Jumbo: `… Roomboter 250 g`).
+- If the name's size and the size string are both mass, or both volume, and they disagree (Jumbo's `8 x 1.5 liter` case named `… 1,5 L`), the Pack size is unknown.
+- Anything else (`per stuk`, `ca. 500 g`, `los per kilo`, `2 pers | 30 min`, `20 wasbeurten`, `. CL`, empty) gives `packSize: null`, `unitPrice: null`, `comparable: false`. The Listing still appears in search, marked "not comparable".
+
+## Products and Matching
+
+Code: `src/features/matching/`. Decisions: ADR-0002 (auto-link only on identical Pack size and attributes) and ADR-0004 (fuzzy only, no LLM).
+
+### The model
+
+| thing | stored as | meaning |
+|---|---|---|
+| Product | `products` row (`brand`, `good_key`) | one exact good in one Pack size. Its Pack size, attributes and prices come from its Listings |
+| Listing → Product | `listings.product_id` | every Listing belongs to exactly one Product, with **at most one Listing per Store**. `NULL` only for Store brand Listings (`isStoreBrand`, `src/features/catalogue/store-brand.ts`), which are never matched |
+| Match | `matches` row (`listing_id`, `product_id`, `status`, `score`, `differences`) | the evidence for, or a decision about, one Listing belonging to one Product |
+
+Every Listing that is not a Store brand Listing gets a Product, even when no other Store sells it (a Product with one Listing). So `listing.productId` is always set for a Product the shopper can choose. Every Listing the API returns carries `productId`.
+
+Match `status`:
+- `auto`: linked by the import. The Listing's `product_id` is that Product.
+- `pending`: the Matcher's best candidate scored at least `REVIEW_THRESHOLD` (0.6) but could not be auto-linked: the score was below `AUTO_LINK_THRESHOLD` (0.9), or the Pack size or attributes differ, or one is unknown, or either name has a word the other lacks (a flavour or variant: the `words` difference). The Listing keeps its own Product. `differences` (JSON) says why: `[{ kind: 'packSize', listing, candidate } | { kind: 'attributes', listing, candidate } | { kind: 'words', listing, candidate } | { kind: 'ean' }]`.
+- `confirmed` / `rejected`: the user's remembered decision. Matching never proposes a rejected (Listing, Product) pair again.
+
+### The review queue
+
+Page: `public/review.html` (nav "Review"). Code: `src/features/matching/review-queue.ts`.
+
+| request | does |
+|---|---|
+| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first. `&scope=list` keeps only those; `&scope=mine` keeps Matches touching a Product the shopper uses: on the List, bought (a ticked Trip Item) or Watched by hand. The Review page and its nav badge use `mine` only (#43) |
+| `POST /api/matches/:id/confirm` | the Listing joins the candidate Product; its old Product is deleted if no Listing is left on it (cascading that Product's Matches). Returns `{ id, status: 'confirmed', listingId, productId, decidedAt }` |
+| `POST /api/matches/:id/reject` | remembers the pair as `rejected`. Same response shape |
+
+Both decisions answer 404 for an unknown Match and 409 for one already decided, or (confirm) when the candidate Product meanwhile has a Listing at the Listing's Store. A queued Match is `{ id, score, differences, listing, candidate: { productId, listings }, onList }`. A pending Match whose candidate Product already has a Listing at that Store, or that the Listing already belongs to, is no longer a question: it is left out of the queue and `total`.
+
+A rejected pair is never asked again: the Listing keeps its own Product, so later imports do not re-match it, and `matchUnmatchedListings` skips rejected pairs anyway.
+
+**Upsize suggestions.** Products with the same `good_key` (brand + name words + attributes, without the Pack size) are the same good in different Pack sizes. For example, Calvé Pindakaas 350 g and 650 g share one `good_key`. `otherPackSizeListings(db, productId)` in `src/features/catalogue/products.ts` returns their Listings that are sold now (see Validation and Trips, Suggestions).
+
+**For Validation (#16).** A Product's Listings across Stores are `findListingsOfProducts(db, [productId])` in `src/features/catalogue/listings.ts`. A List Item stores a Listing id, so its Product is `listing.productId`.
+
+### When matching runs
+
+At the end of each Baseline catalogue import, in the same transaction (`matchUnmatchedListings`, `src/features/matching/products.ts`). Only Listings without a Product are considered. A Listing keeps its Product on later imports, even if its name changes. A new Listing is compared only with Products of the same brand that have no Listing at its Store yet:
+1. If both have an EAN and they are equal, it joins that Product. Listings with different EANs are never auto-linked. `SourceListing.ean` is optional; Checkjebon has none, but Connectors may.
+2. Otherwise, if the best-scoring candidate passes `isAutoLink`, it joins that Product (an `auto` Match).
+3. Otherwise it founds a new Product. A `pending` Match is recorded when the best candidate scored at least 0.6.
+
+A Listing must agree with **every** Listing already on the Product: the lowest score counts, and so does any difference. On the full Checkjebon dataset (63k Listings), matching takes about 5 s. It auto-links about 3,700 Listings, giving about 3,100 Products sold at more than one Store, and queues about 6,800 pending Matches.
+
+### The Matcher
+
+`Matcher` (`src/features/matching/matcher.ts`) is the narrow interface an LLM-backed Matcher could implement later (ADR-0004):
+- `read(listing)` returns `{ brand, attributes, goodKey }`, or `null` for a Store brand Listing.
+- `compare(listing, candidate)` returns `{ score, differences }`.
+
+The ADR-0002 rule is not part of any Matcher. It is `isAutoLink(verdict)`: `score >= 0.9` and no differences.
+
+`fuzzyMatcher` (`fuzzy-matcher.ts`) reads a name in these steps:
+- It drops sizes in the name (`250g`, `250 gram`, `6 x 330 ml`) and filler words (`pak`, `fles`, `tray`).
+- It expands receipt abbreviations (`halfv` → `halfvolle`).
+- It ignores accents, case, punctuation and word order.
+- It takes the first word as the brand.
+- It extracts attributes: bio, gezouten / ongezouten / licht gezouten, vol / halfvol / mager, any `N%` (fat %), light, zero, suikervrij, minder zout / suiker, lactose-, gluten- and cafeïnevrij, plat / bruisend, zonder fluoride.
+
+The score is 0.25 × same brand, plus 0.5 × name-word similarity, plus 0.25 × identical Pack size. Name-word similarity is Dice over words. A one-letter typo, or a truncated **last** word (Lidl), counts as nearly equal. When both names have words the other lacks (`latte caramel` / `latte macchiato`), the similarity is multiplied by 0.8. Extend the attribute and abbreviation tables when real names need them.
+
+Known limits:
+- Lidl own labels with no brand in the name cannot be recognised, so they are matched like branded goods. They seldom pass, because their first word is not a brand.
+- A name with a word the other lacks, on either side (`Optimel Griekse Yoghurt Vanille` / `… Vanille Stevia`, `Coca-Cola Zero` / `… Zero Cherry`), is never auto-linked: it goes to review with a `words` difference. Filler words, sizes and a truncated last word do not count. On the 184-Listing sample this changes nothing (10 auto, 27 pending before and after).
+- Jumbo names like `… 1L Pak` with an empty size string have no Pack size, so they are never auto-linked.
+
+## Baseline catalogue import
+
+`POST /api/catalogue/import` (or `npm run import:baseline`) upserts one Listing per Store entry and returns `{ listings, created, updated }`. Re-running it creates no duplicates. If the download fails, nothing is written and the API answers 502 (the CLI exits with code 1).
+
+Each import is also recorded in `baseline_imports`. A Listing that the latest import left out is no longer sold by its Store, so Validation does not offer it (`isSoldNow` in `src/features/catalogue/products.ts`).
+
+Each import also records one Price history point per Listing for the day. The day is the calendar day in Europe/Amsterdam, taken from the injected clock. A second import on the same day replaces that day's point, so the latest price wins and nothing is duplicated. `GET /api/listings/:id/price-history` returns `{ points: [{ date: 'YYYY-MM-DD', priceCents }] }`, oldest first (`src/features/catalogue/price-history.ts`).
+
+Checkjebon does not publish every day (gaps of 2 to 5 days happen). On those days the import records the unchanged prices again under the new date, so a point means "the price seen on that day", not "the price changed that day".
+
+The import runs daily at 08:00 (see Daily jobs). Each run downloads the dataset once over a plain request with an identifying User-Agent and no proxies (ADR-0001). By hand: `npm run import:baseline`.
+
+### Catalogue freshness
+
+The Checkjebon file carries no date of its own, so two checks tell whether the catalogue is current (`src/features/catalogue/catalogue-freshness.ts`):
+
+- **The file's date.** Each import also asks GitHub for the latest commit that changed `data/supermarkets.json` (one small API request) and records its date in `baseline_imports.file_changed_at`. Failing to get it never fails the import. The catalogue counts as stale when the file is 7 days old (gaps of 2 to 5 days are normal) or when no import ran for 2 days (the import is daily).
+- **Each Store's part of the file.** The file changes daily even while one Store inside it is frozen. Each import fingerprints each Store's Listings and prices (`stores.catalogue_fingerprint`); while a Store's fingerprint stays the same, `stores.catalogue_unchanged_since` keeps the date it last changed. A catalogue price of that Store is then dated by that day, not by the import (`priceDate` in `listings.ts`), so after 14 days it is stale like any other price and a fresh hand-entered price wins. A price fetched live is dated by when it was fetched. `updated_at` stays the import's time.
+
+`GET /api/catalogue/status`: `{ importedAt, fileChangedAt, stale, frozenStores: [{ store, unchangedSince }] }`, with Stores unchanged for 7 days or more. Every page warns about both (`public/banner.js`).
+
+## Store brands
+
+A Store brand Listing is a Store's own label (GLOSSARY: Store brand item). It is pinned to its Store, never compared and never matched. Ask `isStoreBrand(store, name)` in `src/features/catalogue/store-brand.ts`; do not re-derive it.
+
+- It is true when the name starts with one of that Store's labels in `STORE_BRAND_LABELS`, as a whole word or phrase, ignoring case: AH `AH …` (covers `AH Biologisch`, `AH Terra`, `AH Excellent`), Jumbo `Jumbo …` / `Jumbo's …`, Dirk `1 de Beste`, `Bio+`, `G'woon`, Vomar `Vomar`, `G'woon`, and Lidl's labels (`Milbona`, `Pilos`, `Cien`, …).
+- Labels are per Store: `AH …` sold at Jumbo would not count. Add labels to the list as they turn up.
+- It cannot see own labels with no brand in the name (most of Lidl: `Verse halfvolle melk`). The shopper marks those by hand when adding them to the List (`kind: 'store_brand'`), so for an Item, `kind` is the source of truth, not `isStoreBrand`.
+- The Matcher must skip every Listing for which `isStoreBrand` is true.
+
+## Running List
+
+One shared List, no login (ADR-0003). Page: `public/list.html` (type to get autocomplete and tap to add, tick "Store brand" for an own label the app doesn't recognise, tap an Item's name to swap its variant, "+ fallback" to pick a fallback Product the same way, − / + quantity, × to remove). Code: `src/features/list/`.
+
+| request | does |
+|---|---|
+| `GET /api/list` | `{ items }`, oldest first |
+| `POST /api/list/items` `{ listingId, quantity?, kind? }` | adds the Listing (quantity defaults to 1); if it is already on the List its quantity goes up. `kind` defaults to `'store_brand'` when `isStoreBrand` recognises the Listing, otherwise `'product'`; pass `'store_brand'` to mark an unrecognised own label. 201 with the Item; 400 for an unknown Listing, a bad quantity or kind, or `kind: 'product'` on a recognised Store brand Listing |
+| `GET /api/list/autocomplete?q=…` | `{ candidates }`: up to 8 candidate Products, one per Product. Each carries its cheapest Listing's fields, `listings` (every Store's Listing, cheapest first) and `previouslyAdded` |
+| `PATCH /api/list/items/:id` `{ quantity?, fallbackListingId? }` | at least one. Sets the quantity (whole number 1–99) and/or the fallback Product (`null` clears it). All or nothing: 400 if either part is invalid |
+| `PUT /api/list/items/:id/product` `{ listingId }` | swaps the Item's Listing for another variant, keeping its quantity. If that variant is already on the List, the two Items combine into that one. Swapping to a recognised Store brand Listing makes it a Store brand item; a Store brand item stays one only when swapped within its own Store. 400 for an unknown Product, 404 if the Item is not on the List |
+| `DELETE /api/list/items/:id/rejected-suggestions` | Item settings: forgets the suggestions rejected for the Item, so they can be made again. Returns the Item (404 if not on the List) |
+| `DELETE /api/list/items/:id` | takes the Item off the List (204; 404 if not on it) |
+
+An Item is discriminated on `kind`. Both kinds also carry `rejectedSuggestions`: how many suggestions the shopper turned down for it (the List page shows "N suggestions turned down · reset").
+
+- `{ id, kind: 'product', product, fallback, quantity, addedAt }`: a chosen Product, compared across Stores. `fallback` is the Product to take if `product` isn't available (e.g. 1 L instead of 1,5 L), or `null`.
+- `{ id, kind: 'store_brand', store: { code, name }, listing, quantity, addedAt }`: a Store brand item, bought at `store` only. It has no fallback.
+
+`product`, `fallback` and `listing` are each `{ listingId, name, sizeText, packSize, store, priceCents, url }`. Until Matching introduces Products, a Listing stands in for its Product. A fallback must be a different Listing from the chosen one, and not a Store brand Listing; a Store brand item can't have one (all 400). Swapping an Item to its fallback, or into a Store brand item, drops the fallback.
+
+Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`, and switch on `kind` (a Store brand item has no `product`).
+
+### Autocomplete
+
+`GET /api/list/autocomplete` runs the same fuzzy search as `/api/search` (no LLM, ADR-0004), groups the Listings by Product, then puts every matching Product that has ever been an Item (on the List now, removed or bought, through any of its Listings) ahead of all others, keeping search order within each group. It returns the top 8 Products. An unbranded description such as `melk bio` gives candidate Products across brands, and the shopper picks one exact variant (brand, bio or not, Pack size) to add. The query is matched against Dutch catalogue names, so `milk` does not find `melk`. A Product that was swapped away no longer counts as added before.
+
+## Validation and Trips
+
+Page: `public/trip.html` (the List page's "Validate the List" button opens it; the Trip tab shows the latest Trip; on a confirmed Trip tap a row to tick it off, then "Close Trip"; validating while a Trip is open asks "add to this Trip, or close it and start a new one"). Code: `src/features/trips/`.
+
+| request | does |
+|---|---|
+| `POST /api/trips` `{ open?: 'extend' \| 'replace' }` | Validation: refreshes prices live (best effort), snapshots the List into a new draft Trip and returns it (201). It replaces an earlier unconfirmed draft. 409 if the List is empty. There is one live Trip at a time and an open one never blocks: while a confirmed Trip is not closed and `open` is not given, nothing changes and the answer is 200 `{ choice: 'extend_or_replace', openTrip, newItems, changedItems, removedItems }` (see Extending an open Trip). `open: 'extend'` extends the open Trip (200, the extended Trip, still confirmed); `open: 'replace'` closes it (as `POST /api/trips/:id/close`) and validates what is left on the List into a draft (201). `open` is ignored when no Trip is open; 400 for any other value |
+| `GET /api/trips/:id` | the Trip (404 if there is none) |
+| `GET /api/trips/latest` | the most recently created Trip (404 before the first Validation) |
+| `POST /api/trips/:id/confirm` | freezes the plan and makes the Store lists. 409 if the Trip is not a draft |
+| `POST /api/trips/:id/items/:itemId/rejections` `{ listingId }` | rejects that option for the Item, for this Trip only, and returns the replanned Trip: the next best option moves up (the fallback Product once every chosen option is gone, "not matched" once nothing is left). 400 if the Listing is not one of the Item's candidate Listings, 404 if the Item is not on the Trip |
+| `DELETE /api/trips/:id/items/:itemId/rejections/:listingId` | takes the rejection back |
+| `POST /api/trips/:id/excluded-stores` `{ store }` | excludes that Store for this Trip: every Item is recalculated without it. 400 for an unknown Store code |
+| `DELETE /api/trips/:id/excluded-stores/:store` | includes the Store again |
+| `POST /api/trips/:id/items/:itemId/suggestions/:suggestionId/accept` | takes the suggestion for this Trip only and returns the replanned Trip. 404 unless the draft is making that suggestion for that Item now; 409 if the Trip is not a draft |
+| `POST /api/trips/:id/items/:itemId/suggestions/:suggestionId/reject` | remembers the rejection on the Item (for every later Trip too) and returns the Trip. Same 404 / 409 |
+| `PATCH /api/trips/:id/items/:itemId` `{ ticked }` | ticks the Item off its Store list (`true`) or unticks it (`false`); returns the Trip. 400 without a boolean `ticked`, 404 if the Item is on none of the Trip's Store lists (not matched Items can't be ticked), 409 unless the Trip is confirmed |
+| `POST /api/trips/:id/close` | closes a confirmed Trip after shopping: every Item of the Trip leaves the List. Ticked Items are recorded as purchases, unticked ones (and not matched ones) just go away and are not purchases. Items on the List that were never part of the Trip stay. Returns the closed Trip. 409 unless the Trip is confirmed |
+| `GET /api/purchases?since=<ISO 8601>` | `{ purchases }`: the ticked Items of closed Trips, newest first, optionally only those ticked at or after `since` (400 if unreadable) |
+
+Rejections and exclusions can only change a draft (409 once confirmed). They belong to that one Trip: the next Validation starts without them.
+
+A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedAt, closedAt, items, notMatched, storeLists, totalCents, rejectedOptions, excludedStores }`:
+
+- `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there: `'cheapest'`, `'store_brand'`, `'move_threshold'` (kept at the main Store: a cheaper Trip Store saves less than the move threshold), `'store_cap'` (kept at the main Store: a cheaper Store is beyond the Store cap), `'not_at_main_store'` (at another Trip Store because the main Store does not sell it) or `'cheaper_elsewhere'` (moved to another Trip Store because that saves at least the move threshold), and `options` are all options, best first. Each item also has `suggestions`, `{ id, kind, option, savingsCents }` per open suggestion (see Suggestions), and `acceptedSuggestions`, the ids accepted for this Trip, which `best` already reflects. Both are empty once the Trip is confirmed.
+- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale, prices }`. `priceCents` and `unitPrice` are the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `handEntered` and `stale` say whether the price compared is the hand-entered one, and whether it is more than 14 days old; `prices` shows both of the Listing's prices, `{ fetched, handEntered }`, each `{ priceCents, at, stale }` or null (see Hand-entered prices). `priceStatus` and `usualPriceCents` say whether it is On Offer or at the Usual price (see Usual price and On Offer; the API value for the latter is `normal`).
+- `notMatched`: `{ itemId, name, quantity, reason, soldAt }` for each Item the Trip cannot buy. `reason` is `'no_listing'` (no Store sells it now), `'excluded_store'` (only Stores excluded for this Trip sell it), `'rejected'` (every option was rejected) or `'store_cap'` (it is only sold at Stores that do not fit under the Store cap, including a Store brand item whose Store the cap kept out); `soldAt` is those Stores as `{ code, name }`, empty for `no_listing`. The page says why, offers "Raise the Store cap" for `store_cap`, and links each Item to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
+- `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option, ticked, tickedAt }], totalCents }`. It is empty while the Trip is a draft.
+- `rejectedOptions`: `{ itemId, listingId, store, name }` per rejected option, in the order rejected. `excludedStores`: `[{ code, name }]` in Store order.
+
+### Extending an open Trip
+
+There is one live Trip at a time. A confirmed Trip that was never closed does not block anything: validating while one is open offers two choices, and the Trip page asks the question ("N new Items on the List: add them to this Trip, or close it and start a new one"). Design (#34):
+
+- **The question.** `POST /api/trips` without `open` returns `{ choice: 'extend_or_replace', openTrip, newItems, changedItems, removedItems }` and changes nothing. `openTrip` is the confirmed Trip; `newItems` are the List's Items that are not on it (`{ itemId, name, quantity }`); `changedItems` are unticked Trip Items whose List quantity changed since the Trip took it (`{ itemId, name, tripQuantity, listQuantity }`); `removedItems` are unticked Trip Items that have left the List (`{ itemId, name }`). The List page sends the shopper to `/trip.html?id=<openTrip.id>&validate=1`, where the Trip page asks; its two buttons call `POST /api/trips` with `open: 'extend'` or `open: 'replace'`.
+- **Replace** closes the old Trip with the normal close rules (ticked Items are purchases, unticked Items are dropped from the List) and then validates what is left on the List. If nothing is left, 409 "the List is empty" (the old Trip is closed regardless).
+- **Extend** keeps every existing assignment and tick as frozen. Only these Trip Items are planned, by the same engine at current prices and Offers: the new Items; unticked Items whose List quantity changed; and unticked Items that are not matched or whose frozen Listing is no longer a candidate of the Item (retried, e.g. after a swap). Ticked Items are never touched.
+- **Planning against the established Trip.** `planTrip` takes `established: { stores, main }`. The Trip's Stores are the Stores of the Trip's other (frozen) assignments and its main Store is read from their reasons (the Store of an Item with reason `cheapest`, `move_threshold` or `store_cap`; failing that, the Store with most Items). The engine starts from those Stores instead of an empty Trip, so the per-Item move threshold applies exactly as in Validation: a new Item stays at the main Store unless another Trip Store saves at least the move threshold, and goes to another Trip Store when the main Store does not sell it. A Store outside the Trip joins only while the Trip has fewer Stores than the Store cap and it adds value for the planned Items (more buyable Items, then savings at least the threshold per Item); otherwise the Item stays within the Trip's Stores, or is not matched with `store_cap`. A Store brand Item's own Store joins the same way. An Item that no Trip Store sells is not matched; like any confirmed Trip's, it is shown with reason `no_listing` and cannot be ticked. The Trip's Store exclusions still apply; its rejections and accepted suggestions only concern the Items they were made for.
+- **Quantity change** on an unticked Item: the Trip takes the List's quantity and the Item is planned again (a multi-buy Offer depends on quantity); suggestions accepted earlier for the Item are forgotten. A ticked Item keeps its ticked quantity, so a raised List quantity leaves only the extra on the List at close (`markBought`).
+- **Removal** of an unticked Item from the List: it drops out of the Trip (and its Store list). A ticked Item removed from the List stays on the Store list, and is still a purchase at close.
+- Nothing new on the List and no changes: extending is a no-op that returns the open Trip. New Items start unticked and are tickable like the others.
+
+### The model
+
+- **Draft**: `trips` holds the Trip, and `trip_items` holds the List's Items with their quantities at the moment of Validation. Each time a draft is shown, the comparison engine replans it from current prices. Trip-scoped choices are stored as more Trip inputs, so the next replan respects them: `trip_rejected_options` (trip, Item, Listing) and `trip_excluded_stores` (trip, Store) hold #19's; `trip_accepted_suggestions` (trip, Item, suggestion id) holds accepted suggestions; an accepted multi-buy suggestion also raises `trip_items.quantity`.
+- **Confirmed**: each `trip_items` row stores the assignment that was shown: `listing_id`, `store`, `product`, `price_cents`, `effective_price_cents` and the `offer` (JSON), so the Store list still shows the Offer after it ends. These are NULL for a not matched Item. Store lists are read from these columns, so later imports do not change them. The Items stay on the List until the Trip is closed (or extended: see above). `trip_items.list_quantity` is the List's quantity the Trip last took, to tell a List change from a quantity the Trip itself raised (multi-buy).
+- **Shopping** (`src/features/trips/shopping.ts`): a tick is `trip_items.ticked_at` (injected clock), set only while the Trip is confirmed. Closing sets `trips.closed_at` and status `'closed'`, and takes every Item of the Trip off the List. A ticked Item goes through `markBought` (`running-list.ts`): it leaves the List, or, if its quantity on the List was raised during the Trip, only the extra stays. An unticked Item, and a not matched one, is removed from the List whole: it was not bought, is not a purchase, and does not come back. **This reverses spec story 41** (unticked Items used to return to the List), by owner decision, so a forgotten close cannot pile up old Items. Items on the List that are not part of the Trip stay. An Item removed from the List by hand during the Trip stays removed.
+- **Purchases** (`src/features/trips/purchases.ts`): a closed Trip and its ticked Items are the purchase record. Read it with `listPurchases(db, { since })`: `{ tripId, itemId, listingId, name, store, product, quantity, priceCents, effectivePriceCents, tickedAt, closedAt }`, newest first by `tickedAt` (the moment it was bought). #30 (automatic Watch) should use this, not SQL on `trip_items`.
+- `trips.id` is `AUTOINCREMENT`, so the id of a discarded draft is never reused.
+
+### The comparison engine
+
+`src/features/trips/comparison-engine.ts` is deterministic and does no I/O. `trips.ts` loads everything it needs and calls `planTrip({ items, rules, excludedStores, offers, established? })` (`established: { stores, main }` only when extending an open Trip, see Extending an open Trip), with `rules` (move threshold, Store cap) read from the settings and `offers` the Offers running today by Listing id (`runningOffersByListing(db, now)`). Like the Matcher, it is tested through the API, not as its own seam. The engine has three stages:
+
+1. `compareItem`, per Item. The candidate Listings become options, each priced with that Listing's best running Offer for the quantity (`bestOffer` in `effective-price.ts`), ranked by Effective price, then by Store order (`STORE_CODES`), then by Listing id. All options for the chosen Product come before all options for the fallback Product. So the fallback is used only when no Store sells the chosen Product (or when every option for it has been rejected or is at an excluded Store). Options the Trip rejected for that Item (`EngineItem.rejectedListingIds`) and options at `PlanInput.excludedStores` are dropped before ranking, so the next best option moves up.
+2. `assignStores`, over the whole Trip (#18). It first picks the Trip's Stores, then gives each Item its best option at those Stores:
+   - Stores of Store brand items (each has only its own Listing) are in first, in List order (the order the Items were added), and count toward the Store cap. The cap is never exceeded: a Store brand item whose Store no longer fits is not matched (`store_cap`); Store brand items at a Store already in the Trip are kept.
+   - While under the cap, the Store adding the most value joins: first the one that makes the most not-yet-buyable Items buyable, then the one with the largest total saving, counting only Items that, under the per-Item rule below, would move there, then the lowest cost of the newly buyable Items, then Store order. With no Stores yet this picks the main Store: the one selling the most Items, cheapest for them. A Store that adds nothing does not join.
+   - The Trip's main Store is its first Store: of the Store brand items' Stores, the one selling the most Items, cheapest for them; with none, the first Store picked above. The move threshold then applies per Item (#32): an Item stays at the main Store unless another Trip Store saves at least the threshold for its quantity (`pickOption`). An Item the main Store does not sell goes to its best option at the other Trip Stores, whatever the saving. A cheaper fallback Product never beats the chosen Product. An Item with no option at a Trip Store is not matched. Upsize and multi-buy suggestions replan the whole Trip, so they follow the same rule.
+   - Each assignment comes back with `suggestions: []`.
+3. `suggest`, per assigned Item (`src/features/trips/suggestions.ts`): fills `suggestions` relative to the assigned option (which, after #18, need not be the cheapest).
+
+An engine Item is `{ itemId, kind, quantity, productListings, fallbackListings }`, built by `toEngineItem` in `trips.ts`:
+
+- `productListings` comes from `productListings(db, listingId)` in `src/features/catalogue/products.ts`: the Listings of the Item's Product (`findListingsOfProducts` on `listing.productId`) at every Store that still sells it. A Store brand Listing has no Product, so it is just that Listing.
+- `fallbackListings` is `productListings` of the Item's fallback Product, or empty when it has none.
+- A Store brand item gets only its own Listing at its own Store (while sold), and no fallback.
+- `otherPackSizeListings` and `rejectedSuggestions` (ids) feed the `suggest` stage. `withSuggestionInputs` in `trips.ts` adds them, and applies accepted Upsize suggestions to `productListings`.
+
+Where the remaining tickets slot in:
+
+| ticket | change |
+|---|---|
+| #18 Store assignment rules | done: `PlanInput.rules` (move threshold, Store cap) from the settings; `assignStores` picks the Trip's Stores, reasons `'move_threshold'` / `'store_cap'` |
+| #19 rejections and exclusions | done: `PlanInput.excludedStores` and `EngineItem.rejectedListingIds`, dropped in `compareItem` before ranking. Stored in `trip_rejected_options` / `trip_excluded_stores` |
+| #23 multi-buy Offer suggestions | done: the `multibuy` kind in `suggestions.ts` (see Suggestions) |
+| #20 Upsize suggestions | done: the `suggest` stage (see Suggestions) |
+| #21 hand-entered prices | done; #33 made them run in parallel to fetched prices: the option is priced with the freshest non-stale one (`atComparisonPrice`, see Hand-entered prices) |
+| #22 Offers | done: `PlanInput.offers`; every option carries its `offer` (see Offers). Upsize suggestion options are priced with running Offers too |
+
+### Suggestions
+
+A suggestion proposes buying an Item another way that saves money. Each has a stable `id`, `<kind>-<subject>`. Accepting one is stored on the Trip (`trip_accepted_suggestions`) and changes only that Trip. Rejecting one is remembered on the Item (`item_rejected_suggestions`, `src/features/list/rejected-suggestions.ts`): the engine never makes a suggestion with that id for that Item again, until the Item's rejections are reset. A bought Item leaves the List, and adding the same Product again makes a new Item row, so a rejection counts for every Item row, past or present, with the same chosen Listing.
+
+**Upsize suggestion** (`kind: 'upsize'`, id `upsize-<productId>`). For a compared Item whose assigned option is its chosen Product (not a fallback, not a Store brand item), with a known Pack size: a Listing of another Product with the same `good_key` and a larger Pack size in the same unit is suggested when its Unit price is at least 15% lower (`SUGGESTION_MIN_UNIT_PRICE_DROP`) and it saves at least €0.50 (`SUGGESTION_MIN_SAVINGS_CENTS`). Both are computed on Effective prices for the Item's quantity. `savingsCents` is what the same amount would cost at the assigned option's Unit price, minus the larger pack's Effective price. When several qualify, the one saving most is suggested. The suggested option is what the Trip would assign if the larger Product replaced the Item's own (`atProduct` in `planTrip`, a replan of the whole Trip), so it respects the Trip's excluded Stores, rejected options and Store cap, and is not suggested when taking it would leave another Item unbuyable or the Item itself not matched. Accepting it makes the larger Product the one compared across Stores for this Trip (the quantity stays the same, and rejections and Store exclusions still apply); the List keeps the Item's own Product. A rejection is per larger Product, so an even larger pack can still be suggested.
+
+**Multi-buy Offer suggestion** (`kind: 'multibuy'`, id `multibuy-<quantity>`). For an assigned Item (Store brand items included, fallbacks not): each running multi-buy Offer (not `straight_price`) on its Product gives the next quantity above the Item's that completes a group. The engine replans the Trip with that quantity, and suggests it when the Item then gets a multi-buy Offer, costs at least 15% less per item than now and saves at least €0.50 over buying that many at today's price each. So the suggested `option` (possibly at another Store) is what accepting gives, within the Store rules, rejections and exclusions. `quantity` on a suggestion is how many it buys. Accepting raises the Trip's quantity of the Item (`trip_items.quantity`); the List is unchanged. A rejection is per quantity: it holds for later Offers and any Store, and a larger bundle can still be suggested.
+
+### Usual price and On Offer
+
+Every option in Validation, suggestions and Store lists included, has `priceStatus: 'normal' | 'on_offer'` and `usualPriceCents` (#29). It is judged against Price history, which holds shelf prices without Offers (Baseline catalogue, Connectors and hand-entered prices alike):
+
+- **Usual price** (`usualPriceCents` in `price-history.ts`): the median of the Listing's points from the 56 days before today; of an even number, the lower middle one. Today's point is left out, since it is the price being judged. Without earlier points it is the current shelf price.
+- **On Offer** (`price-status.ts`): one item, at the quantity bought (Effective price / quantity), costs at least 5% (`ON_OFFER_MIN_DROP_PERCENT`) less than the usual price. Otherwise it is at the Usual price (`normal`).
+
+So the `offer` field alone does not decide it. An Offer that only brings a raised shelf price back to usual is normal, as is a multi-buy Offer the quantity does not reach (1+1 for one). A price drop with no known Offer (a Store without a Connector) is on Offer. A permanent price cut therefore also reads as on Offer until the median catches up, after about 4 weeks of daily points. A confirmed Trip judges its frozen prices as of the day it was confirmed.
+
+### Hand-entered prices
+
+Vomar has no Connector (ADR-0001), and the Baseline catalogue has little of its range (Checkjebon's Vomar data is small and may not be updated), so the shopper can type in Vomar's price for a Product. A hand-entered price runs in parallel to the fetched price (#33): it never replaces or blocks it, and entering one never changes the other. On the Trip page, a draft Item shows "Enter Vomar price" (or "Update Vomar price"). Code: `src/features/hand-entered-prices/`, with the price rules in `src/features/catalogue/parallel-prices.ts`.
+
+| request | does |
+|---|---|
+| `POST /api/hand-entered-prices` `{ listingId, store: 'vomar', priceCents }` | enters, or replaces, the Store's hand-entered price for the Product of `listingId` (any Listing of it), whether or not the Store has a real Listing of it. 201 with the price. 400 for another Store, a price that is not 1-100000 whole cents, an unknown Listing or a Store brand Listing |
+| `GET /api/hand-entered-prices` | `{ prices: [{ listingId, attachedListingId, productId, store, name, packSize, unitPrice, priceCents, enteredAt, stale }] }`. `attachedListingId` is the Store's real Listing that shows the price next to its fetched one, or null while there is none |
+
+**Data model.** A hand-entered price belongs to the Product at a Store, never to a real Listing: one per Product and Store, kept as a placeholder Listing row (`store_listing_id` `hand:<productId>`, `price_cents` and `updated_at` = the price and when it was entered; `upsertHandEnteredListing` in `listings.ts`). There is no extra table and no schema change for #33: prices entered before it are already in this shape, so nothing is migrated and nothing is lost (a Product's hand-entered price is the placeholder whatever else the Store later gains).
+
+- While the Store has no real Listing of the Product, the placeholder is the Product's Listing at that Store and the only option there (`handEntered: true` on the Listing, `prices.fetched` null).
+- When a real Listing of the Product at that Store exists (a later catalogue import, matched to the Product), it shows both prices: `Listing.prices = { fetched, handEntered }`, the second read from the placeholder by Product and Store (`soldListingsOf` in `products.ts`). The placeholder then drops out of option building, so there is one option per Product and Store. This works because Matching and the review queue ignore placeholders when deciding whether a Product already has a Listing at a Store, so the real Listing joins the same Product instead of founding a duplicate. If the real Listing is later dropped from the catalogue, the placeholder is the option again.
+- The placeholder is never refreshed, matched or searched, and never leaves because of an import. It also records Price history points of its own.
+
+**What the Trip shows.** Every option carries `prices: { fetched, handEntered }`, each `{ priceCents, at, stale }` or null (`at` is ISO 8601: when a source last saw the fetched price, when the shopper typed the hand-entered one). `priceCents`, `unitPrice` and `effectivePriceCents` are of the price compared; `handEntered` says it is the hand-entered one and `stale` says the compared price is stale. The Trip page lists both prices under the option, with the compared one marked, whenever a hand-entered price exists or the compared price is stale. A confirmed Trip keeps its frozen price; which of the two it was is recognised by value.
+
+**Staleness and which price is compared** (`atComparisonPrice`, by the injected clock):
+
+- A price is stale more than 14 days (`STALE_AFTER_DAYS`) after its date. Hand-entered: the day it was typed (typing it again makes it fresh). Fetched: the last time a price source saw the Listing (`listings.updated_at`, moved by a Baseline import, daily Offer fetch or live refresh).
+- Comparison uses the freshest price that is not stale. When both are stale it still compares, with the freshest, and flags it `stale`. A tie goes to the fetched price. With one price only, that one is used, stale or not.
+- Consequence: a hand-entered price wins only until the next import or refresh of the real Listing makes the fetched price newer. After that the fetched price is compared, even if the shopper typed in a different price because the Store's data is wrong. Entering it again after the next import makes it the freshest again.
+
+**What a fetched price's date really is (investigated for #33).** Price history holds one point per Listing per day, written on every import or refresh whether or not the price changed, and `baseline_imports` only records when we imported. So both only say when we last looked, not when the Store last changed the price. The Checkjebon file has no date field and no per-product timestamp (research notes: "use the commit date"); its own update date would have to come from the GitHub API (commit date of `data/supermarkets.json`, commits are not daily) or from the ETag (a content hash: it shows the file changed, not when). The raw file host's `Last-Modified` was not relied on. Using those means an extra request in the Baseline price source and a new field on `SourceListing` or `PriceSource`, so the simplest sound rule is used instead: the fetched date is the last time we saw the Listing.
+- Limit: if Checkjebon's Vomar data is frozen (the file is re-published but Vomar's entries do not change), a successful import still makes those prices look fresh, so they are not flagged stale and they beat an older hand-entered price. The fix would be the source's own date as above.
+
+### Settings
+
+Page: `public/settings.html` (the Settings tab). Code: `src/features/settings/`. Validation reads them every time a draft Trip is planned, so a change shows on the next Validation or reload of a draft.
+
+| request | does |
+|---|---|
+| `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 3, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' }` |
+| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5 (default 3), `homeBranches` see below, `ntfyServerUrl` and `ntfyTopic` see Watches and alerts (ntfy push) |
+
+`homeBranches` holds the Home branch per Store as free text, e.g. `{ "dirk": "3026 Amsterdam Sierplein" }` (Store codes as keys, at most 100 characters each). A change replaces the whole map, and a blank entry clears that Store. **It is for display only: no price depends on it** (AH prices are national; Dirk prices are not branch-specific, see Dirk Connector).
+
+To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with its default and a `parse` that validates a new value. The `settings` table is key → JSON value and only holds changed values, so no migration or route is needed. Read settings with `getSettings(db)`.
+
+### Removing an Item from the Trip
+
+`DELETE /api/trips/:id/items/:itemId` (#42) takes an unticked Item off the open Trip, draft or confirmed, and off the List; it returns the Trip. 409 for a ticked Item (untick it first) or a closed Trip; 404 when it is not on the Trip. The Trip page has a Remove button on each best option and unticked Store list row.
+
+### Re-checking prices
+
+Validate today, shop tomorrow (#39): "Re-check prices" on the Trip page calls `POST /api/trips/:id/recheck`. On a confirmed Trip it refreshes live prices and Offers for the unticked Items and plans them again, exactly like Extend with every unticked Item replanned (`extendTrip(deps, id, { repriceAll: true })`): the Trip's Stores and main Store stand, ticked Items keep what they were ticked as. On a draft it refreshes live and returns the replanned draft. A closed Trip answers 409.
+
+The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37). The List page's "+ same item at another Store" picks a Listing from search and links it to the Item's Product (`POST /api/matches/link`, #45).
+
+Every page's nav shows the List's size, the open Trip's state (draft / shopping) and the Matches to review in scope `mine` (`public/banner.js`, #44); the Trip page shows a state line ("Shopping · 3 of 8 ticked · 2 Stores"). Pages and scripts are served with `Cache-Control: no-cache` (`src/server.ts`), so the browser always revalidates them.
+
+### Live refresh
+
+`refreshListingsLive` (`src/features/trips/live-refresh.ts`) runs before Validation plans the Trip: every Connector at once calls `refreshFromConnector` with the Listings of the List's Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with; no hand-entered prices). A Connector that throws, or has not answered within 10 s (`LIVE_REFRESH_TIMEOUT_MS`; `deps.liveRefreshTimeoutMs` in tests), writes nothing: Validation carries on with the last known prices and never fails because of a Store. Failed Stores are marked "Connector broken" (see Connectors).
+
+## Offers
+
+Code: `src/features/offers/`. GLOSSARY: Offer, Effective price, Connector.
+
+### The Offer model
+
+A Connector returns `SourceOffer`s (`src/price-sources/price-source.ts`):
+
+| field | meaning |
+|---|---|
+| `listing` | `{ store, storeListingId }` of the Listing it applies to |
+| `mechanism` | one of four kinds, below |
+| `description` | the Store's own short text, shown as is: `1+1 gratis`, `2e halve prijs`, `2 voor 3.79` |
+| `validFrom`, `validUntil` | first and last day, `YYYY-MM-DD` in Europe/Amsterdam, both inclusive |
+| `loyaltyCard` | `'bonuskaart'`, `'lidl_plus'` or `null`. The household carries both, so tagged Offers count |
+
+| `mechanism.kind` | fields | covers |
+|---|---|---|
+| `straight_price` | `priceCents` (one item) | "voor 1.49", "25% korting", "€1 korting", any single-item promo price. The Connector works out the price |
+| `n_plus_m_free` | `buy`, `free` | "1+1 gratis", "2+1 gratis", "2+3 gratis" |
+| `nth_item_percent_off` | `nth`, `percentOff` | "2e halve prijs" (`nth: 2, percentOff: 50`) |
+| `n_for_price` | `count`, `priceCents` (all `count` together) | "2 voor 3.79" |
+
+Personal and account-based offers are never returned. A Connector leaves out anything that is not a price reduction in the shop: online-only promotions, permanent multipack prices, labels.
+
+### Effective price
+
+`effectivePriceCents(listing, quantity, offer)` in `src/features/trips/effective-price.ts` works only on the `mechanism`, so a new Connector needs only a mapping. It is what the till charges for exactly the Item's quantity at the shelf price `listing.priceCents`:
+
+- `straight_price`: quantity × promo price.
+- `n_plus_m_free`: each full group of `buy + free` costs `buy` items; the rest pay shelf price. 1+1 for one item costs the shelf price (the free one is not counted: a multi-buy suggestion proposes taking it, see Suggestions).
+- `nth_item_percent_off`: every `nth` item is `percentOff` cheaper; the total is rounded to the nearest cent once (2 × €2.29 at 2e halve prijs = €3.44).
+- `n_for_price`: each full bundle costs `priceCents`; the rest pay shelf price.
+
+If a Listing has more than one running Offer, the one cheapest for the quantity is used.
+
+### Storage and the daily Offer fetch
+
+- `offers` table: one row per Offer, mechanism as JSON. `runningOffers(db, clock)` / `runningOffersByListing` (`offers.ts`) return only Offers whose window contains today's household day by the injected clock, so expired Offers are ignored without being deleted.
+- `refreshFromConnector(deps, connector, refs)` (`connector-refresh.ts`): for the refs at the Connector's Store, calls `fetchListings(refs)` then `fetchOffers(refs)`, then in one transaction upserts each Listing at its fetched price, records it as the day's Price history point (latest wins, as for the import), and replaces those Listings' Offers with the ones returned. A Connector that throws writes nothing.
+- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer, push }` (`watchedOnOffer`, `push` and the extra fetching of Watched Products: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
+- `GET /api/offers`: `{ offers: [{ listingId, store, name, priceCents, description, mechanism, validFrom, validUntil, loyaltyCard }] }`, the Offers running today, by Listing id.
+
+The fetch runs daily at 08:30, after the import (see Daily jobs).
+
+## Watches and alerts
+
+Code: `src/features/watches/`. GLOSSARY: Watch. In the app: "+ Watch" / "stop" on each Item of the List page, the Watch tab (`public/watches.html`: Watched Products, those on Offer first with links to the Offers), and the banner "N of your Items are on Offer this week" on every page (`public/banner.js`).
+
+| request | does |
+|---|---|
+| `PUT /api/watches/:listingId` `{ watched }` | watches, or stops watching, the Product of that Listing (e.g. an Item's). 404 for an unknown Listing, 400 without a boolean `watched` |
+| `GET /api/watches` | `{ watches }`: every Watched Product, by name |
+| `GET /api/watches/on-offer` | `{ count, products }`: the Watched Products on Offer today; what the banner shows |
+
+A Watched Product is `{ listingId, productId, name, sizeText, source: 'manual' | 'automatic', itemIds, offers }`. Each of `offers` is an Offer running today on one of the Product's Listings (any Store), with that Listing's `listingId`, `store`, `name`, `priceCents` (shelf price) and `url`.
+
+- A Watch is on the Product (a Store brand Listing: on itself), not on the Item row, so it survives the Item being bought or removed.
+- **Automatic**: the Product was bought (`listPurchases`) on at least 2 Trips, ticked off in the last 8 weeks. It is worked out on each read, not stored, so it lapses when the Product is no longer bought that often.
+- **By hand**: only these decisions are stored (`watches`, keyed on a Listing of the Product). Off beats automatic and stays off until the shopper watches it again.
+- **Alert evaluation** is `watchedProductsOnOffer(db, now)` (`watches.ts`). It only reads, so it is idempotent. `fetchOffersDaily` runs it after the Connectors, returns it as `watchedOnOffer` and sends the ntfy push for it.
+- The daily Offer fetch also asks about Watched Products no Item names (e.g. a bigger pack bought through an Upsize suggestion).
+
+### ntfy push
+
+After the daily Offer fetch, Watched Products on Offer are pushed through [ntfy](https://ntfy.sh) (`offer-push.ts`). Set `ntfyServerUrl` (an http(s) address, e.g. `https://ntfy.sh` or your own server) and `ntfyTopic` (letters, digits, `-`, `_`) on the Settings page, and subscribe to the topic in the ntfy app. The push is off while either is blank. On a public server anyone who knows the topic can read it, so choose one that is hard to guess. Servers that require an access token are not supported.
+
+- One message per run, `POST <server>/<topic>`: the title is "N Watched Products on Offer", then a line per Product with Store, Offer text and last day. A very long one ends with "and N more: see the app".
+- **Not re-sent**: only Offers not pushed before are listed (`pushed_offers`). An Offer is the same one while its Listing, validity window and mechanism are, so next week's Offer or new terms are pushed again.
+- **Failures** never fail the fetch. `push` in the result is `{ status: 'sent', products } | { status: 'disabled' } | { status: 'nothing_new' } | { status: 'failed', error }`. A failed push records nothing, so the next run (the next morning, or `npm run fetch:offers` by hand) sends the Offers still running then. The CLI logs it and exits 0.
+- Tests publish to a fake ntfy server on a loopback port (`test/support/fake-ntfy.ts`).
+
+## Connectors
+
+A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<store>/`. #26 Jumbo, #27 Dirk and #28 Lidl follow the AH Connector:
+
+1. **`<store>-parser.ts`, pure.** Raw response text in, `{ listings: SourceListing[], offers: SourceOffer[] }` out. Map the Store's promotions onto the four mechanisms here, and nowhere else. Use the Store's structured fields where it has them, not display text. Use the same `storeListingId` the Baseline catalogue derives for that Store (see the price source interface), so the Connector updates the Listing already there instead of adding a second one. If the Store describes goods less precisely than the catalogue, set `keepsCatalogueDetails`. Tested on recordings (Seam 2), including one with an Offer.
+2. **`<store>-connector.ts`, HTTP.** `class XConnector implements Connector`, with `store`. Every request goes through one `PoliteHttp` per Connector, passed in through the constructor (default `new PoliteHttp()`). It sends one request at a time, at least 1 s apart, over a plain connection: no proxies, nothing that gets around bot protection. The one exception is Jumbo, which sends the website's own client headers and nothing else (ADR-0005). Tested with a fake `fetch` answering recordings.
+3. **`fetchListings(refs)` then `fetchOffers(refs)`** are called back to back for the same refs by `refreshFromConnector`. If one response carries both (as at AH; likely at Dirk, Jumbo and Lidl too), keep it in `fetchListings` and use it up in the next `fetchOffers` for the same refs, so a refresh costs one request per batch. Ignore refs of other Stores and ids that aren't yours. Return only what was asked for.
+4. **`healthCheck()`**: one cheap real request (#25).
+5. **Wire it** into `connectors` in `productionDeps()` (`src/config.ts`). The daily Offer fetch and live refresh then include it with no other change.
+
+A Connector signals failure by throwing; it never returns partial data to hide one. `PoliteHttp` aborts a request unanswered after 8 s.
+
+### "Connector broken" status
+
+One status per Store, in `src/features/connector-status/connector-status.ts` (table `broken_connectors`, a row meaning broken):
+
+| function | does |
+|---|---|
+| `markConnectorBroken(db, store, error, at)` | sets it; `since` stays at the first failure, `error` is the latest |
+| `markConnectorWorking(db, store)` | clears it |
+| `brokenConnectors(db)` | `[{ store: { code, name }, since, error }]`, in Store order |
+
+`refreshFromConnector` sets it on failure and clears it on success, so the daily Offer fetch and live refresh both do; a refresh with no Listings at that Store changes nothing. The daily health check uses the same two functions (below).
+
+- `GET /api/connectors`: `{ broken: [...] }`.
+- Every Trip carries `brokenConnectors`, shown as a warning on the Trip page. Every other page loads `banner.js`, which warns from `GET /api/connectors`.
+- Every option of a Trip carries `priceFrom`: while its Store is broken, the household day (`YYYY-MM-DD`) its price was last seen, shown as "price from <date>"; otherwise `null`. Confirming the Trip freezes it with the price.
+
+### Daily health check
+
+`checkConnectorHealth(deps)` (`src/features/connector-status/health-check.ts`) calls each Connector's `healthCheck()` in turn, 30 s apart (`HEALTH_CHECK_STAGGER_MS`; `deps.sleep` in tests). A failed check, or one that throws, sets "Connector broken" and a successful one clears it. Every Connector in `deps.priceSources.connectors` is included. Run it with `POST /api/connectors/health-check` (`{ connectors: [{ store, ok: true } | { store, ok: false, error }] }`) or `npm run check:connectors` (exit code 1 if any failed). The tests never run the live check.
+
+It runs daily at 07:00 (see Daily jobs). A failed check is not retried (a Store that is down would be asked again and again); tomorrow's run, the daily Offer fetch and any live refresh clear "Connector broken" once the Store answers.
+
+### AH Connector
+
+`src/price-sources/ah/`. AH mobile API (`api.ah.nl`); reference gwillem/appie-go.
+
+- **Token**: `POST /mobile-auth/v1/auth/token/anonymous` with `{"clientId":"appie-ios"}`, sent with the AH app's headers (`ah-connector.ts`). It is kept in memory and replaced once on a 401 (it lasts about 7 days). Anonymous means national prices and national Bonus only, never personal Bonus.
+- **Listings and Offers**: `GET /mobile-services/product/search/v2/products?ids=…&sortOn=INPUT_PRODUCT_IDS`, 50 ids per request. `storeListingId` is `wi<webshopId>`, as in the Baseline catalogue. AH's Bonus pages list groups without product ids, so `fetchListings()` and `fetchOffers()` without refs return nothing.
+- **Search**: `GET /mobile-services/product/search/v2?query=…`, without sponsored products.
+- **Health check**: a new token, then product 3834; ok if it has a `priceBeforeBonus`.
+- **Prices**: the Listing's price is `priceBeforeBonus` (the shelf price, always present). `currentPrice` is set only when a Bonus changes the single-item price, and is **null for multi-buy Bonuses** (1+1, 2e halve prijs, 2 voor €X), which is why the Effective price is computed. The Unit price comes from `salesUnitSize`, as for every Store, not from `unitPriceDescription`, which is null on some Bonuses.
+- **Mechanism**: read from `discountLabels[].code`, not from the `bonusMechanism` text, whose casing and wording vary: `DISCOUNT_X_PLUS_Y_FREE` (`count`, `freeCount`), `DISCOUNT_ONE_HALF_PRICE` (`count`), `DISCOUNT_X_FOR_Y` (`count`, `price`), `DISCOUNT_FIXED_PRICE` (`price`), `DISCOUNT_PERCENTAGE` and `DISCOUNT_AMOUNT` (`currentPrice`, or computed), `DISCOUNT_BONUS` (`currentPrice`). Only `promotionType: NATIONAL` counts. Online-only bundles (`DISCOUNT_BUNDLE`, `AHONLINE`), permanent "volume voordeel" multipacks (`DISCOUNT_BUNDLE_BULK`, until 2999-12-31) and `Feestfavoriet` are not Offers. Every AH Offer is tagged `bonuskaart`.
+- Recordings: `test/recordings/ah-*.json` (week 50, 2026). `ah-search-n-voor-x.json` includes sponsored products.
+
+### Dirk Connector
+
+`src/price-sources/dirk/`. The GraphQL gateway behind dirk.nl (`POST https://web-gateway.dirk.nl/graphql`). No API key or token; requests carry the site's `Origin` and a User-Agent naming this app.
+
+**Dirk prices are not branch-specific.** They do not follow the Dirk Home branch in the settings, which is only kept for display. Every request prices with `storeId: 66`, the id the dirk.nl website itself uses for everyone. That id is not a branch number, and no mapping from the 137 branches to price ids is known. Asking with a real branch number does not give that branch's prices: on 2026-12-08, `3026` (and `36`, `1`) answered default list prices without any Offer; on 2026-12-09, `3026` answered `null` for every product (`test/recordings/dirk-products-branch-number.json`). So a price or Offer at your own branch can differ from what the app shows. If a real mapping turns up, `DIRK_PRICE_STORE_ID` in `dirk-connector.ts` is the one place to change.
+
+- **Listings and Offers**: `products(storeId: 66, productIds: […])`, 50 ids per request. `storeListingId` is the `productId`, as in the Baseline catalogue. Ask one `products` field per request: aliasing several returned only `null`s.
+- **Prices**: the Listing's price is `normalPrice`. `offerPrice` is 0 without an Offer.
+- **Mechanism**: always `straight_price` at `offerPrice` (no multi-buys seen in Dirk's folder). The window is that of the folder offer (`offers[]`, Wednesday to Tuesday); the description is its banner and price (`STUNTPRIJS voor 0.89`). No loyalty card.
+- **Without refs**: `fetchListings()` and `fetchOffers()` return nothing; the app only refreshes Listings it knows.
+- **Search**: `searchProducts`, without products that have no `productAssortment`.
+- **Health check**: product 93179; ok if it has a price.
+- Recordings: `test/recordings/dirk-*.json` (`dirk-branch-prices.json`: week of 2026-12-02, store 66).
+
+### Jumbo Connector
+
+`src/price-sources/jumbo/`. The mobile API is gone, so this uses the website's GraphQL API (`POST https://www.jumbo.com/api/graphql`) with the web client's Apollo headers (`apollographql-client-name: JUMBO_WEB-search`, `apollographql-client-version: master`) and a User-Agent naming this app. That deviates from ADR-0001's no-bot-protection rule: **read `docs/adr/0005-jumbo-via-website-api-with-client-headers.md`** for exactly what is sent, what is still refused, and how to revert (remove it from `productionDeps()`). If Jumbo answers with a block or challenge, the Connector fails and the Store shows as broken; nothing escalates.
+
+- **Listings and Offers**: aliased `product(sku)` fields, up to 20 per request. `storeListingId` is the `sku` (`698702PAK`), as in the Baseline catalogue. A sku Jumbo does not know comes back `null` and is left out.
+- **Search**: `searchProducts(input: {searchType: "keyword", searchTerms, offSet: 0})`, first page only (about 40 products).
+- **Prices**: euro cents. The Listing's price is `price.price` (regular). `price.promoPrice` is the price of one item during a price promotion, null for multi-buys. `packSizeDisplay` is the size and is often null (it is then in the name).
+- **Mechanism**: from `promotions[].tags[].text`, the only description Jumbo gives (`volumeDiscounts` was empty on every recorded promotion): `N+M gratis` is `n_plus_m_free`, `Ne halve prijs` is `nth_item_percent_off` (50%), `N voor X,XX` is `n_for_price`; otherwise a `promoPrice` below the regular price is `straight_price` (`25% korting`, `€ korting`). The window comes from `start`/`end` (day, Dutch month name, year). Not Offers: delivery deals (`Gratis bezorging`, `€ 3,00 bezorgkorting`) and anything tagged `Alleen online`. No loyalty card.
+- **Without refs**: `fetchListings()` and `fetchOffers()` return nothing.
+- **Health check**: the search `halfvolle melk`; ok if it returns products.
+- **Not done**: no EAN (it would cost a request per product), so Jumbo Listings match on name and size only.
+- Recordings: `test/recordings/jumbo-*.json`, trimmed from live responses of 2026-12-09 (`jumbo-search.json`, `jumbo-products.json`, `jumbo-graphql-error.json`). `Ne halve prijs` was not seen live; its test edits a recording's tag text.
+
+### Lidl Connector
+
+`src/price-sources/lidl/`. Lidl sells no groceries online and publishes no price list, so the Connector is the weekly offers page (`https://www.lidl.nl/c/store/aanbiedingen/a10008785`, needs a Dutch IP) and nothing more. One request gets the whole page; each product card carries its data as JSON in a `data-grid-data` attribute. A Lidl Listing that is not on the page keeps its Baseline catalogue price and has no Offer: that is not a failure.
+
+- **Attaching to Listings**: by article number only. A card's `ians` are Lidl's article numbers, and the Baseline catalogue's Lidl ids (via boodschaapje.nl) are those same numbers. Nothing is attached by name, so ADR-0002 is untouched. A card whose number the catalogue lacks attaches to nothing. Of the 59 cards recorded on 2026-12-09, 49 attach to the 2026-12-08 catalogue, and 27 of the 32 cards with an Offer (21 Lidl Plus, 6 for everyone).
+- **Names and sizes**: the card's title can drop the variant (`Gerardus bier` for the Tripel), so the catalogue's name is kept (`SourceListing.keepsCatalogueDetails`). Lidl's Pack size replaces the catalogue's, which is often wrong (a 6-pack listed as `0.33 L`); when the card has no readable size the known one stays. The next Baseline catalogue import brings its own size back until the Offer fetch runs again, and Matches made on a wrong catalogue size are not revisited.
+- **Offers** (all `straight_price`): `currentLidlPlusPrice` and announced `futureLidlPlusPrices`, tagged `lidl_plus`; and a `currentPrice` with a struck-through price and an end date, untagged. A price of the week without a struck-through price (`Actie`, `4-pack`) updates the Listing's price but is not an Offer. An Offer's window is the days both the price and the card's time in the shops (`storeStartDate`/`storeEndDate`) cover.
+- **Search**: none. Lidl's `robots.txt` disallows `*search?q=*`. Product pages (which carry an EAN) are not fetched.
+- **Health check**: the offers page answers with at least one product card. A page without cards also fails a fetch, so a changed format never wipes the stored Offers.
+- Recording: `test/recordings/lidl-aanbiedingen.html`, 7 of the page's cards, each verbatim.
+
+
+## Known limits
+
+Behaviour that is understood and left as it is, until the owner decides otherwise.
+
+- **Lidl Pack size (#28).** On 11 of the 49 recorded Lidl cards, the Pack size differs from the catalogue's. The Connector's size replaces the catalogue's, but Matches made on a wrong catalogue size are not revisited, and each Baseline catalogue import brings the catalogue size back until the next Offer fetch.
+- **Lidl "price of the week" with no struck-through price (#29).** Such a price is recorded as the Listing's price, so it also enters Price history, and a week of it can pull the Usual price down. The page gives no field that tells it from a normal shelf price (`Actie`, `4-pack` and `1 kilo` labels are not reliable enough to act on), so this is not filtered. An Offer with no history is judged against the shelf price and is On Offer only when the Effective price is at least 5% below it.
+- **Offers on the shelf, not only on the List.** Daily Offer fetch and live refresh ask about the chosen and fallback Products and, for Upsize suggestions, other Pack sizes of the same good; any other Listing keeps yesterday's price.
+- **Dirk and Home branch (#27).** Dirk prices are national, not for the Home branch.
+- **Online vs in-store prices.** Every price here comes from a chain's website or app, or from a third-party copy of it (Checkjebon), not from the shelf. Jumbo is documented (Consumentenbond, 2018 and 2020) as using several price levels per branch, also online, so its price may not match your branch. Lidl Plus prices need the Lidl Plus app. Dirk says it has no card or app prices and the site prices every user at one internal store id (66), but whether branches differ is unknown. For AH no difference in regular prices was found, but some Bonus items are store-only, some bundles are online-only (`AHONLINE`), and Bonus prices need the Bonus card. For Vomar nothing could be checked. Checkjebon may also be stale: issue #24 reports Dirk and Vomar unchanged from July to September 2026 and Lidl unchanged from September to November 2026, which the research could not verify. See [docs/research/online-vs-store-prices.md](docs/research/online-vs-store-prices.md).

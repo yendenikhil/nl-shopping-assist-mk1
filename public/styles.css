@@ -1,0 +1,585 @@
+/* Shared styles for every page. Phone first: one column, large tap targets. */
+:root {
+  --accent: #1f7a4d;
+  --text: #1b1f1d;
+  --muted: #5f6b66;
+  --line: #e2e7e4;
+  --bg: #f6f8f7;
+  --card: #ffffff;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 1rem;
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  background: var(--accent);
+  color: #fff;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.topbar nav {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.topbar nav a {
+  color: #fff;
+  text-decoration: none;
+  opacity: 0.8;
+}
+
+.topbar nav a[aria-current='page'] {
+  opacity: 1;
+  font-weight: 600;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.search-bar input {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  font-size: 1.05rem; /* 16px+ stops iOS zooming on focus */
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+.status {
+  min-height: 1.2em;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.store {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 0.3rem 0.4rem;
+  border-radius: 0.4rem;
+  background: var(--line);
+}
+
+.store-ah { background: #d6ecff; color: #00539f; }
+.store-jumbo { background: #fff4c2; color: #6b5600; }
+.store-lidl { background: #ffe0e0; color: #a00000; }
+.store-dirk { background: #ffe3d1; color: #b3261e; }
+.store-vomar { background: #e3f1dc; color: #2c6e1f; }
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.size {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.offer {
+  display: block;
+  color: #b3261e;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.price {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.unit-price {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.unit-price.not-comparable {
+  font-style: italic;
+}
+
+/* Validation: Usual price or On Offer, judged against Price history (#29). */
+.price-status {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.price-status.on-offer {
+  color: #b3261e;
+  font-weight: 600;
+}
+
+/* Search: one Product sold at several Stores */
+.product-group {
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+}
+
+.product-name {
+  margin: 0 0.25rem 0.5rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* List page */
+.section-title {
+  margin: 1.5rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.result-button {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item {
+  grid-template-columns: 4.5rem 1fr auto auto;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.stepper button,
+.remove {
+  width: 2.5rem;
+  height: 2.5rem; /* comfortable tap target */
+  font-size: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+}
+
+.count {
+  min-width: 1.6rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.remove {
+  color: var(--muted);
+}
+
+.previously-added {
+  display: inline-block;
+  margin-top: 0.2rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.4rem;
+  background: #e3f1dc;
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+
+/* An Item's name is a button: tap it to swap the variant. */
+.swap {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 0.2em;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.link {
+  font: inherit;
+  padding: 0.25rem 0.1rem;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.search-bar.swapping input {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+}
+
+@media (max-width: 24rem) {
+  .item {
+    grid-template-columns: 1fr auto auto;
+  }
+  .item .store {
+    justify-self: start;
+  }
+  .item .name {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Trip page */
+.primary-button {
+  width: 100%;
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.primary-button:disabled {
+  opacity: 0.6;
+}
+
+.result-link {
+  grid-template-columns: 1fr auto;
+  color: inherit;
+  text-decoration: none;
+}
+
+.store-list-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.store-list-item {
+  grid-template-columns: 1fr auto;
+}
+
+/* A Store list Item being shopped: the whole row is the tick target. */
+.store-list-item.tickable {
+  grid-template-columns: auto 1fr auto;
+  cursor: pointer;
+}
+
+.store-list-item input[type='checkbox'] {
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.store-list-item.ticked .name {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.trip-total {
+  margin: 1rem 0 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* A hand-entered price more than 14 days old (#21). */
+.stale {
+  display: block;
+  color: #a35b00;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* "Connector broken" warning: the Store's prices are the last known ones. */
+.connector-broken {
+  margin: 0 0 0.5rem;
+  padding: 0.6rem 0.8rem;
+  color: #7a4300;
+  background: #fff4e0;
+  border: 1px solid #e8b45a;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Match review page */
+.review {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.review .result {
+  padding: 0.4rem 0;
+  border: 0;
+}
+
+.review-differences {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.review-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.review-button {
+  padding: 0.75rem;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 0.6rem;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.review-confirm {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.review-reject {
+  color: inherit;
+  background: var(--card);
+}
+
+.review-button:disabled {
+  opacity: 0.6;
+}
+
+/* Trip page: Stores for this Trip (#19). Tap a Store to exclude it; excluded ones are struck through. */
+.store-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.store-toggle {
+  min-width: 4.5rem;
+  min-height: 2.5rem; /* comfortable tap target */
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.store-toggle.excluded {
+  background: var(--line);
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* A suggestion (e.g. a bigger pack) under its Item on the Trip page (#20). */
+.suggestion {
+  grid-template-columns: 1fr auto;
+  background: #f1f8f4;
+  border-left: 3px solid var(--accent);
+}
+
+.suggestion-actions {
+  display: flex;
+  gap: 0.75rem;
+  white-space: nowrap;
+}
+
+/* Settings page */
+.settings-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.setting {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.8rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.setting input {
+  padding: 0.7rem 0.8rem;
+  font-size: 1.05rem; /* 16px+ stops iOS zooming on focus */
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+/* Watches (#30): the on-Offer banner on every page, and the Watch page. */
+.offer-banner {
+  display: block;
+  margin-bottom: 0.75rem;
+  padding: 0.8rem 1rem;
+  border-radius: 0.75rem;
+  background: #fff4c2;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.watch {
+  grid-template-columns: 1fr auto;
+}
+
+.watch .offer {
+  padding: 0.25rem 0;
+}
+
+/* Review feedback (#36-#41) */
+.primary-button.secondary {
+  color: var(--accent);
+  background: var(--card);
+  border: 1px solid var(--accent);
+}
+
+/* A product name linked to the Store's website. */
+.product-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 2px;
+}
+
+.price-age {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.price-age.live {
+  color: var(--accent);
+}
+
+/* Search: tick two results, then "Same item". */
+.result.with-pick {
+  grid-template-columns: auto auto 1fr auto;
+}
+
+.pick {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.same-item-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.75rem;
+  margin-top: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.same-item-bar .primary-button {
+  margin: 0;
+  width: auto;
+  flex: 1;
+}
+
+.same-item-bar[hidden] {
+  display: none;
+}
+
+/* Nav badges and Trip state (#44) */
+.nav-badge {
+  display: inline-block;
+  min-width: 1.2rem;
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2rem;
+  text-align: center;
+  color: var(--accent);
+  background: #fff;
+  border-radius: 0.6rem;
+}
+
+.nav-badge.alert {
+  color: #fff;
+  background: #b3261e;
+}
+
+.trip-state {
+  display: inline-block;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 0.4rem;
+  background: var(--line);
+}
+
+.trip-state.draft { background: #fff4c2; color: #6b5600; }
+.trip-state.shopping { background: #d9f0e3; color: var(--accent); }

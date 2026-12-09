@@ -1,0 +1,30 @@
+{
+  "name": "nl-shopping-assist",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.ts",
+    "start": "node src/server.ts",
+    "import:baseline": "node src/cli/import-baseline.ts",
+    "fetch:offers": "node src/cli/fetch-offers.ts",
+    "check:connectors": "node src/cli/check-connectors.ts",
+    "scheduler": "node src/cli/scheduler.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
