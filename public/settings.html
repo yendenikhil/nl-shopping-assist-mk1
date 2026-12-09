@@ -33,6 +33,28 @@
           <span class="size">The most Stores one Trip may use, Stores of Store brand items included.</span>
           <input id="store-cap" name="storeCap" type="number" inputmode="numeric" min="1" max="5" step="1" required />
         </label>
+        <h2 class="section-title">Home branches</h2>
+        <label class="setting">
+          <span class="name">AH</span>
+          <input data-home-branch="ah" type="text" maxlength="100" autocomplete="off" />
+        </label>
+        <label class="setting">
+          <span class="name">Jumbo</span>
+          <input data-home-branch="jumbo" type="text" maxlength="100" autocomplete="off" />
+        </label>
+        <label class="setting">
+          <span class="name">Lidl</span>
+          <input data-home-branch="lidl" type="text" maxlength="100" autocomplete="off" />
+        </label>
+        <label class="setting">
+          <span class="name">Dirk</span>
+          <span class="size">Branch number or name, for your reference. Dirk prices are not branch-specific.</span>
+          <input data-home-branch="dirk" type="text" maxlength="100" autocomplete="off" />
+        </label>
+        <label class="setting">
+          <span class="name">Vomar</span>
+          <input data-home-branch="vomar" type="text" maxlength="100" autocomplete="off" />
+        </label>
         <button type="submit" class="primary-button">Save</button>
       </form>
       <p id="settings-status" class="status" aria-live="polite"></p>

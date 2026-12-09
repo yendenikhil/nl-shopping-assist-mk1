@@ -51,6 +51,7 @@ src/
     polite-http.ts          the only HTTP client a Connector uses (one at a time, >= 1 s apart)
     checkjebon/             Baseline catalogue: parser + PriceSource implementation
     ah/                     AH Connector: ah-parser.ts (pure) + ah-connector.ts (HTTP)
+    dirk/                   Dirk Connector: dirk-parser.ts (pure) + dirk-connector.ts (HTTP)
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
@@ -305,7 +306,7 @@ Rejections and exclusions can only change a draft (409 once confirmed). They bel
 A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedAt, closedAt, items, notMatched, storeLists, totalCents, rejectedOptions, excludedStores }`:
 
 - `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there: `'cheapest'`, `'store_brand'`, `'move_threshold'` (a cheaper Store saves less than the move threshold) or `'store_cap'` (a cheaper Store is beyond the Store cap), and `options` are all options, best first. Each item also has `suggestions`, `{ id, kind, option, savingsCents }` per open suggestion (see Suggestions), and `acceptedSuggestions`, the ids accepted for this Trip, which `best` already reflects. Both are empty once the Trip is confirmed.
-- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale }`. `priceCents` and `unitPrice` are the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `stale` is true for a hand-entered price more than 14 days old (see Hand-entered prices).
+- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale }`. `priceCents` and `unitPrice` are the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `stale` is true for a hand-entered price more than 14 days old (see Hand-entered prices). `priceStatus` and `usualPriceCents` say whether it is a real deal (see Normal or on Offer).
 - `notMatched`: `{ itemId, name, quantity }` for each Item that no Store sells now, or that only a Store beyond the Store cap sells. The page links each one to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
 - `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option, ticked, tickedAt }], totalCents }`. It is empty while the Trip is a draft.
 - `rejectedOptions`: `{ itemId, listingId, store, name }` per rejected option, in the order rejected. `excludedStores`: `[{ code, name }]` in Store order.
@@ -354,6 +355,15 @@ A suggestion proposes buying an Item another way that saves money. Each has a st
 
 **Upsize suggestion** (`kind: 'upsize'`, id `upsize-<productId>`). For a compared Item whose assigned option is its chosen Product (not a fallback, not a Store brand item), with a known Pack size: a Listing of another Product with the same `good_key` and a larger Pack size in the same unit is suggested when its Unit price is at least 15% lower (`UPSIZE_MIN_UNIT_PRICE_DROP`) and it saves at least €0.50 (`UPSIZE_MIN_SAVINGS_CENTS`). Both are computed on Effective prices for the Item's quantity. `savingsCents` is what the same amount would cost at the assigned option's Unit price, minus the larger pack's Effective price. When several qualify, the one saving most is suggested, at any Store. Accepting it makes the larger Product the one compared across Stores for this Trip (the quantity stays the same, and rejections and Store exclusions still apply); the List keeps the Item's own Product. A rejection is per larger Product, so an even larger pack can still be suggested.
 
+### Normal or on Offer
+
+Every option in Validation, suggestions and Store lists included, has `priceStatus: 'normal' | 'on_offer'` and `usualPriceCents` (#29). It is judged against Price history, which holds shelf prices without Offers (Baseline catalogue, Connectors and hand-entered prices alike):
+
+- **Usual price** (`usualPriceCents` in `price-history.ts`): the median of the Listing's points from the 56 days before today; of an even number, the lower middle one. Today's point is left out, since it is the price being judged. Without earlier points it is the current shelf price.
+- **On Offer** (`price-status.ts`): one item, at the quantity bought (Effective price / quantity), costs at least 5% (`ON_OFFER_MIN_DROP_PERCENT`) less than the usual price. Otherwise it is normal.
+
+So the `offer` field alone does not decide it. An Offer that only brings a raised shelf price back to usual is normal, as is a multi-buy Offer the quantity does not reach (1+1 for one). A price drop with no known Offer (a Store without a Connector) is on Offer. A permanent price cut therefore also reads as on Offer until the median catches up, after about 4 weeks of daily points. A confirmed Trip judges its frozen prices as of the day it was confirmed.
+
 ### Hand-entered prices
 
 Vomar has no Connector (ADR-0001), and the Baseline catalogue has little of its range (Checkjebon's Vomar data is small and may not be updated), so the shopper can type in Vomar's price for a Product. On the Trip page, a draft Item with no Vomar catalogue price shows "Enter Vomar price" (or "Update Vomar price"). Code: `src/features/hand-entered-prices/`.
@@ -374,10 +384,12 @@ Page: `public/settings.html` (the Settings tab). Code: `src/features/settings/`.
 
 | request | does |
 |---|---|
-| `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 2 }` |
-| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5 |
+| `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 2, homeBranches: {} }` |
+| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5, `homeBranches` see below |
 
-To add a setting (Home branch #27, ntfy #31), add one entry to `SETTING_DEFINITIONS` in `settings.ts` with its default and a `parse` that validates a new value. The `settings` table is key → JSON value and only holds changed values, so no migration or route is needed. Read settings with `getSettings(db)`.
+`homeBranches` holds the Home branch per Store as free text, e.g. `{ "dirk": "3026 Amsterdam Sierplein" }` (Store codes as keys, at most 100 characters each). A change replaces the whole map, and a blank entry clears that Store. **It is for display only: no price depends on it** (AH prices are national; Dirk prices are not branch-specific, see Dirk Connector).
+
+To add a setting (ntfy #31), add one entry to `SETTING_DEFINITIONS` in `settings.ts` with its default and a `parse` that validates a new value. The `settings` table is key → JSON value and only holds changed values, so no migration or route is needed. Read settings with `getSettings(db)`.
 
 ### Live refresh
 
@@ -474,4 +486,18 @@ A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<
 - **Prices**: the Listing's price is `priceBeforeBonus` (the shelf price, always present). `currentPrice` is set only when a Bonus changes the single-item price, and is **null for multi-buy Bonuses** (1+1, 2e halve prijs, 2 voor €X), which is why the Effective price is computed. The Unit price comes from `salesUnitSize`, as for every Store, not from `unitPriceDescription`, which is null on some Bonuses.
 - **Mechanism**: read from `discountLabels[].code`, not from the `bonusMechanism` text, whose casing and wording vary: `DISCOUNT_X_PLUS_Y_FREE` (`count`, `freeCount`), `DISCOUNT_ONE_HALF_PRICE` (`count`), `DISCOUNT_X_FOR_Y` (`count`, `price`), `DISCOUNT_FIXED_PRICE` (`price`), `DISCOUNT_PERCENTAGE` and `DISCOUNT_AMOUNT` (`currentPrice`, or computed), `DISCOUNT_BONUS` (`currentPrice`). Only `promotionType: NATIONAL` counts. Online-only bundles (`DISCOUNT_BUNDLE`, `AHONLINE`), permanent "volume voordeel" multipacks (`DISCOUNT_BUNDLE_BULK`, until 2999-12-31) and `Feestfavoriet` are not Offers. Every AH Offer is tagged `bonuskaart`.
 - Recordings: `test/recordings/ah-*.json` (week 50, 2026). `ah-search-n-voor-x.json` includes sponsored products.
+
+### Dirk Connector
+
+`src/price-sources/dirk/`. The GraphQL gateway behind dirk.nl (`POST https://web-gateway.dirk.nl/graphql`). No API key or token; requests carry the site's `Origin` and a User-Agent naming this app.
+
+**Dirk prices are not branch-specific.** They do not follow the Dirk Home branch in the settings, which is only kept for display. Every request prices with `storeId: 66`, the id the dirk.nl website itself uses for everyone. That id is not a branch number, and no mapping from the 137 branches to price ids is known. Asking with a real branch number does not give that branch's prices: on 2026-12-08, `3026` (and `36`, `1`) answered default list prices without any Offer; on 2026-12-09, `3026` answered `null` for every product (`test/recordings/dirk-products-branch-number.json`). So a price or Offer at your own branch can differ from what the app shows. If a real mapping turns up, `DIRK_PRICE_STORE_ID` in `dirk-connector.ts` is the one place to change.
+
+- **Listings and Offers**: `products(storeId: 66, productIds: […])`, 50 ids per request. `storeListingId` is the `productId`, as in the Baseline catalogue. Ask one `products` field per request: aliasing several returned only `null`s.
+- **Prices**: the Listing's price is `normalPrice`. `offerPrice` is 0 without an Offer.
+- **Mechanism**: always `straight_price` at `offerPrice` (no multi-buys seen in Dirk's folder). The window is that of the folder offer (`offers[]`, Wednesday to Tuesday); the description is its banner and price (`STUNTPRIJS voor 0.89`). No loyalty card.
+- **Without refs**: `fetchListings()` and `fetchOffers()` return nothing; the app only refreshes Listings it knows.
+- **Search**: `searchProducts`, without products that have no `productAssortment`.
+- **Health check**: product 93179; ok if it has a price.
+- Recordings: `test/recordings/dirk-*.json` (`dirk-branch-prices.json`: week of 2026-12-02, store 66).
 

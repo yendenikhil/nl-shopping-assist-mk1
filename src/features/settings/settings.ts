@@ -1,11 +1,11 @@
 /**
  * Settings (spec: Persistence, "Settings"): the household's preferences, edited on the settings
  * page. Each setting is declared once in `SETTING_DEFINITIONS` with its default and how to parse
- * a new value; the `settings` table only holds values that were changed. To add a setting (Home
- * branch #27, ntfy #31), add one entry there: no migration, no new route.
+ * a new value; the `settings` table only holds values that were changed. To add a setting (ntfy
+ * #31), add one entry there: no migration, no new route.
  */
 import { transaction, type Database } from '../../db/database.ts';
-import { STORE_CODES } from '../../stores.ts';
+import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
 
 interface SettingDefinition<T> {
   default: T;
@@ -23,11 +23,39 @@ function wholeNumber(min: number, max: number, defaultValue: number): SettingDef
   };
 }
 
+/**
+ * The Home branch (GLOSSARY) the shopper typed per Store, e.g. `{ dirk: '3026 Amsterdam Sierplein' }`.
+ * A change replaces the whole map; a blank entry clears that Store.
+ */
+export type HomeBranches = Partial<Record<StoreCode, string>>;
+
+const MAX_HOME_BRANCH_LENGTH = 100;
+
+const homeBranches: SettingDefinition<HomeBranches> = {
+  default: {},
+  parse: (value) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return { ok: false, error: 'must be an object of Store code to branch' };
+    }
+    const branches: HomeBranches = {};
+    for (const [store, branch] of Object.entries(value)) {
+      if (!isStoreCode(store)) return { ok: false, error: `has an unknown Store ${store}` };
+      if (typeof branch !== 'string' || branch.trim().length > MAX_HOME_BRANCH_LENGTH) {
+        return { ok: false, error: `for ${store} must be text of at most ${MAX_HOME_BRANCH_LENGTH} characters` };
+      }
+      if (branch.trim()) branches[store] = branch.trim();
+    }
+    return { ok: true, value: branches };
+  },
+};
+
 export const SETTING_DEFINITIONS = {
   /** An Item only moves to another Store when that saves at least this many cents (€0.50). */
   moveThresholdCents: wholeNumber(0, 10_000, 50),
   /** The most Stores one Trip may use, Stores forced by Store brand items included. */
   storeCap: wholeNumber(1, STORE_CODES.length, 2),
+  /** Shown to the shopper only: no Connector prices by branch yet (README, "Dirk Connector"). */
+  homeBranches,
 };
 
 type Definitions = typeof SETTING_DEFINITIONS;
