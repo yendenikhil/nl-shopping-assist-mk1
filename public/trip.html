@@ -14,6 +14,7 @@
         <a href="/list.html">List</a>
         <a href="/trip.html" aria-current="page">Trip</a>
         <a href="/">Search</a>
+        <a href="/review.html">Review</a>
         <a href="/settings.html">Settings</a>
       </nav>
     </header>
@@ -33,10 +34,18 @@
         <ul id="options" class="results"></ul>
       </section>
 
+      <section id="choices-section" hidden>
+        <h2 class="section-title">Stores for this Trip</h2>
+        <p class="status">Exclude a Store to recalculate every Item without it.</p>
+        <div id="stores" class="store-toggles"></div>
+        <ul id="rejected" class="results"></ul>
+      </section>
+
       <div id="store-lists"></div>
 
       <p id="total" class="trip-total"></p>
       <button id="confirm" type="button" class="primary-button" hidden>Confirm Trip</button>
+      <button id="close" type="button" class="primary-button" hidden>Close Trip</button>
     </main>
 
     <script type="module" src="/trip.js"></script>
