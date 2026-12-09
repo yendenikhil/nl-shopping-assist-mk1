@@ -159,6 +159,8 @@ export interface RejectedOptionView {
 
 export class EmptyListError extends Error {}
 export class UnknownTripError extends Error {}
+/** A confirmed Trip is still open (being shopped), so the List cannot be validated again. */
+export class TripInProgressError extends Error {}
 export class TripNotDraftError extends Error {}
 /** The Item is not on the Trip. */
 export class UnknownTripItemError extends Error {}
@@ -169,11 +171,16 @@ export class UnknownSuggestionError extends Error {}
 
 /**
  * Validation: refreshes the List's prices live (best effort), then snapshots the List into a new
- * draft Trip. An earlier unconfirmed draft is discarded, so there is at most one draft.
+ * draft Trip. An earlier unconfirmed draft is discarded, so there is at most one draft, and
+ * a confirmed Trip that is not closed yet blocks Validation (`TripInProgressError`).
  */
 export async function validateList(deps: AppDeps): Promise<TripView> {
   const items = listItems(deps.db);
   if (items.length === 0) throw new EmptyListError('The List is empty');
+  // One live Trip at a time: a confirmed Trip being shopped must be closed first, so the latest
+  // Trip is never a new draft hiding the Store lists in use. Closing leaves unticked Items on the List.
+  const open = deps.db.prepare("SELECT id FROM trips WHERE status = 'confirmed' LIMIT 1").get() as { id: number } | undefined;
+  if (open) throw new TripInProgressError(`Trip ${open.id} is confirmed and still open: close it before validating the List again`);
 
   try {
     await refreshListingsLive(deps, listingRefsOf(deps.db, items));

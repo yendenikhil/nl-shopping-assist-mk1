@@ -17,6 +17,7 @@ import {
   TripNotDraftError,
   UnknownTripError,
   UnknownSuggestionError,
+  TripInProgressError,
   UnknownTripItemError,
   validateList,
 } from './trips.ts';
@@ -168,7 +169,7 @@ function errorResponse(error: unknown): Response {
     error instanceof UnknownSuggestionError) {
     return Response.json({ error: error.message }, { status: 404 });
   }
-  if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {
+  if (error instanceof EmptyListError || error instanceof TripInProgressError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {
     return Response.json({ error: error.message }, { status: 409 });
   }
   throw error;

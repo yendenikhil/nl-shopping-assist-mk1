@@ -203,6 +203,7 @@ describe('Rejections and exclusions belong to one Trip', () => {
     });
     await api.post(`/api/trips/${first.id}/excluded-stores`, { store: 'dirk' });
     await api.post(`/api/trips/${first.id}/confirm`);
+    await api.post(`/api/trips/${first.id}/close`);
 
     const next = (await api.post('/api/trips')).body;
 

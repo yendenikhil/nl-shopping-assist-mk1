@@ -205,7 +205,8 @@ describe('Deciding on a multi-buy Offer suggestion', () => {
     });
     const confirmed = await api.post(`/api/trips/${trip.id}/confirm`);
     expect(confirmed.body.storeLists[0].items[0]).toMatchObject({ quantity: 2, option: { effectivePriceCents: 199 } });
-
+    // Only this Trip: the List still asks for one, and the next Validation (after closing it) suggests again.
+    await api.post(`/api/trips/${trip.id}/close`);
     // Only this Trip: the List still asks for one, and the next Validation suggests again.
     expect((await api.get('/api/list')).body.items[0].quantity).toBe(1);
     expect((await validate(api)).items[0]).toMatchObject({ quantity: 1, suggestions: [{ id }] });

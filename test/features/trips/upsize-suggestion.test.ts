@@ -137,7 +137,8 @@ describe('Deciding on an Upsize suggestion', () => {
     const confirmed = await api.post(`/api/trips/${trip.id}/confirm`);
     expect(confirmed.body.storeLists[0].items[0].option).toMatchObject({ priceCents: 568 });
 
-    // Only this Trip: the List keeps the 250 g pack, and the next Validation suggests again.
+    // Only this Trip: the List keeps the 250 g pack, and the next Validation (after closing it) suggests again.
+    await api.post(`/api/trips/${trip.id}/close`);
     expect((await api.get('/api/list')).body.items[0].product).toMatchObject({ sizeText: '250 g' });
     const next = await api.post('/api/trips');
     expect(next.body.items[0]).toMatchObject({ best: { priceCents: 355 }, suggestions: [{ id: suggestion.id }] });
@@ -175,6 +176,26 @@ describe('Deciding on an Upsize suggestion', () => {
 
     await api.delete(`/api/list/items/${nextWeek.itemId}/rejected-suggestions`);
     expect((await api.post('/api/trips')).body.items[0].suggestions).toHaveLength(1);
+  });
+
+  it("keeps the Item's rejections when it is swapped to another Listing, also those from Items bought before", async () => {
+    const boter250Ah = aListing({ store: 'ah', storeListingId: 'boter-250-ah', name: 'Campina Botergoud gezouten', priceCents: 369, sizeText: '250 g' });
+    const api = await aShopper([boter250, boter250Ah, boter500(568)]);
+    const first = await validateBoter(api);
+    await api.post(`/api/trips/${first.trip.id}/items/${first.itemId}/suggestions/${first.trip.items[0].suggestions[0].id}/reject`);
+    await api.post(`/api/trips/${first.trip.id}/confirm`);
+    await api.patch(`/api/trips/${first.trip.id}/items/${first.itemId}`, { ticked: true });
+    await api.post(`/api/trips/${first.trip.id}/close`);
+
+    // A new Item for the same Product next week, then swapped to the AH Listing of it.
+    api.clock.advanceDays(7);
+    const next = await validateBoter(api);
+    const { id: ahId } = (await api.get('/api/search?q=botergoud')).body.results.find(
+      (r: { store: { code: string }; sizeText: string }) => r.store.code === 'ah' && r.sizeText === '250 g',
+    );
+    await api.put(`/api/list/items/${next.itemId}/product`, { listingId: ahId });
+
+    expect((await api.post('/api/trips')).body.items[0].suggestions).toEqual([]);
   });
 
   it("brings a rejected suggestion back once the Item's rejections are reset", async () => {

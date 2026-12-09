@@ -6,7 +6,7 @@ import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
-import { rejectedSuggestions } from './rejected-suggestions.ts';
+import { carryRejectedSuggestions, rejectedSuggestions } from './rejected-suggestions.ts';
 
 /**
  * A Product as an Item refers to it. Until Matching introduces Products, the Listing the
@@ -181,6 +181,7 @@ export function swapProduct(db: Database, clock: Clock, itemId: number, listingI
     const twin = db
       .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND listing_id = ? AND id != ?')
       .get(listingId, itemId) as { id: number; quantity: number } | undefined;
+    carryRejectedSuggestions(db, clock, itemId, twin?.id ?? itemId);
     if (twin) {
       removeItem(db, clock, itemId);
       return setQuantity(db, twin.id, Math.min(twin.quantity + item.quantity, MAX_QUANTITY));
