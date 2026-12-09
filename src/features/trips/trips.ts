@@ -752,7 +752,6 @@ function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-/** The id of the open Trip (draft or confirmed, not closed), if there is one: there is at most one. */
 /** How the List now differs from an open confirmed Trip, for extending it (#34). */
 interface TripChanges {
   /** Unticked Trip Items whose List quantity is not the one the Trip took. */

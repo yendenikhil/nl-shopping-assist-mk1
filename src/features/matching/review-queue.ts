@@ -7,6 +7,7 @@
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
 import { listItems } from '../list/running-list.ts';
+import { listingIdsTickedOnOpenTrip } from '../trips/open-trip.ts';
 import { listPurchases } from '../trips/purchases.ts';
 import type { MatchDifference } from './matcher.ts';
 
@@ -233,13 +234,11 @@ interface MatchRow {
   on_list: number;
 }
 
-/**
- * The Products the shopper uses: on the List, or bought (a purchase of a closed Trip). A Product
- * ticked on the open Trip is still on the List, since the List keeps its Items.
- */
+/** The Products the shopper uses: on the List, or bought (a purchase of a closed Trip, or ticked on the open Trip). */
 function productIdsInUse(db: Database): number[] {
-  const bought = listPurchases(db).flatMap((purchase) => {
-    const productId = findListingById(db, purchase.listingId)?.productId;
+  const boughtListingIds = new Set([...listPurchases(db).map((p) => p.listingId), ...listingIdsTickedOnOpenTrip(db)]);
+  const bought = [...boughtListingIds].flatMap((listingId) => {
+    const productId = findListingById(db, listingId)?.productId;
     return productId === null || productId === undefined ? [] : [productId];
   });
   return [...new Set([...productIdsOnList(db), ...bought])];

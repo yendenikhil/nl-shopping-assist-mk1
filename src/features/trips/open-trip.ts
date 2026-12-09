@@ -13,6 +13,16 @@ export function openTripId(db: Database): number | undefined {
   return row?.id;
 }
 
+/** The Listings ticked on the open Trip: bought already, though the Trip is not closed yet. */
+export function listingIdsTickedOnOpenTrip(db: Database): number[] {
+  const tripId = openTripId(db);
+  if (tripId === undefined) return [];
+  const rows = db
+    .prepare('SELECT listing_id FROM trip_items WHERE trip_id = ? AND ticked_at IS NOT NULL AND listing_id IS NOT NULL')
+    .all(tripId) as Array<{ listing_id: number }>;
+  return rows.map((row) => row.listing_id);
+}
+
 /** The ids of the Items on the open Trip, ticked or not; empty when none is open. */
 export function itemIdsOnOpenTrip(db: Database): Set<number> {
   const tripId = openTripId(db);

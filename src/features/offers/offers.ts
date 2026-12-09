@@ -127,7 +127,7 @@ function mechanismFromText(text: string, priceCents: number): OfferMechanism | u
 }
 
 /** Where an `offers` row came from: a Listing's own refresh, or a Store's Offer folder. */
-export type OfferSource = 'listing' | 'folder';
+type OfferSource = 'listing' | 'folder';
 
 interface OfferRow {
   listing_id: number;

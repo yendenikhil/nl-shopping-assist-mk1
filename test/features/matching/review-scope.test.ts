@@ -57,6 +57,20 @@ describe('Review scope: the Products the shopper uses', () => {
     expect(names(res.body)[0]).toMatch(/Hagelslag/);
   });
 
+  it('asks about a Product ticked on the open Trip and then taken off the List', async () => {
+    const api = await anApp();
+    const itemId = (await api.post('/api/list/items', { listingId: await idOf(api, 'hagelslag', 'ah') })).body.id;
+    const draft = await api.post('/api/trips');
+    await api.post(`/api/trips/${draft.body.id}/confirm`);
+    await api.patch(`/api/trips/${draft.body.id}/items/${itemId}`, { ticked: true });
+    expect((await api.delete(`/api/list/items/${itemId}`)).status).toBe(204);
+
+    const res = await api.get('/api/matches/review?scope=mine');
+
+    expect(res.body.total).toBe(1);
+    expect(names(res.body)[0]).toMatch(/Hagelslag/);
+  });
+
   it('search returns the pending Matches of the Listings it shows', async () => {
     const api = await anApp();
 

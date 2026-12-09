@@ -6,8 +6,8 @@ import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { listingsOfProduct } from '../catalogue/products.ts';
-import { itemIdsOnOpenTrip } from '../trips/open-trip.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
+import { itemIdsOnOpenTrip } from '../trips/open-trip.ts';
 import { carryRejectedSuggestions, rejectedSuggestions } from './rejected-suggestions.ts';
 
 /**
@@ -99,7 +99,8 @@ export function listItems(db: Database): Item[] {
   const rows = db
     .prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE removed_at IS NULL ORDER BY added_at, id`)
     .all() as unknown as ItemRow[];
-  return rows.map((row) => toItem(db, row));
+  const onTrip = itemIdsOnOpenTrip(db);
+  return rows.map((row) => toItem(db, row, onTrip));
 }
 
 /**
@@ -144,18 +145,26 @@ export function addItem(
  * whose chosen Product is `productId` (another Store's Listing of it).
  */
 function itemOnListFor(db: Database, listingId: number, productId: number | null): Item | undefined {
-  const sameProduct = productId === null ? [] : listingsOfProduct(db, productId).map((l) => l.id).filter((id) => id !== listingId);
-  const onList = (ids: readonly number[], kind?: ItemKind) =>
-    ids.length === 0
-      ? undefined
-      : (db
-          .prepare(
-            `SELECT id FROM items WHERE removed_at IS NULL AND listing_id IN (${ids.map(() => '?').join(', ')})
-             ${kind ? 'AND kind = ?' : ''} ORDER BY id LIMIT 1`,
-          )
-          .get(...ids, ...(kind ? [kind] : [])) as { id: number } | undefined);
-  const row = onList([listingId]) ?? onList(sameProduct, 'product');
-  return row ? getItem(db, row.id) : undefined;
+  const otherListingIds = productId === null ? [] : listingsOfProduct(db, productId).map((l) => l.id).filter((id) => id !== listingId);
+  const id = firstItemWithListing(db, [listingId]) ?? firstItemWithListing(db, otherListingIds, 'product');
+  return id === undefined ? undefined : getItem(db, id);
+}
+
+/** The oldest Item on the List holding one of these Listings (of this kind, if given). */
+function firstItemWithListing(db: Database, listingIds: readonly number[], kind?: ItemKind): number | undefined {
+  if (listingIds.length === 0) return undefined;
+  const row = db
+    .prepare(
+      `SELECT id FROM items WHERE removed_at IS NULL AND listing_id IN (${placeholders(listingIds.length)})
+       ${kind ? 'AND kind = ?' : ''} ORDER BY id LIMIT 1`,
+    )
+    .get(...listingIds, ...(kind ? [kind] : [])) as { id: number } | undefined;
+  return row?.id;
+}
+
+/** `?, ?, ?` for n values in an SQL list. */
+function placeholders(n: number): string {
+  return Array.from({ length: n }, () => '?').join(', ');
 }
 
 export function setQuantity(db: Database, itemId: number, quantity: number): Item {
@@ -252,7 +261,7 @@ export function setPicked(db: Database, itemId: number, picked: boolean): Item {
 /** Check all / none: picks or unpicks every Item on the List; Items on the open Trip are never picked. */
 export function setAllPicked(db: Database, picked: boolean): void {
   const onTrip = picked ? [...itemIdsOnOpenTrip(db)] : [];
-  db.prepare(`UPDATE items SET picked = ? WHERE removed_at IS NULL AND id NOT IN (${onTrip.map(() => '?').join(', ')})`).run(
+  db.prepare(`UPDATE items SET picked = ? WHERE removed_at IS NULL AND id NOT IN (${placeholders(onTrip.length)})`).run(
     picked ? 1 : 0,
     ...onTrip,
   );
@@ -305,11 +314,11 @@ export function findItem(db: Database, itemId: number): Item | undefined {
   return row && toItem(db, row);
 }
 
-function toItem(db: Database, row: ItemRow): Item {
+function toItem(db: Database, row: ItemRow, onTripIds: ReadonlySet<number> = itemIdsOnOpenTrip(db)): Item {
   const listing = productRef(db, row.listing_id);
   const { id, quantity, added_at: addedAt } = row;
   const picked = row.picked === 1;
-  const onTrip = itemIdsOnOpenTrip(db).has(id);
+  const onTrip = onTripIds.has(id);
   const rejected = rejectedSuggestions(db, id).size;
   if (row.kind === 'store_brand') {
     return { id, kind: 'store_brand', store: listing.store, listing, quantity, picked, onTrip, addedAt, rejectedSuggestions: rejected };
