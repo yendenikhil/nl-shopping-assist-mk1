@@ -1,0 +1,3 @@
+## Known limits
+
+- **Online vs in-store prices.** Every price here comes from a chain's website or app, or from a third-party copy of it (Checkjebon), not from the shelf. Jumbo is documented (Consumentenbond, 2018 and 2020) as using several price levels per branch, also online, so its price may not match your branch. Lidl Plus prices need the Lidl Plus app. Dirk says it has no card or app prices and the site prices every user at one internal store id (66), but whether branches differ is unknown. For AH and Vomar no difference was found, and for Vomar nothing could be checked. Checkjebon may also be stale (issue #24: Dirk and Vomar unchanged since July 2026). See [docs/research/online-vs-store-prices.md](docs/research/online-vs-store-prices.md).
