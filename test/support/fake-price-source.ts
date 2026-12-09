@@ -1,4 +1,6 @@
+import type { StoreCode } from '../../src/stores.ts';
 import type {
+  Connector,
   HealthStatus,
   ListingRef,
   PriceSource,
@@ -35,9 +37,12 @@ export class FakePriceSource implements PriceSource {
     );
   }
 
-  async fetchOffers(): Promise<SourceOffer[]> {
+  async fetchOffers(refs?: readonly ListingRef[]): Promise<SourceOffer[]> {
     this.throwIfFailing();
-    return [...this.offers];
+    if (!refs) return [...this.offers];
+    return this.offers.filter((o) =>
+      refs.some((r) => r.store === o.listing.store && r.storeListingId === o.listing.storeListingId),
+    );
   }
 
   async healthCheck(): Promise<HealthStatus> {
@@ -47,6 +52,40 @@ export class FakePriceSource implements PriceSource {
   private throwIfFailing(): void {
     if (this.failWith) throw this.failWith;
   }
+}
+
+/**
+ * A fake Store Connector: a FakePriceSource for one Store that remembers which Listings it was
+ * asked about (`requestedRefs`, one entry per fetchListings call), like a Store's server would see.
+ */
+export class FakeConnector extends FakePriceSource implements Connector {
+  readonly store: StoreCode;
+  readonly requestedRefs: ListingRef[][] = [];
+
+  constructor(store: StoreCode, listings: SourceListing[] = [], offers: SourceOffer[] = []) {
+    super(listings, offers);
+    this.store = store;
+  }
+
+  override async fetchListings(refs?: readonly ListingRef[]): Promise<SourceListing[]> {
+    this.requestedRefs.push([...(refs ?? [])]);
+    return super.fetchListings(refs);
+  }
+}
+
+/** Builds a SourceOffer for a Listing; defaults to the AH Bonus week of 2026-12-07..13. */
+export function anOffer(
+  listing: Pick<SourceListing, 'store' | 'storeListingId'>,
+  overrides: Partial<SourceOffer> & Pick<SourceOffer, 'mechanism'>,
+): SourceOffer {
+  return {
+    listing: { store: listing.store, storeListingId: listing.storeListingId },
+    description: 'Bonus',
+    validFrom: '2026-12-07',
+    validUntil: '2026-12-13',
+    loyaltyCard: listing.store === 'ah' ? 'bonuskaart' : null,
+    ...overrides,
+  };
 }
 
 /** Builds a SourceListing with sensible defaults, so tests only spell out what they care about. */

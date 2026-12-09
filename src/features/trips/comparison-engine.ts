@@ -19,11 +19,13 @@
  *   - #23 multi-buy Offer suggestions: another `kind` in suggestions.ts, reusing its ids and
  *     the remembered rejections (`EngineItem.rejectedSuggestions`).
  *   - #21 hand-entered prices: arrive as ordinary candidate Listings (with a staleness flag).
- *   - #22 Offers: `PlanInput` gets the running Offers; `rank` passes them to `effectivePriceCents`.
+ *   - #22 Offers (done): `PlanInput.offers` holds the running Offers by Listing id; `rank` picks
+ *     each Listing's best Offer for the quantity and prices the option with it.
  */
 import type { Listing } from '../catalogue/listings.ts';
 import { STORE_CODES, type StoreCode } from '../../stores.ts';
-import { effectivePriceCents } from './effective-price.ts';
+import type { Offer } from '../offers/offers.ts';
+import { bestOffer, effectivePriceCents } from './effective-price.ts';
 import { type Suggestion, suggestionsFor } from './suggestions.ts';
 
 export interface EngineItem {
@@ -56,6 +58,8 @@ export interface PlanInput {
   rules: StoreRules;
   /** Stores the shopper excluded for this Trip: no Item is bought there. */
   excludedStores?: readonly StoreCode[];
+  /** Offers running today, by Listing id (#22). */
+  offers?: ReadonlyMap<number, readonly Offer[]>;
 }
 
 /** One way to buy an Item: a Listing at one Store, with its Effective price for the quantity. */
@@ -63,6 +67,8 @@ export interface Option {
   listing: Listing;
   /** Which of the Item's Products this buys: the chosen one, or its fallback. */
   product: 'chosen' | 'fallback';
+  /** The Offer the Effective price includes, or null. */
+  offer: Offer | null;
   effectivePriceCents: number;
 }
 
@@ -100,10 +106,11 @@ export interface TripPlan {
 
 export function planTrip(input: PlanInput): TripPlan {
   const excludedStores = input.excludedStores ?? [];
+  const offers = input.offers ?? new Map();
   return suggest(
     input.items,
     assignStores(
-      input.items.map((item) => compareItem(item, excludedStores)),
+      input.items.map((item) => compareItem(item, excludedStores, offers)),
       input.rules,
     ),
   );
@@ -124,15 +131,19 @@ export function suggest(items: readonly EngineItem[], plan: TripPlan): TripPlan 
  * Ranks an Item's options. Rejected Listings and Listings at excluded Stores are dropped first,
  * so the next best option moves up (to the fallback Product once every chosen one is gone).
  */
-export function compareItem(item: EngineItem, excludedStores: readonly StoreCode[] = []): ItemComparison {
+export function compareItem(
+  item: EngineItem,
+  excludedStores: readonly StoreCode[] = [],
+  offers: ReadonlyMap<number, readonly Offer[]> = new Map(),
+): ItemComparison {
   const rejected = item.rejectedListingIds ?? [];
   const allowed = (listing: Listing) =>
     !rejected.includes(listing.id) && !excludedStores.includes(listing.store.code);
   return {
     item,
     options: [
-      ...rank(item, item.productListings.filter(allowed), 'chosen'),
-      ...rank(item, item.fallbackListings.filter(allowed), 'fallback'),
+      ...rank(item, item.productListings.filter(allowed), 'chosen', offers),
+      ...rank(item, item.fallbackListings.filter(allowed), 'fallback', offers),
     ],
   };
 }
@@ -227,9 +238,18 @@ function reasonFor(item: EngineItem, option: Option, options: readonly Option[],
   return saving < rules.moveThresholdCents ? 'move_threshold' : 'store_cap';
 }
 
-function rank(item: EngineItem, listings: readonly Listing[], product: Option['product']): Option[] {
+/** Each Listing becomes an option priced with its best running Offer for the quantity. */
+function rank(
+  item: EngineItem,
+  listings: readonly Listing[],
+  product: Option['product'],
+  offers: ReadonlyMap<number, readonly Offer[]>,
+): Option[] {
   return listings
-    .map((listing) => ({ listing, product, effectivePriceCents: effectivePriceCents(listing, item.quantity) }))
+    .map((listing) => {
+      const offer = bestOffer(listing, item.quantity, offers.get(listing.id) ?? []);
+      return { listing, product, offer, effectivePriceCents: effectivePriceCents(listing, item.quantity, offer) };
+    })
     .sort(byBestOption);
 }
 

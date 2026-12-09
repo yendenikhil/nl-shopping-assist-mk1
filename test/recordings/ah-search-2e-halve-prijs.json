@@ -1,0 +1,1279 @@
+{
+  "page" : {
+    "size" : 10,
+    "totalElements" : 103,
+    "totalPages" : 11,
+    "number" : 0
+  },
+  "products" : [ {
+    "webshopId" : 127487,
+    "hqId" : 581968,
+    "title" : "AH Roomboter ongezouten",
+    "salesUnitSize" : "250 g",
+    "unitPriceDescription" : "normale prijs per kg €9.16",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130313032323032?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130313032323032?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130313032323032?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130313032323032?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130313032323032?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2e Halve Prijs",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.29,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "AH",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Deze ongezouten roomboter is lekker vol en romig van smaak, heerlijk op een warm pistoletje.</p><p><ul><li>Direct uit koelkast smeerbaar||Om zo op een boterham te smeren of te combineren met broodbeleg||Ongezouten||100% roomboter||Prijsfavorieten: topkwaliteit en altijd laaggeprijsd</li></ul></p>",
+    "propertyIcons" : [ "goedkoopje" ],
+    "stickers" : null,
+    "nutriscore" : "E",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821242,
+    "bonusSegmentDescription" : "Alle AH Roomboter 250 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 10,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_ONE_HALF_PRICE",
+      "defaultDescription" : "2e halve prijs",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : 13,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 620021,
+    "hqId" : 0,
+    "title" : "AH Biologisch Grasboter makkelijk smeerbaar ongezo 2pk",
+    "salesUnitSize" : "2 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_5f6f71374176512d51536167515f6742465048463167?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_5f6f71374176512d51536167515f6742465048463167?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_5f6f71374176512d51536167515f6742465048463167?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_5f6f71374176512d51536167515f6742465048463167?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_5f6f71374176512d51536167515f6742465048463167?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 5.08,
+    "priceBeforeBonus" : 6.78,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "AH Biologisch",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Grasboter makkelijk smeerbaar ongezo 2x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 558307,
+      "quantity" : 2
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 620022,
+    "hqId" : 0,
+    "title" : "AH Biologisch Grasboter makkelijk smeerbaar ongezo 3pk",
+    "salesUnitSize" : "3 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_75775f486759454c5352757079744d6852566f6f4841?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_75775f486759454c5352757079744d6852566f6f4841?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_75775f486759454c5352757079744d6852566f6f4841?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_75775f486759454c5352757079744d6852566f6f4841?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_75775f486759454c5352757079744d6852566f6f4841?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 8.47,
+    "priceBeforeBonus" : 10.17,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "AH Biologisch",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Grasboter makkelijk smeerbaar ongezo 3x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 558307,
+      "quantity" : 3
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 620023,
+    "hqId" : 0,
+    "title" : "AH Biologisch Grasboter makkelijk smeerbaar ongezo 5pk",
+    "salesUnitSize" : "5 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_716245587946575454426d5a7343546a4d6846314951?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_716245587946575454426d5a7343546a4d6846314951?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_716245587946575454426d5a7343546a4d6846314951?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_716245587946575454426d5a7343546a4d6846314951?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_716245587946575454426d5a7343546a4d6846314951?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 13.56,
+    "priceBeforeBonus" : 16.95,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "AH Biologisch",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Grasboter makkelijk smeerbaar ongezo 5x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 558307,
+      "quantity" : 5
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 607679,
+    "hqId" : 0,
+    "title" : "AH Roomboter croissants 3-pack",
+    "salesUnitSize" : "3 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_774f437052495070534a32664356323076594d4a4351?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_774f437052495070534a32664356323076594d4a4351?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_774f437052495070534a32664356323076594d4a4351?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_774f437052495070534a32664356323076594d4a4351?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_774f437052495070534a32664356323076594d4a4351?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 7.63,
+    "priceBeforeBonus" : 10.17,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Bakkerij",
+    "subCategory" : "Verse en afbakcroissants",
+    "brand" : "AH",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>AH Roomboter croissants 3x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 471466,
+      "quantity" : 3
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 567982,
+    "hqId" : 0,
+    "title" : "AH Biologisch Roomboter ongezouten 3-pack",
+    "salesUnitSize" : "3 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 7.22,
+    "priceBeforeBonus" : 8.67,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "AH Biologisch",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Roomboter ongezouten 3x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 58082,
+      "quantity" : 3
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 193236,
+    "hqId" : 795918,
+    "title" : "AH Roomboter ongezouten",
+    "salesUnitSize" : "250 g",
+    "unitPriceDescription" : "normale prijs per kg €10.36",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303836303537?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303836303537?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303836303537?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303836303537?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303836303537?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2e Halve Prijs",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.59,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "AH",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Vol en romig van smaak</p><p><ul><li>Van de beste zuivel||Voor koken en bakken||100% natuurlijk||Ongezouten</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "E",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821242,
+    "bonusSegmentDescription" : "Alle AH Roomboter 250 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 10,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_ONE_HALF_PRICE",
+      "defaultDescription" : "2e halve prijs",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : 14,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 58082,
+    "hqId" : 505412,
+    "title" : "AH Biologisch Roomboter ongezouten",
+    "salesUnitSize" : "250 g",
+    "unitPriceDescription" : "normale prijs per kg €11.56",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_4354523130303536333037?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2e Halve Prijs",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.89,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "AH Biologisch",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Bereid van biologische melk, vol en romig van smaak</p><p><ul><li>Ongezouten||Romig en puur van smaak​||Onze biologische zuivel. Onze biologische zuivel wordt gemaakt van melk van biologisch gehouden koeien. Deze koeien krijgen biologisch voer en hebben toegang tot de wei wanneer het weer, de bodem en het seizoen dit toelaten. Aandacht voor biodiversiteit. Op biologische melkveebedrijven wordt gewerkt volgens regels die rekening houden met de natuur en de bodem.||Zo gebruiken biologische boeren geen kunstmest en gelden er strenge regels voor het gebruik van uitsluitend biologische gewasbeschermingsmiddelen. Onze biologische zuivel wordt geproduceerd volgens de Europese regels voor biologische landbouw. De naleving daarvan wordt onafhankelijk gecontroleerd. Biologisch van Albert Heijn. Natuurlijk lekker!</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "E",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821242,
+    "bonusSegmentDescription" : "Alle AH Roomboter 250 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "<p> Neem het ervan en geniet van het lekkerste dat de natuur te bieden heeft. Van onze biologische producten kun je met een goed gevoel genieten dankzij de aandacht en inspanning van de boeren en producenten die ze voor ons maken. Natuurlijk worden al onze biologische producten onafhankelijk gecontroleerd en daarom verdienen ze het Europese keurmerk. Biologisch van Albert Heijn: dat smaak naar meer!  </p>",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 10,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_ONE_HALF_PRICE",
+      "defaultDescription" : "2e halve prijs",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 429611,
+    "hqId" : 697204,
+    "title" : "AH Roomboter met plantaardige olie ongezout",
+    "salesUnitSize" : "250 g",
+    "unitPriceDescription" : "normale prijs per kg €8.76",
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_53797856314c384b5271325974625334627931527177?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_53797856314c384b5271325974625334627931527177?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_53797856314c384b5271325974625334627931527177?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_53797856314c384b5271325974625334627931527177?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_53797856314c384b5271325974625334627931527177?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-07",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AH",
+    "segmentType" : "AH",
+    "promotionType" : "NATIONAL",
+    "bonusMechanism" : "2e Halve Prijs",
+    "currentPrice" : null,
+    "priceBeforeBonus" : 2.19,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Plantaardig smeeralternatief",
+    "brand" : "AH",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p>Deze ongezouten smeerbare roomboter met plantaardige olie smeer je zo op een boterham of croissantje, lekker met óf zonder broodbeleg.</p><p><ul><li>Ongezouten||Makkelijk smeerbaar||Met plantaardige olie</li></ul></p>",
+    "propertyIcons" : [ "vega" ],
+    "stickers" : null,
+    "nutriscore" : "D",
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : 821242,
+    "bonusSegmentDescription" : "Alle AH Roomboter 250 gram",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : false,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : false,
+    "virtualBundleItems" : null,
+    "productCount" : 10,
+    "multipleItemPromotion" : true,
+    "labelType" : null,
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_ONE_HALF_PRICE",
+      "defaultDescription" : "2e halve prijs",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : 2,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : 14,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  }, {
+    "webshopId" : 618240,
+    "hqId" : 0,
+    "title" : "AH Biologisch Roomboter ongezouten 5-pack",
+    "salesUnitSize" : "5 stuks",
+    "unitPriceDescription" : null,
+    "images" : [ {
+      "width" : 800,
+      "height" : 800,
+      "url" : "https://static.ah.nl/dam/product/AHI_314c4c365a67354c52373259666e4f6c485563546e51?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+    }, {
+      "width" : 400,
+      "height" : 400,
+      "url" : "https://static.ah.nl/dam/product/AHI_314c4c365a67354c52373259666e4f6c485563546e51?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+    }, {
+      "width" : 200,
+      "height" : 200,
+      "url" : "https://static.ah.nl/dam/product/AHI_314c4c365a67354c52373259666e4f6c485563546e51?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+    }, {
+      "width" : 48,
+      "height" : 48,
+      "url" : "https://static.ah.nl/dam/product/AHI_314c4c365a67354c52373259666e4f6c485563546e51?revLabel=1&rendition=48x48_GIF&fileType=binary"
+    }, {
+      "width" : 80,
+      "height" : 80,
+      "url" : "https://static.ah.nl/dam/product/AHI_314c4c365a67354c52373259666e4f6c485563546e51?revLabel=1&rendition=80x80_JPG&fileType=binary"
+    } ],
+    "bonusStartDate" : "2026-12-08",
+    "bonusEndDate" : "2026-12-13",
+    "discountType" : "AHOO",
+    "segmentType" : "AHOO",
+    "promotionType" : "AHONLINE",
+    "bonusMechanism" : null,
+    "currentPrice" : 11.56,
+    "priceBeforeBonus" : 14.45,
+    "orderAvailabilityStatus" : "IN_ASSORTMENT",
+    "orderAvailabilityDescription" : null,
+    "mainCategory" : "Zuivel, eieren",
+    "subCategory" : "Ongezouten roomboter",
+    "brand" : "AH Biologisch",
+    "shopType" : "AH",
+    "bonusPeriodDescription" : "",
+    "availableOnline" : true,
+    "isPreviouslyBought" : false,
+    "descriptionHighlights" : "<p><ul><li>Roomboter ongezouten 5x</li></ul></p>",
+    "propertyIcons" : [ ],
+    "stickers" : null,
+    "nutriscore" : null,
+    "nix18" : false,
+    "isStapelBonus" : false,
+    "extraDescriptions" : [ ],
+    "bonusSegmentId" : null,
+    "bonusSegmentDescription" : "",
+    "isBonus" : true,
+    "hasListPrice" : false,
+    "descriptionFull" : "Dit pakket wordt als losse artikelen geleverd.",
+    "isOrderable" : true,
+    "isInfiniteBonus" : false,
+    "isSample" : false,
+    "isBonusPrice" : true,
+    "isSponsored" : false,
+    "auctionId" : null,
+    "isVirtualBundle" : true,
+    "virtualBundleItems" : [ {
+      "productId" : 58082,
+      "quantity" : 5
+    } ],
+    "productCount" : null,
+    "multipleItemPromotion" : false,
+    "labelType" : "PRODUCT_DISCOUNT_BUNDLE",
+    "discountLabels" : [ {
+      "code" : "DISCOUNT_BUNDLE",
+      "defaultDescription" : "pakketkorting",
+      "amount" : null,
+      "deliveryType" : null,
+      "count" : null,
+      "freeCount" : null,
+      "actualCount" : null,
+      "price" : null,
+      "percentage" : null,
+      "unit" : null,
+      "precisePercentage" : null
+    } ],
+    "isFavorite" : null,
+    "externalWebshopUrl" : null,
+    "minBestBeforeDays" : null,
+    "medicalDeviceTypeCode" : null,
+    "medicineTypeCode" : null
+  } ],
+  "links" : {
+    "first" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=ah%20roomboter&sortBy=RELEVANCE&page=0&size=10"
+    },
+    "current" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=ah%20roomboter&sortBy=RELEVANCE&page=0&size=10"
+    },
+    "next" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=ah%20roomboter&sortBy=RELEVANCE&page=1&size=10"
+    },
+    "prev" : null,
+    "last" : {
+      "href" : "https://ms.ah.nl:8080/mobile-services/product/search/v2?application=AHWEBSHOP&availableOnline=true&bonus=NONE&orderable=any&query=ah%20roomboter&sortBy=RELEVANCE&page=10&size=10"
+    }
+  },
+  "filters" : [ {
+    "id" : "brand",
+    "allLabel" : null,
+    "label" : "Merk",
+    "options" : [ {
+      "id" : "AH",
+      "label" : "AH",
+      "count" : 87,
+      "display" : true
+    }, {
+      "id" : "AH Biologisch",
+      "label" : "AH Biologisch",
+      "count" : 13,
+      "display" : true
+    }, {
+      "id" : "AH Excellent",
+      "label" : "AH Excellent",
+      "count" : 3,
+      "display" : true
+    } ],
+    "type" : "BRAND",
+    "booleanFilter" : false
+  }, {
+    "id" : "taxonomy",
+    "allLabel" : null,
+    "label" : "Soort",
+    "options" : [ {
+      "id" : "3301",
+      "label" : "Afbakbrood",
+      "count" : 8,
+      "display" : true
+    }, {
+      "id" : "2148",
+      "label" : "Alledaagse koeken",
+      "count" : 6,
+      "display" : true
+    }, {
+      "id" : "21140",
+      "label" : "Appelflappen, koffiebroodjes, kaneelbroodjes",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "8126",
+      "label" : "Bolletjes",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "20195",
+      "label" : "Bolletjes, broodjes, croissants",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "951",
+      "label" : "Boter en margarine",
+      "count" : 29,
+      "display" : true
+    }, {
+      "id" : "10415",
+      "label" : "Cake",
+      "count" : 6,
+      "display" : true
+    }, {
+      "id" : "6383",
+      "label" : "Cake (vers)",
+      "count" : 9,
+      "display" : true
+    }, {
+      "id" : "4835",
+      "label" : "Croissants",
+      "count" : 8,
+      "display" : true
+    }, {
+      "id" : "44698",
+      "label" : "Diepvries bakkerijsnacks",
+      "count" : 5,
+      "display" : true
+    }, {
+      "id" : "44697",
+      "label" : "Diepvries bakkerijsnacks zoet",
+      "count" : 5,
+      "display" : true
+    }, {
+      "id" : "6374",
+      "label" : "Diepvries bladerdeeg, filodeeg",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "5886",
+      "label" : "Diepvries brood, gebak, bladerdeeg",
+      "count" : 9,
+      "display" : true
+    }, {
+      "id" : "6348",
+      "label" : "Diepvries croissants",
+      "count" : 3,
+      "display" : true
+    }, {
+      "id" : "6408",
+      "label" : "Gebak en taart",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "4109",
+      "label" : "Gevulde koeken",
+      "count" : 4,
+      "display" : true
+    }, {
+      "id" : "1470",
+      "label" : "Gezouten roomboter",
+      "count" : 12,
+      "display" : true
+    }, {
+      "id" : "20214",
+      "label" : "Hartige snacks",
+      "count" : 8,
+      "display" : true
+    }, {
+      "id" : "8944",
+      "label" : "Kaaszoutjes",
+      "count" : 5,
+      "display" : true
+    }, {
+      "id" : "19453",
+      "label" : "Kerst bakkerij",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "44990",
+      "label" : "Kerst koken, tafelen, versiering",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "20644",
+      "label" : "Kerstballen en kersthangers",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "44027",
+      "label" : "Kerstboomversiering",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "6540",
+      "label" : "Kerstversiering en decoratie",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "1246",
+      "label" : "Koek",
+      "count" : 39,
+      "display" : true
+    }, {
+      "id" : "11641",
+      "label" : "Koffiekoekjes",
+      "count" : 6,
+      "display" : true
+    }, {
+      "id" : "2316",
+      "label" : "Ongezouten roomboter",
+      "count" : 15,
+      "display" : true
+    }, {
+      "id" : "21167",
+      "label" : "Plantaardig smeeralternatief",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "5282",
+      "label" : "Plantaardige alternatieven",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "2317",
+      "label" : "Roomboter",
+      "count" : 27,
+      "display" : true
+    }, {
+      "id" : "4107",
+      "label" : "Speculaas",
+      "count" : 1,
+      "display" : true
+    }, {
+      "id" : "11637",
+      "label" : "Stroopwafel, stroopkoek, wafels",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "11638",
+      "label" : "Stroopwafels",
+      "count" : 10,
+      "display" : true
+    }, {
+      "id" : "7125",
+      "label" : "Taart (vers)",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "20212",
+      "label" : "Verse bolletjes",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "44761",
+      "label" : "Verse en afbakcroissants",
+      "count" : 5,
+      "display" : true
+    }, {
+      "id" : "7204",
+      "label" : "Verse koeken",
+      "count" : 6,
+      "display" : true
+    }, {
+      "id" : "10458",
+      "label" : "Zoete snacks",
+      "count" : 29,
+      "display" : true
+    }, {
+      "id" : "2214",
+      "label" : "Zoutjes",
+      "count" : 5,
+      "display" : true
+    } ],
+    "type" : "TAXONOMY",
+    "booleanFilter" : false
+  }, {
+    "id" : "intolerance",
+    "allLabel" : null,
+    "label" : "Allergie",
+    "options" : [ {
+      "id" : "sp_include_intolerance_geen_eieren",
+      "label" : "eieren",
+      "count" : 29,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_gluten",
+      "label" : "gluten",
+      "count" : 12,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_lupine",
+      "label" : "lupine",
+      "count" : 63,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_mosterd",
+      "label" : "mosterd",
+      "count" : 62,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_noten",
+      "label" : "noten",
+      "count" : 26,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_pindas",
+      "label" : "pinda's",
+      "count" : 56,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_schelpdieren",
+      "label" : "schelpdieren",
+      "count" : 65,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_selderij",
+      "label" : "selderij",
+      "count" : 63,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_sesam",
+      "label" : "sesam",
+      "count" : 54,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_soja",
+      "label" : "soja",
+      "count" : 32,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_sulfiet",
+      "label" : "sulfiet",
+      "count" : 65,
+      "display" : true
+    }, {
+      "id" : "sp_include_intolerance_geen_vis",
+      "label" : "vis",
+      "count" : 65,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : false
+  }, {
+    "id" : "diet",
+    "allLabel" : null,
+    "label" : "Dieet",
+    "options" : [ {
+      "id" : "sp_include_dieet_laag_suiker",
+      "label" : "Laag suiker",
+      "count" : 19,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_laag_zout",
+      "label" : "Laag zout",
+      "count" : 13,
+      "display" : true
+    }, {
+      "id" : "sp_include_dieet_vegetarisch",
+      "label" : "Vegetarisch",
+      "count" : 64,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : false
+  }, {
+    "id" : "nutriscore",
+    "allLabel" : null,
+    "label" : "Nutri-Score",
+    "options" : [ {
+      "id" : "c",
+      "label" : "Score C",
+      "count" : 2,
+      "display" : true
+    }, {
+      "id" : "d",
+      "label" : "Score D",
+      "count" : 6,
+      "display" : true
+    }, {
+      "id" : "e",
+      "label" : "Score E",
+      "count" : 61,
+      "display" : true
+    } ],
+    "type" : "NUTRISCORE",
+    "booleanFilter" : false
+  }, {
+    "id" : "bonus",
+    "allLabel" : null,
+    "label" : "Bonus",
+    "options" : [ {
+      "id" : "Bonus",
+      "label" : "Bonus",
+      "count" : 50,
+      "display" : true
+    } ],
+    "type" : "BONUS",
+    "booleanFilter" : true
+  }, {
+    "id" : "np_goedkoopje",
+    "allLabel" : null,
+    "label" : "Prijsfavoriet",
+    "options" : [ {
+      "id" : "np_goedkoopje",
+      "label" : "Prijsfavoriet",
+      "count" : 10,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : true
+  }, {
+    "id" : "np_biologisch",
+    "allLabel" : null,
+    "label" : "Biologisch",
+    "options" : [ {
+      "id" : "np_biologisch",
+      "label" : "Biologisch",
+      "count" : 4,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : true
+  }, {
+    "id" : "np_feestfav",
+    "allLabel" : null,
+    "label" : "Voor de feestdagen",
+    "options" : [ {
+      "id" : "np_feestfav",
+      "label" : "Voor de feestdagen",
+      "count" : 3,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : true
+  }, {
+    "id" : "sp_include_dieet_vegetarisch",
+    "allLabel" : null,
+    "label" : "Vegetarisch",
+    "options" : [ {
+      "id" : "sp_include_dieet_vegetarisch",
+      "label" : "Vegetarisch",
+      "count" : 64,
+      "display" : true
+    } ],
+    "type" : "PROPERTY",
+    "booleanFilter" : true
+  } ],
+  "sortOn" : [ "RELEVANCE", "PRICEHIGHLOW", "PRICELOWHIGH", "TAXONOMY", "PURCHASE_FREQUENCY", "PURCHASE_DATE", "PURCHASE_DEPARTMENT", "NUTRISCORE" ],
+  "configuration" : {
+    "googleBanners" : {
+      "adUnitMainPath" : "/21888805090/ah.nl_app/zoeken/1",
+      "adUnitSecondaryPath" : "/21888805090/ah.nl_app/zoeken/2",
+      "customTemplateId" : "11894057",
+      "divGptAd" : "1577185579002-0"
+    }
+  },
+  "ads" : [ ],
+  "taxonomyNodes" : [ ]
+}

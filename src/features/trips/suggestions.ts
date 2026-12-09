@@ -71,7 +71,7 @@ function upsizeSuggestion(item: EngineItem, assigned: Option): Suggestion | unde
     const savingsCents = Math.round(currentPerUnit * size.amount - effective);
     if (perUnit > currentPerUnit * (1 - UPSIZE_MIN_UNIT_PRICE_DROP)) return [];
     if (savingsCents < UPSIZE_MIN_SAVINGS_CENTS) return [];
-    return [{ id, kind: 'upsize', option: { listing, product: 'chosen', effectivePriceCents: effective }, savingsCents }];
+    return [{ id, kind: 'upsize', option: { listing, product: 'chosen', offer: null, effectivePriceCents: effective }, savingsCents }];
   });
   return candidates.sort(byMostSaved)[0];
 }

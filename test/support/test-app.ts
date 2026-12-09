@@ -5,7 +5,7 @@
 import { createApp } from '../../src/app.ts';
 import { FakeClock } from '../../src/clock.ts';
 import { openDatabase } from '../../src/db/database.ts';
-import type { PriceSource, SourceListing } from '../../src/price-sources/price-source.ts';
+import type { Connector, PriceSource, SourceListing } from '../../src/price-sources/price-source.ts';
 import { FakePriceSource } from './fake-price-source.ts';
 
 export interface TestAppOptions {
@@ -13,6 +13,8 @@ export interface TestAppOptions {
   listings?: SourceListing[];
   /** Substitute a different Baseline catalogue source, e.g. Checkjebon over a recording. */
   baseline?: PriceSource;
+  /** Store Connectors, e.g. `new FakeConnector('ah', …)`. None by default. */
+  connectors?: Connector[];
   /** Start time of the injected clock (ISO 8601). */
   now?: string;
 }
@@ -21,7 +23,11 @@ export function createTestApp(options: TestAppOptions = {}) {
   const db = openDatabase(':memory:');
   const clock = new FakeClock(options.now ?? '2026-12-08T09:00:00Z');
   const fakeBaseline = new FakePriceSource(options.listings ?? []);
-  const app = createApp({ db, clock, priceSources: { baseline: options.baseline ?? fakeBaseline } });
+  const app = createApp({
+    db,
+    clock,
+    priceSources: { baseline: options.baseline ?? fakeBaseline, connectors: options.connectors ?? [] },
+  });
 
   async function request(method: string, path: string, body?: unknown) {
     const init: RequestInit = { method };

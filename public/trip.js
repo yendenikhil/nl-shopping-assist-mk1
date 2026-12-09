@@ -17,6 +17,7 @@ const closeButton = document.querySelector('#close');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
+const CARD = { bonuskaart: 'Bonuskaart', lidl_plus: 'Lidl Plus' };
 let trip;
 
 async function api(method, path, body) {
@@ -278,8 +279,15 @@ function optionName(quantity, option) {
     option.handEntered ? 'price entered by hand' : '',
   ].filter(Boolean);
   if (details.length) el.append(textEl('span', 'size', details.join(' · ')));
+  if (option.offer) el.append(textEl('span', 'offer', offerText(option.offer)));
   if (option.stale) el.append(textEl('span', 'stale', 'Stale: entered over 14 days ago'));
   return el;
+}
+
+/** e.g. "1+1 gratis · Bonuskaart · until 13 Dec" */
+function offerText(offer) {
+  const until = new Date(`${offer.validUntil}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return [offer.description, CARD[offer.loyaltyCard], `until ${until}`].filter(Boolean).join(' · ');
 }
 
 function optionPrice(option) {

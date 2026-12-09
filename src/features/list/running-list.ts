@@ -256,3 +256,19 @@ function productRef(db: Database, listingId: number): ProductRef {
     url: listing.url,
   };
 }
+
+/**
+ * The Listings the household has ever put on the List, as a chosen Product or a fallback,
+ * including Items since removed or bought, in Listing id order. The daily Offer fetch asks the
+ * Connectors about these.
+ */
+export function householdListingIds(db: Database): number[] {
+  const rows = db
+    .prepare(
+      `SELECT listing_id AS id FROM items
+       UNION SELECT fallback_listing_id FROM items WHERE fallback_listing_id IS NOT NULL
+       ORDER BY id`,
+    )
+    .all() as unknown as Array<{ id: number }>;
+  return rows.map((row) => row.id);
+}

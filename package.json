@@ -10,6 +10,7 @@
     "dev": "node --watch src/server.ts",
     "start": "node src/server.ts",
     "import:baseline": "node src/cli/import-baseline.ts",
+    "fetch:offers": "node src/cli/fetch-offers.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

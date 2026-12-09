@@ -1,0 +1,21 @@
+# Daily Offer fetch: each Store Connector refreshes the household's Listings and their Offers,
+# one Connector after another, each request at least 1 s apart. Started by
+# nl-shopping-assist-offers.timer; safe to start by hand at any time (idempotent per day).
+# Setup: see "Daily Offer fetch" in README.md. Adjust User and WorkingDirectory.
+[Unit]
+Description=NL Shopping Assist: fetch Offers from the Store Connectors
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=2h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/nl-shopping-assist
+Environment=DATABASE_PATH=data/shopping.db
+ExecStart=/usr/bin/env node src/cli/fetch-offers.ts
+# Exits non-zero when a Connector failed; its last prices and Offers stay in place.
+Restart=on-failure
+RestartSec=20min
+TimeoutStartSec=20min

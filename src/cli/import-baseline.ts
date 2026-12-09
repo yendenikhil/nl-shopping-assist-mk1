@@ -14,7 +14,12 @@ const recording = values.recording;
 
 const deps = productionDeps(
   recording
-    ? { priceSources: { baseline: new CheckjebonPriceSource({ download: () => readFile(recording, 'utf8') }) } }
+    ? {
+        priceSources: {
+          baseline: new CheckjebonPriceSource({ download: () => readFile(recording, 'utf8') }),
+          connectors: [],
+        },
+      }
     : {},
 );
 
