@@ -182,7 +182,7 @@ function removeButton(item) {
   });
 }
 
-/** A not matched Item links to the List in swap mode, to pick a substitute. */
+/** A not matched Item links to the List in swap mode, to choose a substitute. */
 function renderNotMatched(item) {
   const li = document.createElement('li');
   const link = document.createElement('a');

@@ -32,6 +32,8 @@ export interface ProductItem {
   /** What to buy if `product` isn't available, e.g. 1 L if 1.5 L isn't; null when none is set. */
   fallback: ProductRef | null;
   quantity: number;
+  /** Picked (GLOSSARY): Validation takes it onto the Trip, then unpicks it. */
+  picked: boolean;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
   /** How many suggestions (e.g. Upsize) the shopper rejected for it; reset in the Item's settings. */
@@ -48,6 +50,8 @@ export interface StoreBrandItem {
   store: Listing['store'];
   listing: ProductRef;
   quantity: number;
+  /** Picked (GLOSSARY): Validation takes it onto the Trip, then unpicks it. */
+  picked: boolean;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
   /** How many suggestions the shopper rejected for it; reset in the Item's settings. */
@@ -76,10 +80,11 @@ interface ItemRow {
   listing_id: number;
   fallback_listing_id: number | null;
   quantity: number;
+  picked: number;
   added_at: string;
 }
 
-const ITEM_COLUMNS = 'id, kind, listing_id, fallback_listing_id, quantity, added_at';
+const ITEM_COLUMNS = 'id, kind, listing_id, fallback_listing_id, quantity, picked, added_at';
 
 /** The Items on the List, oldest first. */
 export function listItems(db: Database): Item[] {
@@ -204,6 +209,20 @@ export function swapProduct(db: Database, clock: Clock, itemId: number, listingI
   });
 }
 
+/** Picks or unpicks one Item. */
+export function setPicked(db: Database, itemId: number, picked: boolean): Item {
+  const { changes } = db
+    .prepare('UPDATE items SET picked = ? WHERE id = ? AND removed_at IS NULL')
+    .run(picked ? 1 : 0, itemId);
+  if (changes === 0) throw new UnknownItemError(`No Item ${itemId} on the List`);
+  return getItem(db, itemId);
+}
+
+/** Check all / none: picks or unpicks every Item on the List. */
+export function setAllPicked(db: Database, picked: boolean): void {
+  db.prepare('UPDATE items SET picked = ? WHERE removed_at IS NULL').run(picked ? 1 : 0);
+}
+
 /** Takes the Item off the List. */
 export function removeItem(db: Database, clock: Clock, itemId: number): void {
   const { changes } = db
@@ -242,12 +261,13 @@ export function findItem(db: Database, itemId: number): Item | undefined {
 function toItem(db: Database, row: ItemRow): Item {
   const listing = productRef(db, row.listing_id);
   const { id, quantity, added_at: addedAt } = row;
+  const picked = row.picked === 1;
   const rejected = rejectedSuggestions(db, id).size;
   if (row.kind === 'store_brand') {
-    return { id, kind: 'store_brand', store: listing.store, listing, quantity, addedAt, rejectedSuggestions: rejected };
+    return { id, kind: 'store_brand', store: listing.store, listing, quantity, picked, addedAt, rejectedSuggestions: rejected };
   }
   const fallback = row.fallback_listing_id === null ? null : productRef(db, row.fallback_listing_id);
-  return { id, kind: 'product', product: listing, fallback, quantity, addedAt, rejectedSuggestions: rejected };
+  return { id, kind: 'product', product: listing, fallback, quantity, picked, addedAt, rejectedSuggestions: rejected };
 }
 
 function productRef(db: Database, listingId: number): ProductRef {
