@@ -288,6 +288,24 @@ main {
   grid-template-columns: 1fr auto;
 }
 
+/* A Store list Item being shopped: the whole row is the tick target. */
+.store-list-item.tickable {
+  grid-template-columns: auto 1fr auto;
+  cursor: pointer;
+}
+
+.store-list-item input[type='checkbox'] {
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.store-list-item.ticked .name {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
 .trip-total {
   margin: 1rem 0 0;
   font-weight: 700;
