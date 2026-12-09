@@ -10,6 +10,7 @@ const optionsEl = document.querySelector('#options');
 const storeListsEl = document.querySelector('#store-lists');
 const totalEl = document.querySelector('#total');
 const confirmButton = document.querySelector('#confirm');
+const backToDraftButton = document.querySelector('#back-to-draft');
 const choicesSection = document.querySelector('#choices-section');
 const storesEl = document.querySelector('#stores');
 const rejectedEl = document.querySelector('#rejected');
@@ -48,6 +49,21 @@ confirmButton.addEventListener('click', async () => {
     status.textContent = `Could not confirm: ${error.message}`;
   }
   confirmButton.disabled = false;
+});
+
+// Back to draft releases the frozen Store assignments; the server refuses while anything is ticked.
+backToDraftButton.addEventListener('click', async () => {
+  if (trip.storeLists.some((list) => list.items.some((item) => item.ticked))) {
+    status.textContent = 'Untick every Item first, then go back to draft.';
+    return;
+  }
+  backToDraftButton.disabled = true;
+  try {
+    render(await api('POST', `/api/trips/${trip.id}/back-to-draft`));
+  } catch (error) {
+    status.textContent = `Could not go back to draft: ${error.message}`;
+  }
+  backToDraftButton.disabled = false;
 });
 
 // The shopper may validate today and shop tomorrow: fetch live prices again and replan what is not ticked.
@@ -160,6 +176,7 @@ function render(next) {
   totalEl.textContent = `Total ${euro.format(trip.totalCents / 100)}`;
   confirmButton.hidden = !draft || trip.items.length === 0;
   closeButton.hidden = !shopping;
+  backToDraftButton.hidden = !shopping;
   recheckButton.hidden = !(draft || shopping) || trip.items.length === 0;
 }
 

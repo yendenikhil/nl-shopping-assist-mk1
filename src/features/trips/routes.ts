@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './live-refresh.ts';
 import { listPurchases } from './purchases.ts';
-import { closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError, validate } from './shopping.ts';
+import { backToDraft, closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError, validate } from './shopping.ts';
 import {
   acceptSuggestion,
   confirmTrip,
@@ -74,6 +74,15 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/confirm', (c) => {
     try {
       return c.json(confirmTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Back to draft from a confirmed Trip while nothing is ticked: Store assignments are planned again, decisions kept. */
+  routes.post('/trips/:id/back-to-draft', (c) => {
+    try {
+      return c.json(backToDraft(deps.db, deps.clock, tripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
