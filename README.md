@@ -387,12 +387,12 @@ Page: `public/settings.html` (the Settings tab). Code: `src/features/settings/`.
 
 | request | does |
 |---|---|
-| `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 2, homeBranches: {} }` |
-| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5, `homeBranches` see below |
+| `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 2, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' }` |
+| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5, `homeBranches` see below, `ntfyServerUrl` and `ntfyTopic` see Watches and alerts (ntfy push) |
 
 `homeBranches` holds the Home branch per Store as free text, e.g. `{ "dirk": "3026 Amsterdam Sierplein" }` (Store codes as keys, at most 100 characters each). A change replaces the whole map, and a blank entry clears that Store. **It is for display only: no price depends on it** (AH prices are national; Dirk prices are not branch-specific, see Dirk Connector).
 
-To add a setting (ntfy #31), add one entry to `SETTING_DEFINITIONS` in `settings.ts` with its default and a `parse` that validates a new value. The `settings` table is key → JSON value and only holds changed values, so no migration or route is needed. Read settings with `getSettings(db)`.
+To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with its default and a `parse` that validates a new value. The `settings` table is key → JSON value and only holds changed values, so no migration or route is needed. Read settings with `getSettings(db)`.
 
 ### Live refresh
 
@@ -438,7 +438,7 @@ If a Listing has more than one running Offer, the one cheapest for the quantity 
 
 - `offers` table: one row per Offer, mechanism as JSON. `runningOffers(db, clock)` / `runningOffersByListing` (`offers.ts`) return only Offers whose window contains today's household day by the injected clock, so expired Offers are ignored without being deleted.
 - `refreshFromConnector(deps, connector, refs)` (`connector-refresh.ts`): for the refs at the Connector's Store, calls `fetchListings(refs)` then `fetchOffers(refs)`, then in one transaction upserts each Listing at its fetched price, records it as the day's Price history point (latest wins, as for the import), and replaces those Listings' Offers with the ones returned. A Connector that throws writes nothing.
-- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer }` (`watchedOnOffer` and the extra fetching of Watched Products: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
+- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer, push }` (`watchedOnOffer`, `push` and the extra fetching of Watched Products: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
 - `GET /api/offers`: `{ offers: [{ listingId, store, name, priceCents, description, mechanism, validFrom, validUntil, loyaltyCard }] }`, the Offers running today, by Listing id.
 
 On the Pi, the fetch runs as a systemd timer at 08:30 Amsterdam time, after the Baseline catalogue import. Install it as for the import:
@@ -465,8 +465,17 @@ A Watched Product is `{ listingId, productId, name, sizeText, source: 'manual' |
 - A Watch is on the Product (a Store brand Listing: on itself), not on the Item row, so it survives the Item being bought or removed.
 - **Automatic**: the Product was bought (`listPurchases`) on at least 2 Trips, ticked off in the last 8 weeks. It is worked out on each read, not stored, so it lapses when the Product is no longer bought that often.
 - **By hand**: only these decisions are stored (`watches`, keyed on a Listing of the Product). Off beats automatic and stays off until the shopper watches it again.
-- **Alert evaluation** is `watchedProductsOnOffer(db, now)` (`watches.ts`). It only reads, so it is idempotent. `fetchOffersDaily` runs it after the Connectors and returns it as `watchedOnOffer`. #31 sends its push from there; "not re-sent for the same Offers" needs its own record of what was sent.
+- **Alert evaluation** is `watchedProductsOnOffer(db, now)` (`watches.ts`). It only reads, so it is idempotent. `fetchOffersDaily` runs it after the Connectors, returns it as `watchedOnOffer` and sends the ntfy push for it.
 - The daily Offer fetch also asks about Watched Products no Item names (e.g. a bigger pack bought through an Upsize suggestion).
+
+### ntfy push
+
+After the daily Offer fetch, Watched Products on Offer are pushed through [ntfy](https://ntfy.sh) (`offer-push.ts`). Set `ntfyServerUrl` (an http(s) address, e.g. `https://ntfy.sh` or your own server) and `ntfyTopic` (letters, digits, `-`, `_`) on the Settings page, and subscribe to the topic in the ntfy app. The push is off while either is blank. On a public server anyone who knows the topic can read it, so choose one that is hard to guess. Servers that require an access token are not supported.
+
+- One message per run, `POST <server>/<topic>`: the title is "N Watched Products on Offer", then a line per Product with Store, Offer text and last day. A very long one ends with "and N more: see the app".
+- **Not re-sent**: only Offers not pushed before are listed (`pushed_offers`). An Offer is the same one while its Listing, validity window and mechanism are, so next week's Offer or new terms are pushed again.
+- **Failures** never fail the fetch. `push` in the result is `{ status: 'sent', products } | { status: 'disabled' } | { status: 'nothing_new' } | { status: 'failed', error }`. A failed push records nothing, so the next run (the next morning, or `npm run fetch:offers` by hand) sends the Offers still running then. The CLI logs it and exits 0.
+- Tests publish to a fake ntfy server on a loopback port (`test/support/fake-ntfy.ts`).
 
 ## Connectors
 

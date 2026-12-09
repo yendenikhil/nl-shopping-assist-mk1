@@ -8,17 +8,17 @@ describe('Settings', () => {
     const res = await api.get('/api/settings');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ moveThresholdCents: 50, storeCap: 2, homeBranches: {} });
+    expect(res.body).toEqual({ moveThresholdCents: 50, storeCap: 2, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' });
   });
 
   it('keep a changed value, leaving the others as they were', async () => {
     const api = createTestApp();
 
     const saved = await api.patch('/api/settings', { moveThresholdCents: 75 });
-    expect(saved).toEqual({ status: 200, body: { moveThresholdCents: 75, storeCap: 2, homeBranches: {} } });
+    expect(saved).toEqual({ status: 200, body: { moveThresholdCents: 75, storeCap: 2, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' } });
 
     await api.patch('/api/settings', { storeCap: 3 });
-    expect((await api.get('/api/settings')).body).toEqual({ moveThresholdCents: 75, storeCap: 3, homeBranches: {} });
+    expect((await api.get('/api/settings')).body).toEqual({ moveThresholdCents: 75, storeCap: 3, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' });
   });
 
   it.each([
@@ -34,7 +34,7 @@ describe('Settings', () => {
     const res = await api.patch('/api/settings', { moveThresholdCents: 10, ...change });
 
     expect(res.status).toBe(400);
-    expect((await api.get('/api/settings')).body).toEqual({ moveThresholdCents: 50, storeCap: 2, homeBranches: {} });
+    expect((await api.get('/api/settings')).body).toEqual({ moveThresholdCents: 50, storeCap: 2, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' });
   });
 
   it('reject a change with nothing in it', async () => {
