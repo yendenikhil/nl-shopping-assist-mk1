@@ -9,8 +9,8 @@ import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
-import { listingsOfProduct, otherPackSizeListings, productListings } from '../catalogue/products.ts';
-import { isStale } from '../hand-entered-prices/hand-entered-prices.ts';
+import { listingsOfProduct, otherPackSizeListings, productListings, withHandPrice } from '../catalogue/products.ts';
+import { atComparisonPrice, type PricesView, pricesView, usedPriceIsStale, withUsedPrice } from '../catalogue/parallel-prices.ts';
 import { allStores, findListingById, type Listing } from '../catalogue/listings.ts';
 import { householdDay, usualPriceCents } from '../catalogue/price-history.ts';
 import { type BrokenConnector, brokenConnectors } from '../connector-status/connector-status.ts';
@@ -49,10 +49,12 @@ export interface OptionView {
   /** The Offer included in the Effective price, or null (#22). */
   offer: OfferView | null;
   url: string;
-  /** The shopper typed this price in (#21); there is no source to refresh it from. */
+  /** The price compared is the one the shopper typed in (#21, #33); there is no source to refresh it from. */
   handEntered: boolean;
-  /** A hand-entered price more than 14 days old. It is still compared, but shown as stale. */
+  /** The price compared is more than 14 days old. It is still compared, but shown as stale. */
   stale: boolean;
+  /** Both prices of the Listing, each with its date and stale flag; `priceCents` is the freshest non-stale one (#33). */
+  prices: PricesView;
   /**
    * Set when the Store's Connector is broken, so this is the last known price: the day it is
    * from (YYYY-MM-DD), shown as "price from <date>". Null otherwise.
@@ -371,7 +373,7 @@ export function getTrip(db: Database, tripId: number, now: Date): TripView {
 function lastKnownPriceDays(broken: readonly BrokenConnector[]): PriceFrom {
   const stores = new Set(broken.map((b) => b.store.code));
   return (listing) =>
-    stores.has(listing.store.code) && !listing.handEntered ? householdDay(new Date(listing.updatedAt)) : null;
+    stores.has(listing.store.code) && listing.usedPrice === 'fetched' ? householdDay(new Date(listing.updatedAt)) : null;
 }
 
 /** A confirmed Trip keeps the labels its prices had on confirmation. */
@@ -457,10 +459,13 @@ function tripChoices(db: Database, tripId: number): TripChoices {
 function planDraft(db: Database, rows: readonly TripItemRow[], choices: TripChoices, now: Date): Assignment[] {
   const { rejectedOptions, excludedStores } = choices.view;
   const items = rows.map((row) => ({
-    ...withSuggestionInputs(
-      db,
-      toEngineItem(db, itemOf(db, row.item_id), row.quantity),
-      choices.accepted.get(row.item_id) ?? [],
+    ...atComparisonPrices(
+      withSuggestionInputs(
+        db,
+        toEngineItem(db, itemOf(db, row.item_id), row.quantity),
+        choices.accepted.get(row.item_id) ?? [],
+      ),
+      now,
     ),
     rejectedListingIds: rejectedOptions.filter((r) => r.itemId === row.item_id).map((r) => r.listingId),
   }));
@@ -471,6 +476,17 @@ function planDraft(db: Database, rows: readonly TripItemRow[], choices: TripChoi
     excludedStores: excludedStores.map((s) => s.code),
     offers: runningOffersByListing(db, now),
   }).assignments;
+}
+
+/** Each Listing of the Item priced with the one of its prices to compare: the freshest non-stale one (#33). */
+function atComparisonPrices(item: EngineItem, now: Date): EngineItem {
+  const priced = (listings: readonly Listing[] | undefined) => listings?.map((l) => atComparisonPrice(l, now));
+  return {
+    ...item,
+    productListings: priced(item.productListings)!,
+    fallbackListings: priced(item.fallbackListings)!,
+    otherPackSizeListings: priced(item.otherPackSizeListings),
+  };
 }
 
 /**
@@ -543,7 +559,8 @@ function listingRefsOf(db: Database, items: readonly Item[]): ListingRef[] {
 /** A confirmed Trip's assignments, as frozen on confirmation. */
 function frozenAssignments(db: Database, rows: readonly TripItemRow[]): Assignment[] {
   return rows.map((row): Assignment => {
-    const listing = row.listing_id === null ? undefined : findListingById(db, row.listing_id);
+    const found = row.listing_id === null ? undefined : findListingById(db, row.listing_id);
+    const listing = found && withHandPrice(db, found);
     if (!listing || row.price_cents === null || row.effective_price_cents === null || !row.product) {
       return { itemId: row.item_id, status: 'not_matched', reason: 'no_listing', soldAt: [] };
     }
@@ -566,8 +583,10 @@ function frozenAssignments(db: Database, rows: readonly TripItemRow[]): Assignme
 
 /** The Listing as it was priced when the Trip was confirmed. */
 function atPrice(listing: Listing, priceCents: number): Listing {
+  const { fetched, handEntered } = listing.prices;
+  const used = handEntered?.priceCents === priceCents && fetched?.priceCents !== priceCents ? 'hand_entered' : 'fetched';
   return {
-    ...listing,
+    ...withUsedPrice(listing, used),
     priceCents,
     unitPrice: listing.packSize ? unitPrice(priceCents, listing.packSize) : null,
   };
@@ -677,8 +696,9 @@ function toOptionView(
     product: option.product,
     offer: option.offer ? toOfferView(option.offer) : null,
     url: listing.url,
-    handEntered: listing.handEntered,
-    stale: isStale(listing, now),
+    handEntered: listing.usedPrice === 'hand_entered',
+    stale: usedPriceIsStale(listing, now),
+    prices: pricesView(listing, now),
     priceFrom: priceFrom(listing),
     priceStatus: priceStatus(option.effectivePriceCents, quantity, usual),
     usualPriceCents: usual,

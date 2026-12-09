@@ -200,17 +200,17 @@ const REASONS = {
 };
 
 // Vomar has no Connector and the catalogue misses most of its range, so its price can be typed in.
-// Offered when Vomar has no catalogue price for the Item; then the Trip is replanned.
+// It sits next to Vomar's catalogue price, if any, and never replaces it; then the Trip is replanned.
 function handPriceButton(item) {
   const vomar = item.options.find((option) => option.store.code === 'vomar' && option.product === 'chosen');
-  if (vomar && !vomar.handEntered) return null;
+  const typed = vomar?.prices.handEntered;
   if (trip.excludedStores.some((store) => store.code === 'vomar')) return null;
   const chosen = item.options.find((option) => option.product === 'chosen');
   if (!chosen || item.reason === 'store_brand') return null;
-  const button = textEl('button', 'link note', vomar ? `Update Vomar price (${euro.format(vomar.priceCents / 100)})` : 'Enter Vomar price');
+  const button = textEl('button', 'link note', typed ? `Update Vomar price (${euro.format(typed.priceCents / 100)})` : 'Enter Vomar price');
   button.type = 'button';
   button.addEventListener('click', async () => {
-    const typed = prompt(`Vomar price for one ${chosen.name}, in euros`, vomar ? (vomar.priceCents / 100).toFixed(2) : '');
+    const typed = prompt(`Vomar price for one ${chosen.name}, in euros`, typed ? (typed.priceCents / 100).toFixed(2) : '');
     if (typed === null) return;
     const priceCents = Math.round(Number(typed.replace(',', '.')) * 100);
     try {
@@ -318,12 +318,16 @@ function optionName(quantity, option) {
   const details = [
     option.packSize?.text,
     option.product === 'fallback' ? 'fallback' : '',
-    option.handEntered ? 'price entered by hand' : '',
   ].filter(Boolean);
   if (details.length) el.append(textEl('span', 'size', details.join(' · ')));
   if (option.offer) el.append(textEl('span', 'offer', offerText(option.offer)));
   if (option.priceFrom) el.append(textEl('span', 'stale', `price from ${shortDate(option.priceFrom)}`));
-  if (option.stale) el.append(textEl('span', 'stale', 'Stale: entered over 14 days ago'));
+  if (option.prices.handEntered || option.stale) for (const [label, price] of [['Fetched', option.prices.fetched], ['Entered by hand', option.prices.handEntered]]) {
+    if (!price) continue;
+    const used = (label === 'Fetched') !== option.handEntered;
+    const text = `${label} ${euro.format(price.priceCents / 100)}, ${shortDate(price.at.slice(0, 10))}${used ? ' (compared)' : ''}`;
+    el.append(textEl('span', price.stale ? 'stale' : 'size', price.stale ? `${text}, stale (over 14 days old)` : text));
+  }
   return el;
 }
 

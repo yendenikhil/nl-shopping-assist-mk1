@@ -1,34 +1,36 @@
 /**
- * Hand-entered prices (#21). Vomar has no source beyond the Baseline catalogue (ADR-0001), and
+ * Hand-entered prices (#21, #33). Vomar has no source beyond the Baseline catalogue (ADR-0001), and
  * that misses most of its range, so the shopper can type in Vomar's price for a Product. The
- * price is stored as the Product's Vomar Listing (`upsertHandEnteredListing`), so Validation
- * compares it like any other price. It is never refreshed, so after STALE_AFTER_DAYS it is
- * flagged stale wherever it is shown; entering it again makes it fresh.
+ * price is stored against the Product at the Store (`upsertHandEnteredListing`), next to whatever a
+ * price source says: it never replaces or blocks the fetched price. Validation compares the
+ * freshest non-stale one (`atComparisonPrice`). A hand-entered price is never refreshed, so after
+ * STALE_AFTER_DAYS it is flagged stale wherever it is shown; entering it again makes it fresh.
  */
 import { transaction, type Database } from '../../db/database.ts';
 import type { StoreCode } from '../../stores.ts';
 import {
   findHandEnteredListings,
   findListingById,
-  findListingsOfProducts,
   type Listing,
   upsertHandEnteredListing,
 } from '../catalogue/listings.ts';
 import type { PackSize, UnitPrice } from '../catalogue/pack-size.ts';
+import { listingsOfProduct } from '../catalogue/products.ts';
 import { recordPricePoint } from '../catalogue/price-history.ts';
-import { isSoldNow } from '../catalogue/products.ts';
+import { isOlderThanStaleLimit, STALE_AFTER_DAYS } from '../catalogue/parallel-prices.ts';
 
 /** Stores whose prices may be entered by hand: those with no Connector. */
 export const HAND_ENTERED_STORES: readonly StoreCode[] = ['vomar'];
 
-export const STALE_AFTER_DAYS = 14;
-const DAY_MS = 24 * 60 * 60 * 1000;
+export { STALE_AFTER_DAYS };
 /** Highest price accepted (€ 1000), to catch a price typed in the wrong unit. */
 const MAX_PRICE_CENTS = 100_000;
 
 export interface HandEnteredPriceView {
-  /** The Listing that carries the price; it appears as an option in Validation. */
+  /** The Listing that stores the price (`hand:<productId>`); it is the option in Validation while the Store has no real Listing. */
   listingId: number;
+  /** The Store's real Listing of the Product that shows this price next to its fetched one; null while there is none. */
+  attachedListingId: number | null;
   productId: number;
   store: { code: StoreCode; name: string };
   name: string;
@@ -48,8 +50,6 @@ export interface HandEnteredPriceInput {
 }
 
 export class InvalidHandEnteredPriceError extends Error {}
-/** The catalogue already sells the Product at that Store, so its price comes from there. */
-export class PriceInCatalogueError extends Error {}
 
 export function enterHandPrice(db: Database, now: Date, input: HandEnteredPriceInput): HandEnteredPriceView {
   const { listingId, store, priceCents } = input;
@@ -67,34 +67,26 @@ export function enterHandPrice(db: Database, now: Date, input: HandEnteredPriceI
   const productId = listing.productId;
   const storeCode = store as StoreCode;
 
-  const inCatalogue = findListingsOfProducts(db, [productId]).find(
-    (l) => l.store.code === storeCode && !l.handEntered && isSoldNow(db, l),
-  );
-  if (inCatalogue) {
-    throw new PriceInCatalogueError(`${inCatalogue.store.name} already sells this Product in the catalogue`);
-  }
-
   const saved = transaction(db, () => {
     const entry = { store: storeCode, productId, name: listing.name, sizeText: listing.sizeText, priceCents };
     const { id, storeListingId } = upsertHandEnteredListing(db, entry, now);
     recordPricePoint(db, { ...entry, storeListingId, url: '' }, now);
     return id;
   });
-  return toView(findListingById(db, saved)!, now);
+  return toView(db, findListingById(db, saved)!, now);
 }
 
 export function listHandEnteredPrices(db: Database, now: Date): HandEnteredPriceView[] {
-  return findHandEnteredListings(db).map((listing) => toView(listing, now));
+  return findHandEnteredListings(db).map((listing) => toView(db, listing, now));
 }
 
-/** Whether the Listing's price was entered by hand more than STALE_AFTER_DAYS before `now`. */
-export function isStale(listing: Pick<Listing, 'handEntered' | 'updatedAt'>, now: Date): boolean {
-  return listing.handEntered && now.getTime() - Date.parse(listing.updatedAt) > STALE_AFTER_DAYS * DAY_MS;
-}
-
-function toView(listing: Listing, now: Date): HandEnteredPriceView {
+function toView(db: Database, listing: Listing, now: Date): HandEnteredPriceView {
+  const attached = listingsOfProduct(db, listing.productId!).find(
+    (l) => l.store.code === listing.store.code && !l.handEntered,
+  );
   return {
     listingId: listing.id,
+    attachedListingId: attached?.id ?? null,
     productId: listing.productId!,
     store: listing.store,
     name: listing.name,
@@ -102,6 +94,6 @@ function toView(listing: Listing, now: Date): HandEnteredPriceView {
     unitPrice: listing.unitPrice,
     priceCents: listing.priceCents,
     enteredAt: listing.updatedAt,
-    stale: isStale(listing, now),
+    stale: isOlderThanStaleLimit(listing.updatedAt, now),
   };
 }

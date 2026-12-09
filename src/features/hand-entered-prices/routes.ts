@@ -4,7 +4,6 @@ import {
   enterHandPrice,
   InvalidHandEnteredPriceError,
   listHandEnteredPrices,
-  PriceInCatalogueError,
 } from './hand-entered-prices.ts';
 
 export function handEnteredPriceRoutes(deps: AppDeps): Hono {
@@ -21,7 +20,6 @@ export function handEnteredPriceRoutes(deps: AppDeps): Hono {
       return c.json(enterHandPrice(deps.db, deps.clock.now(), { listingId, store, priceCents }), 201);
     } catch (error) {
       if (error instanceof InvalidHandEnteredPriceError) return c.json({ error: error.message }, 400);
-      if (error instanceof PriceInCatalogueError) return c.json({ error: error.message }, 409);
       throw error;
     }
   });

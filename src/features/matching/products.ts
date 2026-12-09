@@ -54,7 +54,8 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
   const matched = db
     .prepare(
       `SELECT l.id, l.store, l.name, l.size_text, l.ean, l.product_id, p.brand
-       FROM listings l JOIN products p ON p.id = l.product_id ORDER BY l.id`,
+       FROM listings l JOIN products p ON p.id = l.product_id
+       WHERE l.store_listing_id NOT LIKE 'hand:%' ORDER BY l.id`,
     )
     .all() as unknown as Array<ListingRow & { product_id: number; brand: string }>;
   for (const row of matched) {

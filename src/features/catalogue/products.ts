@@ -5,7 +5,12 @@
  */
 import type { Database } from '../../db/database.ts';
 import { latestBaselineImportAt } from './baseline-import.ts';
-import { findListingById, findListingsOfProducts, type Listing } from './listings.ts';
+import {
+  findHandEnteredListingsOfProducts,
+  findListingById,
+  findListingsOfProducts,
+  type Listing,
+} from './listings.ts';
 
 /**
  * The Listings of the Product that `listingId` belongs to, one per Store that sells it now. A
@@ -15,8 +20,8 @@ import { findListingById, findListingsOfProducts, type Listing } from './listing
 export function productListings(db: Database, listingId: number): Listing[] {
   const listing = findListingById(db, listingId);
   if (!listing) return [];
-  const listings = listing.productId === null ? [listing] : findListingsOfProducts(db, [listing.productId]);
-  return listings.filter((l) => isSoldNow(db, l));
+  if (listing.productId === null) return [listing].filter((l) => isSoldNow(db, l));
+  return soldListingsOf(db, [listing.productId]);
 }
 
 /**
@@ -33,7 +38,7 @@ export function isSoldNow(db: Database, listing: Listing): boolean {
 
 /** The Listings of this Product at every Store that sells it now. */
 export function listingsOfProduct(db: Database, productId: number): Listing[] {
-  return findListingsOfProducts(db, [productId]).filter((l) => isSoldNow(db, l));
+  return soldListingsOf(db, [productId]);
 }
 
 /**
@@ -48,5 +53,29 @@ export function otherPackSizeListings(db: Database, productId: number): Listing[
        WHERE p.id = ? ORDER BY other.id`,
     )
     .all(productId) as Array<{ id: number }>;
-  return findListingsOfProducts(db, others.map((p) => p.id)).filter((l) => isSoldNow(db, l));
+  return soldListingsOf(db, others.map((p) => p.id));
+}
+
+/**
+ * The Listings of these Products that the Stores sell now, one per Product and Store (#33). A Store's
+ * real Listing carries the hand-entered price entered for the Product there, if any, next to its own
+ * fetched price. Where the Store has no real Listing (yet), the placeholder Listing stands in.
+ */
+function soldListingsOf(db: Database, productIds: readonly number[]): Listing[] {
+  const real = findListingsOfProducts(db, productIds).filter((l) => isSoldNow(db, l));
+  const placeholders = findHandEnteredListingsOfProducts(db, productIds);
+  const placeholderOf = (l: Listing) => placeholders.find((p) => p.productId === l.productId && p.store.code === l.store.code);
+  const withHandPrices = real.map((l) => {
+    const placeholder = placeholderOf(l);
+    return placeholder ? { ...l, prices: { ...l.prices, handEntered: placeholder.prices.handEntered } } : l;
+  });
+  const alone = placeholders.filter((p) => !real.some((l) => l.productId === p.productId && l.store.code === p.store.code));
+  return [...withHandPrices, ...alone];
+}
+
+/** The Listing with the hand-entered price waiting for its Product at its Store, if any (a frozen Trip shows both). */
+export function withHandPrice(db: Database, listing: Listing): Listing {
+  if (listing.handEntered || listing.productId === null) return listing;
+  const placeholder = findHandEnteredListingsOfProducts(db, [listing.productId]).find((p) => p.store.code === listing.store.code);
+  return placeholder ? { ...listing, prices: { ...listing.prices, handEntered: placeholder.prices.handEntered } } : listing;
 }
