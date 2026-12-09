@@ -109,22 +109,25 @@ describe('Ticking off a Store list', () => {
   });
 });
 
+const pickedById = (res: { body: { items: Array<{ id: number; picked: boolean }> } }) =>
+  Object.fromEntries(res.body.items.map((i) => [i.id, i.picked]));
+
 describe('Closing a Trip', () => {
-  it('takes every Item of the Trip off the List: ticked ones are bought, unticked ones just go', async () => {
+  it('keeps every Item on the List: ticked ones unpicked, unticked ones Picked again', async () => {
     const api = await aShopper();
     const boterId = await addToList(api, 'botergoud');
-    await addToList(api, 'halfvolle');
+    const melkId = await addToList(api, 'halfvolle');
     const tripId = await aConfirmedTrip(api);
     await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
 
     const res = await api.post(`/api/trips/${tripId}/close`);
 
     expect(res.status).toBe(200);
-    expect(listItemIds(await api.get('/api/list'))).toEqual([]);
+    expect(pickedById(await api.get('/api/list'))).toEqual({ [boterId]: false, [melkId]: true });
     expect((await api.get('/api/purchases')).body.purchases.map((p: { itemId: number }) => p.itemId)).toEqual([boterId]);
   });
 
-  it('leaves Items that were never part of the Trip on the List', async () => {
+  it('leaves Items that were never part of the Trip as they are', async () => {
     const api = await aShopper();
     const boterId = await addToList(api, 'botergoud');
     const tripId = await aConfirmedTrip(api);
@@ -133,10 +136,10 @@ describe('Closing a Trip', () => {
 
     await api.post(`/api/trips/${tripId}/close`);
 
-    expect(listItemIds(await api.get('/api/list'))).toEqual([melkId]);
+    expect(pickedById(await api.get('/api/list'))).toEqual({ [boterId]: false, [melkId]: true });
   });
 
-  it('drops not matched Items too', async () => {
+  it('Picks not matched Items again too', async () => {
     const api = await aShopper();
     const boterId = await addToList(api, 'botergoud');
     const melkId = await addToList(api, 'halfvolle');
@@ -148,20 +151,34 @@ describe('Closing a Trip', () => {
 
     await api.post(`/api/trips/${tripId}/close`);
 
-    expect(listItemIds(await api.get('/api/list'))).toEqual([]);
-    expect(boterId).toBeGreaterThan(0);
+    expect(pickedById(await api.get('/api/list'))).toEqual({ [boterId]: true, [melkId]: false });
   });
 
-  it('keeps what more was put on the List during the Trip', async () => {
+  it('keeps an Item removed from the List during the Trip removed', async () => {
+    const api = await aShopper();
+    const boterId = await addToList(api, 'botergoud');
+    const tripId = await aConfirmedTrip(api);
+    await api.delete(`/api/list/items/${boterId}`);
+    await api.post(`/api/trips/${tripId}/close`);
+
+    expect(listItemIds(await api.get('/api/list'))).toEqual([]);
+  });
+
+  it('keeps the quantity of a ticked Item, and what more was put on the List during the Trip', async () => {
     const api = await aShopper();
     const boterId = await addToList(api, 'botergoud', 2);
+    const melkId = await addToList(api, 'halfvolle', 3);
     const tripId = await aConfirmedTrip(api);
     await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
+    await api.patch(`/api/trips/${tripId}/items/${melkId}`, { ticked: true });
     await addToList(api, 'botergoud', 1);
 
     await api.post(`/api/trips/${tripId}/close`);
 
-    expect((await api.get('/api/list')).body.items).toEqual([expect.objectContaining({ id: boterId, quantity: 1 })]);
+    expect((await api.get('/api/list')).body.items).toEqual([
+      expect.objectContaining({ id: boterId, quantity: 1, picked: false }),
+      expect.objectContaining({ id: melkId, quantity: 3, picked: false }),
+    ]);
   });
 
   it('keeps the closed Trip and its ticked Items as the purchase record', async () => {
@@ -246,7 +263,8 @@ describe('Purchases', () => {
     await api.post(`/api/trips/${first}/close`);
 
     api.clock.advanceDays(14);
-    const againId = await addToList(api, 'botergoud');
+    const againId = boterId;
+    await api.patch(`/api/list/items/${againId}`, { picked: true });
     const second = await aConfirmedTrip(api);
     await api.patch(`/api/trips/${second}/items/${againId}`, { ticked: true });
     await api.post(`/api/trips/${second}/close`);
