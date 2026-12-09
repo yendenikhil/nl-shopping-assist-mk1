@@ -7,6 +7,7 @@ import { matchingRoutes } from './features/matching/routes.ts';
 import { offerRoutes } from './features/offers/routes.ts';
 import { settingsRoutes } from './features/settings/routes.ts';
 import { tripRoutes } from './features/trips/routes.ts';
+import { watchRoutes } from './features/watches/routes.ts';
 
 /**
  * Builds the HTTP app. Each feature area lives in src/features/<area>/ and exposes a
@@ -23,6 +24,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/api', handEnteredPriceRoutes(deps));
   app.route('/api', settingsRoutes(deps));
   app.route('/api', offerRoutes(deps));
+  app.route('/api', watchRoutes(deps));
 
   app.onError((error, c) => {
     console.error(error);
