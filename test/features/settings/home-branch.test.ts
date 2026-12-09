@@ -17,7 +17,7 @@ describe('Home branch setting', () => {
     expect(res.status).toBe(200);
     expect((await api.get('/api/settings')).body).toMatchObject({
       homeBranches: { dirk: '3026 Amsterdam Sierplein', ah: 'Jan Evertsenstraat' },
-      storeCap: 2,
+      storeCap: 3,
     });
   });
 
