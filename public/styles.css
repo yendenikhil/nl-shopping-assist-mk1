@@ -28,6 +28,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  flex-wrap: wrap;
   padding: 0.75rem 1rem;
   padding-top: max(0.75rem, env(safe-area-inset-top));
   background: var(--accent);
@@ -42,6 +43,7 @@ body {
 .topbar nav {
   display: flex;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .topbar nav a {
@@ -305,4 +307,26 @@ main {
   margin: 1rem 0 0;
   font-weight: 700;
   text-align: right;
+}
+
+/* Settings page */
+.settings-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.setting {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.8rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.setting input {
+  padding: 0.7rem 0.8rem;
+  font-size: 1.05rem; /* 16px+ stops iOS zooming on focus */
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
 }

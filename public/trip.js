@@ -45,7 +45,7 @@ function render(next) {
   trip = next;
   const draft = trip.status === 'draft';
   title.textContent = draft ? 'Validate the Trip' : 'Store lists';
-  status.textContent = draft ? 'Each Item at its cheapest Store. Confirm to make the Store lists.' : '';
+  status.textContent = draft ? 'Each Item at its best Store within your settings. Confirm to make the Store lists.' : '';
 
   notMatchedSection.hidden = trip.notMatched.length === 0;
   notMatchedEl.replaceChildren(...trip.notMatched.map(renderNotMatched));
@@ -72,9 +72,18 @@ function renderNotMatched(item) {
 function renderOption(item) {
   const li = document.createElement('li');
   li.className = 'result';
-  li.append(storeBadge(item.best.store), optionName(item.quantity, item.best), optionPrice(item.best));
+  const name = optionName(item.quantity, item.best);
+  const why = REASONS[item.reason];
+  if (why) name.append(textEl('span', 'size', why));
+  li.append(storeBadge(item.best.store), name, optionPrice(item.best));
   return li;
 }
+
+// Why an Item is not at its cheapest Store (Store assignment rules, see /settings.html).
+const REASONS = {
+  move_threshold: 'Kept here: elsewhere saves less than the move threshold',
+  store_cap: 'Kept here: cheaper at a Store beyond the Store cap',
+};
 
 function renderStoreList(list) {
   const section = document.createElement('section');
