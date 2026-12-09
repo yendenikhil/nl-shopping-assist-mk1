@@ -11,16 +11,16 @@
  * Where later tickets slot in:
  *   - #18 Store assignment rules: `assignStores` gets `rules` (move threshold, Store cap) on
  *     `PlanInput`; it already sees every Item at once, which the cap needs.
- *   - #19 rejections and Store exclusions: `PlanInput` gets `excludedStores` and per-Item
- *     rejected Listing ids; `rank` drops them before sorting, so the next best option
- *     simply moves to the front.
+ *   - #19 rejections and Store exclusions (done): `PlanInput.excludedStores` and
+ *     `EngineItem.rejectedListingIds`; `compareItem` drops those options before ranking, so the
+ *     next best option simply moves to the front.
  *   - #20/#23 suggestions: a third stage over the ranked options, adding `suggestions` to an
  *     assignment. Larger Pack sizes arrive as extra candidate Listings on `EngineItem`.
  *   - #21 hand-entered prices: arrive as ordinary candidate Listings (with a staleness flag).
  *   - #22 Offers: `PlanInput` gets the running Offers; `rank` passes them to `effectivePriceCents`.
  */
 import type { Listing } from '../catalogue/listings.ts';
-import { STORE_CODES } from '../../stores.ts';
+import { STORE_CODES, type StoreCode } from '../../stores.ts';
 import { effectivePriceCents } from './effective-price.ts';
 
 export interface EngineItem {
@@ -32,10 +32,14 @@ export interface EngineItem {
   productListings: readonly Listing[];
   /** The fallback Product's Listings; empty when the Item has no fallback Product (#13). */
   fallbackListings: readonly Listing[];
+  /** Listings the shopper rejected for this Item on this Trip: never offered for it. */
+  rejectedListingIds?: readonly number[];
 }
 
 export interface PlanInput {
   items: readonly EngineItem[];
+  /** Stores the shopper excluded for this Trip: no Item is bought there. */
+  excludedStores?: readonly StoreCode[];
 }
 
 /** One way to buy an Item: a Listing at one Store, with its Effective price for the quantity. */
@@ -65,15 +69,23 @@ export interface TripPlan {
 }
 
 export function planTrip(input: PlanInput): TripPlan {
-  return assignStores(input.items.map(compareItem));
+  const excludedStores = input.excludedStores ?? [];
+  return assignStores(input.items.map((item) => compareItem(item, excludedStores)));
 }
 
-export function compareItem(item: EngineItem): ItemComparison {
+/**
+ * Ranks an Item's options. Rejected Listings and Listings at excluded Stores are dropped first,
+ * so the next best option moves up (to the fallback Product once every chosen one is gone).
+ */
+export function compareItem(item: EngineItem, excludedStores: readonly StoreCode[] = []): ItemComparison {
+  const rejected = item.rejectedListingIds ?? [];
+  const allowed = (listing: Listing) =>
+    !rejected.includes(listing.id) && !excludedStores.includes(listing.store.code);
   return {
     item,
     options: [
-      ...rank(item, item.productListings, 'chosen'),
-      ...rank(item, item.fallbackListings, 'fallback'),
+      ...rank(item, item.productListings.filter(allowed), 'chosen'),
+      ...rank(item, item.fallbackListings.filter(allowed), 'fallback'),
     ],
   };
 }

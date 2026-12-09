@@ -1,6 +1,20 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { confirmTrip, EmptyListError, getTrip, latestTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
+import {
+  confirmTrip,
+  EmptyListError,
+  excludeStore,
+  getTrip,
+  includeStore,
+  InvalidTripChoiceError,
+  latestTrip,
+  rejectOption,
+  restoreOption,
+  TripNotDraftError,
+  UnknownTripError,
+  UnknownTripItemError,
+  validateList,
+} from './trips.ts';
 
 export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
@@ -40,7 +54,52 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** Reject one option for an Item, for this Trip only: the Trip comes back with the next best one. */
+  routes.post('/trips/:id/items/:itemId/rejections', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      return c.json(rejectOption(deps.db, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.listingId));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Take back a rejection. */
+  routes.delete('/trips/:id/items/:itemId/rejections/:listingId', (c) => {
+    try {
+      const { id, itemId, listingId } = c.req.param();
+      return c.json(restoreOption(deps.db, tripId(id), Number(itemId), Number(listingId)));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Exclude a Store for this Trip: every Item is recalculated without it. */
+  routes.post('/trips/:id/excluded-stores', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      return c.json(excludeStore(deps.db, tripId(c.req.param('id')), body.store));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Take back a Store exclusion. */
+  routes.delete('/trips/:id/excluded-stores/:store', (c) => {
+    try {
+      return c.json(includeStore(deps.db, tripId(c.req.param('id')), c.req.param('store')));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
   return routes;
+}
+
+async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+  const body: unknown = await request.json().catch(() => undefined);
+  if (typeof body !== 'object' || body === null) throw new InvalidTripChoiceError('Expected a JSON object');
+  return body as Record<string, unknown>;
 }
 
 function tripId(param: string): number {
@@ -50,7 +109,8 @@ function tripId(param: string): number {
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof UnknownTripError) return Response.json({ error: error.message }, { status: 404 });
+  if (error instanceof InvalidTripChoiceError) return Response.json({ error: error.message }, { status: 400 });
+  if (error instanceof UnknownTripError || error instanceof UnknownTripItemError) return Response.json({ error: error.message }, { status: 404 });
   if (error instanceof EmptyListError || error instanceof TripNotDraftError) {
     return Response.json({ error: error.message }, { status: 409 });
   }
