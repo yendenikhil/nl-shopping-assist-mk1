@@ -1,0 +1,79 @@
+/**
+ * Settings (spec: Persistence, "Settings"): the household's preferences, edited on the settings
+ * page. Each setting is declared once in `SETTING_DEFINITIONS` with its default and how to parse
+ * a new value; the `settings` table only holds values that were changed. To add a setting (Home
+ * branch #27, ntfy #31), add one entry there: no migration, no new route.
+ */
+import { transaction, type Database } from '../../db/database.ts';
+import { STORE_CODES } from '../../stores.ts';
+
+interface SettingDefinition<T> {
+  default: T;
+  /** The value to store, or an error message when `value` is not acceptable. */
+  parse(value: unknown): { ok: true; value: T } | { ok: false; error: string };
+}
+
+function wholeNumber(min: number, max: number, defaultValue: number): SettingDefinition<number> {
+  return {
+    default: defaultValue,
+    parse: (value) =>
+      Number.isInteger(value) && (value as number) >= min && (value as number) <= max
+        ? { ok: true, value: value as number }
+        : { ok: false, error: `must be a whole number from ${min} to ${max}` },
+  };
+}
+
+export const SETTING_DEFINITIONS = {
+  /** An Item only moves to another Store when that saves at least this many cents (€0.50). */
+  moveThresholdCents: wholeNumber(0, 10_000, 50),
+  /** The most Stores one Trip may use, Stores forced by Store brand items included. */
+  storeCap: wholeNumber(1, STORE_CODES.length, 2),
+};
+
+type Definitions = typeof SETTING_DEFINITIONS;
+export type SettingKey = keyof Definitions;
+export type Settings = { [K in SettingKey]: Definitions[K]['default'] };
+
+export class InvalidSettingsError extends Error {}
+
+/** Every setting's current value: the stored one, or its default. */
+export function getSettings(db: Database): Settings {
+  const stored = new Map(
+    (db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>).map((row) => [
+      row.key,
+      JSON.parse(row.value) as unknown,
+    ]),
+  );
+  const settings: Record<string, unknown> = {};
+  for (const [key, definition] of Object.entries(SETTING_DEFINITIONS)) {
+    const parsed = stored.has(key) ? definition.parse(stored.get(key)) : undefined;
+    settings[key] = parsed?.ok ? parsed.value : definition.default;
+  }
+  return settings as Settings;
+}
+
+/**
+ * Changes the settings named in `changes`; the others keep their value. All or nothing: an unknown
+ * setting or an unacceptable value rejects the whole change.
+ */
+export function updateSettings(db: Database, changes: Record<string, unknown>): Settings {
+  const entries = Object.entries(changes);
+  if (entries.length === 0) throw new InvalidSettingsError('Nothing to change');
+  const parsed = entries.map(([key, value]) => {
+    if (!isSettingKey(key)) throw new InvalidSettingsError(`Unknown setting ${key}`);
+    const result = SETTING_DEFINITIONS[key].parse(value);
+    if (!result.ok) throw new InvalidSettingsError(`${key} ${result.error}`);
+    return [key, result.value] as const;
+  });
+  transaction(db, () => {
+    const save = db.prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+    );
+    for (const [key, value] of parsed) save.run(key, JSON.stringify(value));
+  });
+  return getSettings(db);
+}
+
+function isSettingKey(key: string): key is SettingKey {
+  return Object.hasOwn(SETTING_DEFINITIONS, key);
+}

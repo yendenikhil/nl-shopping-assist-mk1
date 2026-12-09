@@ -14,6 +14,7 @@ import { isStale } from '../hand-entered-prices/hand-entered-prices.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { findItem, type Item, listItems } from '../list/running-list.ts';
+import { getSettings } from '../settings/settings.ts';
 import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
 
@@ -297,14 +298,22 @@ function tripChoices(db: Database, tripId: number): TripChoices {
   return { view: { rejectedOptions, excludedStores } };
 }
 
-/** Runs the comparison engine over the Trip's Items at current prices, honouring the Trip's choices. */
+/**
+ * Runs the comparison engine over the Trip's Items at current prices and current settings,
+ * honouring the Trip's choices.
+ */
 function planDraft(db: Database, rows: readonly TripItemRow[], choices: TripChoices): Assignment[] {
   const { rejectedOptions, excludedStores } = choices.view;
   const items = rows.map((row) => ({
     ...toEngineItem(db, itemOf(db, row.item_id), row.quantity),
     rejectedListingIds: rejectedOptions.filter((r) => r.itemId === row.item_id).map((r) => r.listingId),
   }));
-  return planTrip({ items, excludedStores: excludedStores.map((s) => s.code) }).assignments;
+  const { moveThresholdCents, storeCap } = getSettings(db);
+  return planTrip({
+    items,
+    rules: { moveThresholdCents, storeCap },
+    excludedStores: excludedStores.map((s) => s.code),
+  }).assignments;
 }
 
 /**

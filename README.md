@@ -37,7 +37,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ```
 deploy/systemd/             Pi units: daily Baseline catalogue import timer
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), list.html, trip.html, review.html, styles.css, <page>.js per page
+public/                     frontend: index.html (search), list.html, trip.html, review.html, settings.html, styles.css, <page>.js per page
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -298,9 +298,9 @@ Rejections and exclusions can only change a draft (409 once confirmed). They bel
 
 A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedAt, closedAt, items, notMatched, storeLists, totalCents, rejectedOptions, excludedStores }`:
 
-- `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there (`'cheapest'` or `'store_brand'`), and `options` are all options, best first.
+- `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there: `'cheapest'`, `'store_brand'`, `'move_threshold'` (a cheaper Store saves less than the move threshold) or `'store_cap'` (a cheaper Store is beyond the Store cap), and `options` are all options, best first.
 - An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', url, handEntered, stale }`. `stale` is true for a hand-entered price more than 14 days old (see Hand-entered prices). The Effective price is quantity × shelf price until Offers arrive (#22).
-- `notMatched`: `{ itemId, name, quantity }` for each Item that no Store sells now. The page links each one to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
+- `notMatched`: `{ itemId, name, quantity }` for each Item that no Store sells now, or that only a Store beyond the Store cap sells. The page links each one to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
 - `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option, ticked, tickedAt }], totalCents }`. It is empty while the Trip is a draft.
 - `rejectedOptions`: `{ itemId, listingId, store, name }` per rejected option, in the order rejected. `excludedStores`: `[{ code, name }]` in Store order.
 
@@ -314,10 +314,13 @@ A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedA
 
 ### The comparison engine
 
-`src/features/trips/comparison-engine.ts` is deterministic and does no I/O. `trips.ts` loads everything it needs and calls `planTrip({ items })`. Like the Matcher, it is tested through the API, not as its own seam. The engine has two stages:
+`src/features/trips/comparison-engine.ts` is deterministic and does no I/O. `trips.ts` loads everything it needs and calls `planTrip({ items, rules, excludedStores })`, with `rules` (move threshold, Store cap) read from the settings. Like the Matcher, it is tested through the API, not as its own seam. The engine has two stages:
 
 1. `compareItem`, per Item. The candidate Listings become options, ranked by Effective price, then by Store order (`STORE_CODES`), then by Listing id. All options for the chosen Product come before all options for the fallback Product. So the fallback is used only when no Store sells the chosen Product (or when every option for it has been rejected or is at an excluded Store). Options the Trip rejected for that Item (`EngineItem.rejectedListingIds`) and options at `PlanInput.excludedStores` are dropped before ranking, so the next best option moves up.
-2. `assignStores`, over the whole Trip. Each Item takes its best option, or is not matched if it has none. A Store brand item has only its own Listing, so it goes straight to its Store with reason `'store_brand'`, or is not matched when that Store no longer sells it.
+2. `assignStores`, over the whole Trip (#18). It first picks the Trip's Stores, then gives each Item its best option at those Stores:
+   - Stores of Store brand items (each has only its own Listing) are in first, and count toward the Store cap.
+   - While under the cap, the Store adding the most value joins: first the one that makes the most not-yet-buyable Items buyable, then the one with the largest total saving, counting only Items that save at least the move threshold there, then the lowest cost of the newly buyable Items, then Store order. With no Stores yet this picks the main Store: the one selling the most Items, cheapest for them. A Store that adds nothing does not join.
+   - Each Item then takes its first ranked option at a Trip Store. Between Stores the Trip visits anyway the threshold does not apply, since no extra stop is made. An Item with no option at a Trip Store is not matched.
 
 An engine Item is `{ itemId, kind, quantity, productListings, fallbackListings }`, built by `toEngineItem` in `trips.ts`:
 
@@ -329,7 +332,7 @@ Where the remaining tickets slot in:
 
 | ticket | change |
 |---|---|
-| #18 Store assignment rules | add `rules` (move threshold, Store cap) to `PlanInput`, and replace `assignStores`. It already sees every Item at once. Add reasons such as staying at a main Store |
+| #18 Store assignment rules | done: `PlanInput.rules` (move threshold, Store cap) from the settings; `assignStores` picks the Trip's Stores, reasons `'move_threshold'` / `'store_cap'` |
 | #19 rejections and exclusions | done: `PlanInput.excludedStores` and `EngineItem.rejectedListingIds`, dropped in `compareItem` before ranking. Stored in `trip_rejected_options` / `trip_excluded_stores` |
 | #20 / #23 suggestions | add a stage after `compareItem` that attaches `suggestions` to an assignment. A larger Pack size is just another candidate Listing |
 | #21 hand-entered prices | done: they are ordinary candidate Listings (see Hand-entered prices) |
@@ -348,6 +351,17 @@ Vomar has no Connector (ADR-0001), and the Baseline catalogue has little of its 
 - It never drops out because an import left it out (`isSoldNow` is always true for it), and live refresh skips it. Search does not return it.
 - `isStale(listing, now)` (`hand-entered-prices.ts`) is true more than 14 days after entry, by the injected clock. Stale prices are still compared, and are flagged `stale` in every Trip option and in the list above. Entering the price again makes it fresh.
 - Limit: a hand-entered Listing takes the Product's Vomar slot. If the catalogue later gains that Vomar Listing, the Matcher founds a new Product for it instead of joining, and the review queue (#15) cannot confirm a Vomar Match into the Product either. Fixing this would mean removing the hand-entered Listing when a catalogue Vomar Listing joins.
+
+### Settings
+
+Page: `public/settings.html` (the Settings tab). Code: `src/features/settings/`. Validation reads them every time a draft Trip is planned, so a change shows on the next Validation or reload of a draft.
+
+| request | does |
+|---|---|
+| `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 2 }` |
+| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5 |
+
+To add a setting (Home branch #27, ntfy #31), add one entry to `SETTING_DEFINITIONS` in `settings.ts` with its default and a `parse` that validates a new value. The `settings` table is key → JSON value and only holds changed values, so no migration or route is needed. Read settings with `getSettings(db)`.
 
 ### Live refresh
 

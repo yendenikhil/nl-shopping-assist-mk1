@@ -81,7 +81,7 @@ function render(next) {
   const shopping = trip.status === 'confirmed';
   title.textContent = draft ? 'Validate the Trip' : shopping ? 'Store lists' : 'Closed Trip';
   status.textContent = draft
-    ? 'Each Item at its cheapest Store. Confirm to make the Store lists.'
+    ? 'Each Item at its best Store within your settings. Confirm to make the Store lists.'
     : shopping
       ? 'Tick Items off as you shop. Close the Trip when done: unticked Items stay on the List.'
       : `Closed ${new Date(trip.closedAt).toLocaleString('nl-NL')}. Ticked Items were bought.`;
@@ -117,6 +117,8 @@ function renderOption(item) {
   const li = document.createElement('li');
   li.className = 'result';
   const name = optionName(item.quantity, item.best);
+  const why = REASONS[item.reason];
+  if (why) name.append(textEl('span', 'size', why));
   const reject = linkButton('Reject', `Reject ${item.best.store.name} for ${item.name}`, () =>
     change('POST', `/api/trips/${trip.id}/items/${item.itemId}/rejections`, { listingId: item.best.listingId }),
   );
@@ -127,6 +129,12 @@ function renderOption(item) {
   li.append(storeBadge(item.best.store), name, optionPrice(item.best));
   return li;
 }
+
+// Why an Item is not at its cheapest Store (Store assignment rules, see /settings.html).
+const REASONS = {
+  move_threshold: 'Kept here: elsewhere saves less than the move threshold',
+  store_cap: 'Kept here: cheaper at a Store beyond the Store cap',
+};
 
 // Vomar has no Connector and the catalogue misses most of its range, so its price can be typed in.
 // Offered when Vomar has no catalogue price for the Item; then the Trip is replanned.
