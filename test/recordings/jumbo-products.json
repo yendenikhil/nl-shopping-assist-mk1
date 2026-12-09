@@ -1,0 +1,62 @@
+{
+ "data": {
+  "p0": {
+   "id": "526937PAK",
+   "sku": "526937PAK",
+   "brand": "Campina",
+   "title": "Campina Volle Yoghurt 1 L",
+   "packSizeDisplay": null,
+   "link": "/producten/campina-volle-yoghurt-1-l-526937PAK",
+   "price": {
+    "price": 199,
+    "promoPrice": null,
+    "pricePerUnit": {
+     "price": 199,
+     "unit": "l"
+    }
+   },
+   "promotions": [
+    {
+     "id": "3023304",
+     "tags": [
+      {
+       "text": "2 voor 2,99"
+      }
+     ],
+     "start": {
+      "date": 9,
+      "month": "december",
+      "year": 2026
+     },
+     "end": {
+      "date": 13,
+      "month": "december",
+      "year": 2026
+     },
+     "volumeDiscounts": [],
+     "maxPromotionQuantity": 4,
+     "durationTexts": {
+      "shortTitle": "wo 9 t/m zo 13 dec"
+     }
+    }
+   ]
+  },
+  "p1": {
+   "id": "698702PAK",
+   "sku": "698702PAK",
+   "brand": "Campina",
+   "title": "Campina Halfvolle Melk 1L Pak",
+   "packSizeDisplay": null,
+   "link": "/producten/campina-halfvolle-melk-1l-pak-698702PAK",
+   "price": {
+    "price": 149,
+    "promoPrice": null,
+    "pricePerUnit": {
+     "price": 149,
+     "unit": "l"
+    }
+   },
+   "promotions": []
+  }
+ }
+}
