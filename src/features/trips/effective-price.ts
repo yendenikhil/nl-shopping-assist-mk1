@@ -4,8 +4,8 @@
  * format, so a new Connector needs only a mapping onto the mechanism.
  *
  * It is what the till charges for exactly `quantity` items. A multi-buy Offer whose free or
- * cheaper items need more than that (1+1 when one is needed) saves nothing here; suggesting the
- * larger quantity is #23's job.
+ * cheaper items need more than that (1+1 when one is needed) saves nothing here; the multi-buy
+ * Offer suggestion proposes the larger quantity (suggestions.ts).
  */
 import type { OfferMechanism } from '../../price-sources/price-source.ts';
 import type { Listing } from '../catalogue/listings.ts';

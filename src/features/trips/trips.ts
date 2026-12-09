@@ -19,7 +19,7 @@ import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { getSettings } from '../settings/settings.ts';
 import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
-import { type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
+import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
 
 /** 'draft' while validated, 'confirmed' once it has Store lists, 'closed' after shopping (#17). */
 export type TripStatus = 'draft' | 'confirmed' | 'closed';
@@ -71,6 +71,8 @@ export interface SuggestionView {
   kind: SuggestionKind;
   /** The option the Item would take instead of `best`. */
   option: OptionView;
+  /** How many the Item would buy: its own quantity, or more for a multi-buy Offer. */
+  quantity: number;
   savingsCents: number;
 }
 
@@ -233,7 +235,10 @@ export function includeStore(db: Database, tripId: number, store: string, now: D
   return getTrip(db, tripId, now);
 }
 
-/** Accepts a suggestion for this Trip only: e.g. an Upsize suggestion swaps the Item's option. */
+/**
+ * Accepts a suggestion for this Trip only. An Upsize suggestion swaps the Product compared (see
+ * `withSuggestionInputs`); a multi-buy Offer suggestion raises the Trip's quantity of the Item.
+ */
 export function acceptSuggestion(
   db: Database,
   tripId: number,
@@ -242,11 +247,17 @@ export function acceptSuggestion(
   now: Date,
 ): TripView {
   offeredSuggestion(db, tripId, itemId, suggestionId, now);
-  db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
-    tripId,
-    itemId,
-    suggestionId,
-  );
+  transaction(db, () => {
+    db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
+      tripId,
+      itemId,
+      suggestionId,
+    );
+    const quantity = multibuyQuantity(suggestionId);
+    if (quantity !== undefined) {
+      db.prepare('UPDATE trip_items SET quantity = ? WHERE trip_id = ? AND item_id = ?').run(quantity, tripId, itemId);
+    }
+  });
   return getTrip(db, tripId, now);
 }
 
@@ -556,8 +567,8 @@ function toStoreLists(items: readonly TripItemView[], tickedAt: ReadonlyMap<numb
 }
 
 function toSuggestionView(suggestion: Suggestion, now: Date): SuggestionView {
-  const { id, kind, option, savingsCents } = suggestion;
-  return { id, kind, option: toOptionView(option, now), savingsCents };
+  const { id, kind, option, quantity, savingsCents } = suggestion;
+  return { id, kind, option: toOptionView(option, now), quantity, savingsCents };
 }
 
 function toOptionView(option: Option, now: Date): OptionView {

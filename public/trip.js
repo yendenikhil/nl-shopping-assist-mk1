@@ -132,14 +132,22 @@ function renderOption(item) {
   return suggestions.length ? [li, ...suggestions] : li;
 }
 
-/** A suggestion under its Item, e.g. "Bigger pack: 500 g at Dirk, save €1.42" with Take it / No thanks. */
+/**
+ * A suggestion under its Item, e.g. "Bigger pack: 500 g at Dirk, save €1.42" or "Take 2 (1+1
+ * gratis) at AH", with Take it / No thanks.
+ */
 function renderSuggestion(item, suggestion) {
   const li = document.createElement('li');
   li.className = 'result suggestion';
   const { option } = suggestion;
-  const label = suggestion.kind === 'upsize' ? 'Bigger pack' : 'Suggestion';
-  const text = textEl('span', 'name', `${label}: ${option.packSize?.text ?? option.name} at ${option.store.name}`);
-  text.append(textEl('span', 'size', `save ${euro.format(suggestion.savingsCents / 100)} · ${euro.format(option.effectivePriceCents / 100)}`));
+  const multibuy = suggestion.kind === 'multibuy';
+  const label = multibuy ? 'Multi-buy' : 'Bigger pack';
+  const what = multibuy
+    ? `take ${suggestion.quantity} (${option.offer.description})`
+    : (option.packSize?.text ?? option.name);
+  const text = textEl('span', 'name', `${label}: ${what} at ${option.store.name}`);
+  const total = `${euro.format(option.effectivePriceCents / 100)}${multibuy ? ` for ${suggestion.quantity}` : ''}`;
+  text.append(textEl('span', 'size', `save ${euro.format(suggestion.savingsCents / 100)} · ${total}`));
   const path = `/api/trips/${trip.id}/items/${item.itemId}/suggestions/${encodeURIComponent(suggestion.id)}`;
   const actions = document.createElement('span');
   actions.className = 'suggestion-actions';
