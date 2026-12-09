@@ -336,6 +336,7 @@ Page: `public/trip.html` (the List page's "Validate the List" button opens it; t
 | `GET /api/trips/:id` | the Trip (404 if there is none) |
 | `GET /api/trips/latest` | the most recently created Trip (404 before the first Validation) |
 | `POST /api/trips/:id/confirm` | freezes the plan and makes the Store lists. 409 if the Trip is not a draft |
+| `POST /api/trips/:id/back-to-draft` | (#56) takes a confirmed Trip back to draft: the frozen assignments are released (Store lists empty, `confirmedAt` null) and the Trip is planned again from current prices, like any draft; it can be confirmed again. Accepted and rejected Suggestions, rejected options and excluded Stores are kept. 409 while any Item is ticked ("Untick every Item before going back to draft"), and unless the Trip is confirmed (a draft or closed Trip). The Trip page has a "Back to draft" button on a confirmed Trip; with an Item ticked it asks to untick first |
 | `POST /api/trips/:id/items/:itemId/rejections` `{ listingId }` | rejects that option for the Item, for this Trip only, and returns the replanned Trip: the next best option moves up (the fallback Product once every chosen option is gone, "not matched" once nothing is left). 400 if the Listing is not one of the Item's candidate Listings, 404 if the Item is not on the Trip |
 | `DELETE /api/trips/:id/items/:itemId/rejections/:listingId` | takes the rejection back |
 | `POST /api/trips/:id/excluded-stores` `{ store }` | excludes that Store for this Trip: every Item is recalculated without it. 400 for an unknown Store code |
