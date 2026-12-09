@@ -333,6 +333,57 @@ main {
   font-weight: 600;
 }
 
+/* Match review page */
+.review {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.review .result {
+  padding: 0.4rem 0;
+  border: 0;
+}
+
+.review-differences {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.review-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.review-button {
+  padding: 0.75rem;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 0.6rem;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.review-confirm {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.review-reject {
+  color: inherit;
+  background: var(--card);
+}
+
+.review-button:disabled {
+  opacity: 0.6;
+}
+
 /* Trip page: Stores for this Trip (#19). Tap a Store to exclude it; excluded ones are struck through. */
 .store-toggles {
   display: flex;

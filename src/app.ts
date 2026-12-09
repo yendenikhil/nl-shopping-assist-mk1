@@ -3,6 +3,7 @@ import type { AppDeps } from './deps.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { handEnteredPriceRoutes } from './features/hand-entered-prices/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
+import { matchingRoutes } from './features/matching/routes.ts';
 import { tripRoutes } from './features/trips/routes.ts';
 
 /**
@@ -15,6 +16,7 @@ export function createApp(deps: AppDeps): Hono {
 
   app.route('/api', catalogueRoutes(deps));
   app.route('/api', listRoutes(deps));
+  app.route('/api', matchingRoutes(deps));
   app.route('/api', tripRoutes(deps));
   app.route('/api', handEnteredPriceRoutes(deps));
 

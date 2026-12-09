@@ -37,7 +37,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ```
 deploy/systemd/             Pi units: daily Baseline catalogue import timer
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), list.html, trip.html, styles.css, <page>.js per page
+public/                     frontend: index.html (search), list.html, trip.html, review.html, styles.css, <page>.js per page
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -165,7 +165,19 @@ Match `status`:
 - `pending`: the Matcher's best candidate scored at least `REVIEW_THRESHOLD` (0.6) but could not be auto-linked: the score was below `AUTO_LINK_THRESHOLD` (0.9), or the Pack size or attributes differ, or one is unknown. The Listing keeps its own Product. `differences` (JSON) says why: `[{ kind: 'packSize', listing, candidate } | { kind: 'attributes', listing, candidate } | { kind: 'ean' }]`.
 - `confirmed` / `rejected`: the user's remembered decision. Matching never proposes a rejected (Listing, Product) pair again.
 
-**For the review queue (#15).** List `pending` Matches. To confirm one, move the Listing to the candidate Product (`UPDATE listings SET product_id`), set the Match to `confirmed`, and delete the Listing's old Product if it has no Listings left. Keep "at most one Listing per Store" true. To reject, set `rejected`.
+### The review queue
+
+Page: `public/review.html` (nav "Review"). Code: `src/features/matching/review-queue.ts`.
+
+| request | does |
+|---|---|
+| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first |
+| `POST /api/matches/:id/confirm` | the Listing joins the candidate Product; its old Product is deleted if no Listing is left on it (cascading that Product's Matches). Returns `{ id, status: 'confirmed', listingId, productId, decidedAt }` |
+| `POST /api/matches/:id/reject` | remembers the pair as `rejected`. Same response shape |
+
+Both decisions answer 404 for an unknown Match and 409 for one already decided, or (confirm) when the candidate Product meanwhile has a Listing at the Listing's Store. A queued Match is `{ id, score, differences, listing, candidate: { productId, listings }, onList }`. A pending Match whose candidate Product already has a Listing at that Store, or that the Listing already belongs to, is no longer a question: it is left out of the queue and `total`.
+
+A rejected pair is never asked again: the Listing keeps its own Product, so later imports do not re-match it, and `matchUnmatchedListings` skips rejected pairs anyway.
 
 **For Upsize suggestions (#20).** Products with the same `good_key` (brand + name words + attributes, without the Pack size) are the same good in different Pack sizes. For example, Calvé Pindakaas 350 g and 650 g share one `good_key`. Compare their Listings' `unitPrice`.
 
@@ -335,7 +347,7 @@ Vomar has no Connector (ADR-0001), and the Baseline catalogue has little of its 
 - The price is stored as a Listing of the Product at Vomar (`upsertHandEnteredListing` in `listings.ts`), with store listing id `hand:<productId>` and `updated_at` = when it was entered. `Listing.handEntered` marks it. So `productListings` and the comparison engine treat it like any other candidate. It also records a Price history point.
 - It never drops out because an import left it out (`isSoldNow` is always true for it), and live refresh skips it. Search does not return it.
 - `isStale(listing, now)` (`hand-entered-prices.ts`) is true more than 14 days after entry, by the injected clock. Stale prices are still compared, and are flagged `stale` in every Trip option and in the list above. Entering the price again makes it fresh.
-- Limit: a hand-entered Listing takes the Product's Vomar slot, so if the catalogue later gains that Vomar Listing, the Matcher founds a new Product for it instead of joining.
+- Limit: a hand-entered Listing takes the Product's Vomar slot. If the catalogue later gains that Vomar Listing, the Matcher founds a new Product for it instead of joining, and the review queue (#15) cannot confirm a Vomar Match into the Product either. Fixing this would mean removing the hand-entered Listing when a catalogue Vomar Listing joins.
 
 ### Live refresh
 
