@@ -11,7 +11,8 @@
 import type { AppDeps } from '../../deps.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
-import { productListings } from '../catalogue/products.ts';
+import { findListingById } from '../catalogue/listings.ts';
+import { otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { householdListingIds } from '../list/running-list.ts';
 import { type PushResult, pushOfferAlert } from '../watches/offer-push.ts';
 import { type WatchedProduct, watchedProducts, watchedProductsOnOffer } from '../watches/watches.ts';
@@ -50,7 +51,13 @@ function householdListingRefs({ db, clock }: AppDeps): ListingRef[] {
   const seen = new Set<number>();
   const refs: ListingRef[] = [];
   const watchedIds = watchedProducts(db, clock.now()).map((product) => product.listingId);
-  for (const id of [...householdListingIds(db), ...watchedIds]) {
+  const listed = householdListingIds(db);
+  // Upsize suggestions compare with other Pack sizes of the same good, so those need today's Offers too.
+  const otherPacks = listed.flatMap((id) => {
+    const productId = findListingById(db, id)?.productId ?? null;
+    return productId === null ? [] : otherPackSizeListings(db, productId).map((listing) => listing.id);
+  });
+  for (const id of [...listed, ...otherPacks, ...watchedIds]) {
     for (const listing of productListings(db, id)) {
       if (seen.has(listing.id)) continue;
       seen.add(listing.id);

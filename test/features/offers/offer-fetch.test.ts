@@ -25,6 +25,22 @@ async function addToList(api: Api, query: string): Promise<number> {
 }
 
 describe('Daily Offer fetch', () => {
+  it('also asks about other Pack sizes of the good, so an Upsize option has its Offer', async () => {
+    const ahBoter = aListing({ store: 'ah', storeListingId: 'wi1', name: 'Campina Roomboter gezouten', priceCents: 299, sizeText: '250 g' });
+    const ahBoter500 = aListing({ store: 'ah', storeListingId: 'wi500', name: 'Campina Roomboter gezouten', priceCents: 600, sizeText: '500 g' });
+    const ah = new FakeConnector('ah', [ahBoter, ahBoter500], [anOffer(ahBoter500, { mechanism: { kind: 'straight_price', priceCents: 450 } })]);
+    const api = createTestApp({ now: '2026-12-09T07:30:00Z', listings: [ahBoter, ahBoter500], connectors: [ah] });
+    await api.post('/api/catalogue/import');
+    await addToList(api, 'roomboter');
+
+    await api.post('/api/offers/fetch');
+
+    expect(ah.requestedRefs[0]).toEqual(
+      expect.arrayContaining([{ store: 'ah', storeListingId: 'wi1' }, { store: 'ah', storeListingId: 'wi500' }]),
+    );
+    expect((await api.get('/api/offers')).body.offers).toEqual([expect.objectContaining({ priceCents: 600 })]);
+  });
+
   it("stores the running Offers of the household's Listings, normalised, with validity and loyalty card", async () => {
     const api = await aShopper(new FakeConnector('ah', [blueBand, witlof], [oneplusone, witlofVoor]));
     const blueBandId = await addToList(api, 'blue band');

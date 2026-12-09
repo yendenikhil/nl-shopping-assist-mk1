@@ -396,7 +396,7 @@ To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with i
 
 ### Live refresh
 
-`refreshListingsLive` (`src/features/trips/live-refresh.ts`) runs before Validation plans the Trip: every Connector at once calls `refreshFromConnector` with the Listings of the List's Items (chosen and fallback Products, no hand-entered prices; not the other Pack sizes behind suggestions). A Connector that throws, or has not answered within 10 s (`LIVE_REFRESH_TIMEOUT_MS`; `deps.liveRefreshTimeoutMs` in tests), writes nothing: Validation carries on with the last known prices and never fails because of a Store. Failed Stores are marked "Connector broken" (see Connectors).
+`refreshListingsLive` (`src/features/trips/live-refresh.ts`) runs before Validation plans the Trip: every Connector at once calls `refreshFromConnector` with the Listings of the List's Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with; no hand-entered prices). A Connector that throws, or has not answered within 10 s (`LIVE_REFRESH_TIMEOUT_MS`; `deps.liveRefreshTimeoutMs` in tests), writes nothing: Validation carries on with the last known prices and never fails because of a Store. Failed Stores are marked "Connector broken" (see Connectors).
 
 ## Offers
 
@@ -555,3 +555,14 @@ journalctl -u nl-shopping-assist-health.service -n 20     # e.g. "ah: ok"
 - **Health check**: the offers page answers with at least one product card. A page without cards also fails a fetch, so a changed format never wipes the stored Offers.
 - Recording: `test/recordings/lidl-aanbiedingen.html`, 7 of the page's cards, each verbatim.
 
+
+## Known limits
+
+Behaviour that is understood and left as it is, until the owner decides otherwise.
+
+- **Move threshold (#18).** The threshold decides which Stores join the Trip. Between the Trip's own Stores an Item always goes to its cheapest option, however small the saving: a 10 cent saving can move an Item from one Trip Store to the other. The spec reads as if the threshold applies to every move; the engine treats a Store the Trip visits anyway as free to use.
+- **Hand-entered Vomar price (#21).** A hand-entered price is a Listing of the Product at Vomar, so it fills the Product's one Vomar slot. If Checkjebon later gets a real Vomar Listing of that good, Matching cannot put it on the same Product (a Product has at most one Listing per Store); it founds a separate Product, and the hand price and the real one are never compared.
+- **Lidl Pack size (#28).** On 11 of the 49 recorded Lidl cards, the Pack size differs from the catalogue's. The Connector's size replaces the catalogue's, but Matches made on a wrong catalogue size are not revisited, and each Baseline catalogue import brings the catalogue size back until the next Offer fetch.
+- **Lidl "price of the week" with no struck-through price (#29).** Such a price is recorded as the Listing's price, so it also enters Price history, and a week of it can pull the Usual price down. The page gives no field that tells it from a normal shelf price (`Actie`, `4-pack` and `1 kilo` labels are not reliable enough to act on), so this is not filtered. An Offer with no history is judged against the shelf price and is On Offer only when the Effective price is at least 5% below it.
+- **Offers on the shelf, not only on the List.** Daily Offer fetch and live refresh ask about the chosen and fallback Products and, for Upsize suggestions, other Pack sizes of the same good; any other Listing keeps yesterday's price.
+- **Dirk and Home branch (#27).** Dirk prices are national, not for the Home branch.

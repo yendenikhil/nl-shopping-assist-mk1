@@ -42,6 +42,27 @@ describe('Live refresh on Validation', () => {
     expect(res.body.items[0].best).toMatchObject({ priceCents: 279, effectivePriceCents: 199 });
   });
 
+  it('refreshes the other Pack sizes of the good too, so an Upsize suggestion is priced live', async () => {
+    const ahBoter500 = aListing({ store: 'ah', storeListingId: 'wi500', name: 'Campina Roomboter gezouten', priceCents: 600, sizeText: '500 g' });
+    const ah = new FakeConnector(
+      'ah',
+      [ahBoter, ahBoter500],
+      [anOffer(ahBoter500, { mechanism: { kind: 'straight_price', priceCents: 450 } })],
+    );
+    const api = createTestApp({ listings: [ahBoter, ahBoter500], connectors: [ah] });
+    await api.post('/api/catalogue/import');
+    await addToList(api, 'roomboter');
+
+    const res = await api.post('/api/trips');
+
+    expect(ah.requestedRefs[0]).toEqual(
+      expect.arrayContaining([{ store: 'ah', storeListingId: 'wi1' }, { store: 'ah', storeListingId: 'wi500' }]),
+    );
+    expect(res.body.items[0].suggestions).toEqual([
+      expect.objectContaining({ kind: 'upsize', option: expect.objectContaining({ effectivePriceCents: 450 }) }),
+    ]);
+  });
+
   it("refreshes an Item's fallback Product too", async () => {
     const ah = new FakeConnector('ah', [ahBoter, melk, hagelslag]);
     const api = await aShopper([ah]);

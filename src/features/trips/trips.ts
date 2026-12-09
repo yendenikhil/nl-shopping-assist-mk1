@@ -520,11 +520,16 @@ function itemName(item: Item): string {
   return item.kind === 'store_brand' ? item.listing.name : item.product.name;
 }
 
-/** The Listings the live refresh should update: those of each Item's Product and fallback Product. */
+/**
+ * The Listings the live refresh should update: those of each Item's Product and fallback Product,
+ * and the other Pack sizes of the good, which Upsize suggestions compare with.
+ */
 function listingRefsOf(db: Database, items: readonly Item[]): ListingRef[] {
   const listings = items.flatMap((item) => {
     const { productListings, fallbackListings } = toEngineItem(db, item, item.quantity);
-    return [...productListings, ...fallbackListings];
+    const productId = item.kind === 'product' ? (productListings[0]?.productId ?? null) : null;
+    const otherPacks = productId === null ? [] : otherPackSizeListings(db, productId);
+    return [...productListings, ...fallbackListings, ...otherPacks];
   });
   const byId = new Map(
     listings
