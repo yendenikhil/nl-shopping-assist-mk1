@@ -17,7 +17,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** The most recent Trip (404 before the first Validation). */
   routes.get('/trips/latest', (c) => {
     try {
-      return c.json(latestTrip(deps.db));
+      return c.json(latestTrip(deps.db, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -25,7 +25,7 @@ export function tripRoutes(deps: AppDeps): Hono {
 
   routes.get('/trips/:id', (c) => {
     try {
-      return c.json(getTrip(deps.db, tripId(c.req.param('id'))));
+      return c.json(getTrip(deps.db, tripId(c.req.param('id')), deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }

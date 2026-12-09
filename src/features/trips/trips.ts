@@ -10,6 +10,7 @@ import type { AppDeps } from '../../deps.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import { STORE_CODES, type StoreCode } from '../../stores.ts';
 import { productListings } from '../catalogue/products.ts';
+import { isStale } from '../hand-entered-prices/hand-entered-prices.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { findItem, type Item, listItems } from '../list/running-list.ts';
@@ -31,6 +32,10 @@ export interface OptionView {
   /** Which of the Item's Products this buys: the chosen one, or its fallback. */
   product: 'chosen' | 'fallback';
   url: string;
+  /** The shopper typed this price in (#21); there is no source to refresh it from. */
+  handEntered: boolean;
+  /** A hand-entered price more than 14 days old. It is still compared, but shown as stale. */
+  stale: boolean;
 }
 
 export interface TripItemView {
@@ -98,7 +103,7 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
     for (const item of listItems(deps.db)) insert.run(id, item.id, item.quantity);
     return id;
   });
-  return getTrip(deps.db, tripId);
+  return getTrip(deps.db, tripId, deps.clock.now());
 }
 
 /**
@@ -106,7 +111,7 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
  * Store lists are made from it. The Items stay on the List until bought (#17 closes the Trip).
  */
 export function confirmTrip(db: Database, clock: Clock, tripId: number): TripView {
-  const trip = getTrip(db, tripId);
+  const trip = getTrip(db, tripId, clock.now());
   if (trip.status !== 'draft') throw new TripNotDraftError(`Trip ${tripId} is already ${trip.status}`);
 
   transaction(db, () => {
@@ -124,24 +129,25 @@ export function confirmTrip(db: Database, clock: Clock, tripId: number): TripVie
       tripId,
     );
   });
-  return getTrip(db, tripId);
+  return getTrip(db, tripId, clock.now());
 }
 
 /** The most recently created Trip, draft or not. */
-export function latestTrip(db: Database): TripView {
+export function latestTrip(db: Database, now: Date): TripView {
   const row = db.prepare('SELECT MAX(id) AS id FROM trips').get() as { id: number | null };
   if (row.id === null) throw new UnknownTripError('No Trip yet');
-  return getTrip(db, row.id);
+  return getTrip(db, row.id, now);
 }
 
-export function getTrip(db: Database, tripId: number): TripView {
+/** `now` decides which hand-entered prices are shown as stale. */
+export function getTrip(db: Database, tripId: number, now: Date): TripView {
   const trip = db.prepare('SELECT id, status, created_at, confirmed_at FROM trips WHERE id = ?').get(tripId) as
     | TripRow
     | undefined;
   if (!trip) throw new UnknownTripError(`No Trip ${tripId}`);
   const rows = tripItemRows(db, tripId);
   const assignments = trip.status === 'draft' ? planDraft(db, rows) : frozenAssignments(db, rows);
-  return toTripView(db, trip, rows, assignments);
+  return toTripView(db, trip, rows, assignments, now);
 }
 
 interface TripRow {
@@ -205,7 +211,9 @@ function itemName(item: Item): string {
 function listingRefsOf(db: Database, items: readonly Item[]): ListingRef[] {
   return items.flatMap((item) =>
     toEngineItem(db, item, item.quantity)
-      .productListings.map((listing) => ({ store: listing.store.code, storeListingId: listing.storeListingId })),
+      // A hand-entered price has no source to refresh it from.
+      .productListings.filter((listing) => !listing.handEntered)
+      .map((listing) => ({ store: listing.store.code, storeListingId: listing.storeListingId })),
   );
 }
 
@@ -239,6 +247,7 @@ function toTripView(
   trip: TripRow,
   rows: readonly TripItemRow[],
   assignments: readonly Assignment[],
+  now: Date,
 ): TripView {
   const items: TripItemView[] = [];
   const notMatched: NotMatchedView[] = [];
@@ -249,9 +258,9 @@ function toTripView(
     else {
       items.push({
         ...base,
-        best: toOptionView(assignment.option),
+        best: toOptionView(assignment.option, now),
         reason: assignment.reason,
-        options: assignment.options.map(toOptionView),
+        options: assignment.options.map((option) => toOptionView(option, now)),
       });
     }
   });
@@ -281,7 +290,7 @@ function toStoreLists(items: readonly TripItemView[]): StoreListView[] {
   return STORE_CODES.flatMap((code) => byStore.get(code) ?? []);
 }
 
-function toOptionView(option: Option): OptionView {
+function toOptionView(option: Option, now: Date): OptionView {
   const { listing } = option;
   return {
     listingId: listing.id,
@@ -294,6 +303,8 @@ function toOptionView(option: Option): OptionView {
     effectivePriceCents: option.effectivePriceCents,
     product: option.product,
     url: listing.url,
+    handEntered: listing.handEntered,
+    stale: isStale(listing, now),
   };
 }
 
