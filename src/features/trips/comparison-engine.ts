@@ -99,12 +99,20 @@ export interface Unavailable {
 
 /**
  * Why an Item went to its Store:
- *   - 'cheapest'        its best option overall;
+ *   - 'cheapest'        its best option overall, at the main Store;
  *   - 'store_brand'     a Store brand item, bought at its own Store;
- *   - 'move_threshold'  kept at one of the Trip's Stores: a cheaper Store saves less than the move threshold;
- *   - 'store_cap'       a cheaper Store saves more, but the Trip already uses the Store cap.
+ *   - 'move_threshold'  kept at the main Store: a cheaper Trip Store saves less than the move threshold;
+ *   - 'store_cap'       kept at the main Store: a cheaper Store saves more, but the Trip already uses the Store cap;
+ *   - 'not_at_main_store'  at another Trip Store because the main Store does not sell it;
+ *   - 'cheaper_elsewhere'  at another Trip Store because that saves at least the move threshold.
  */
-export type AssignmentReason = 'cheapest' | 'store_brand' | 'move_threshold' | 'store_cap';
+export type AssignmentReason =
+  | 'cheapest'
+  | 'store_brand'
+  | 'move_threshold'
+  | 'store_cap'
+  | 'not_at_main_store'
+  | 'cheaper_elsewhere';
 
 export type Assignment =
   | {
@@ -220,8 +228,10 @@ function storesOf(listings: readonly Listing[]): StoreCode[] {
  *    largest total saving, counting only Items whose saving there is at least the move threshold.
  *    With no Stores yet, that is the Store that sells the most Items, then the cheapest for them:
  *    the Trip's main Store. A Store that adds nothing does not join.
- * 3. Each Item takes its best option at the Trip's Stores. A Store the Trip visits anyway costs no
- *    extra stop, so the threshold only decides which Stores are visited, never between them.
+ * 3. The Trip has a main Store: the Trip's first Store (of the Store brand items' Stores, the one
+ *    selling the most Items). Each Item stays at the main Store unless another Trip Store saves at
+ *    least the move threshold for its quantity; an Item the main Store does not sell goes to its
+ *    best option at the other Trip Stores, whatever the saving.
  * An Item no Trip Store sells is not matched, even when a Store beyond the cap sells it.
  */
 export function assignStores(comparisons: readonly ItemComparison[], rules: StoreRules): TripPlan {
@@ -230,16 +240,18 @@ export function assignStores(comparisons: readonly ItemComparison[], rules: Stor
     const store = item.kind === 'store_brand' ? options[0]?.listing.store.code : undefined;
     if (store && tripStores.size < rules.storeCap) tripStores.add(store);
   }
+  let main = tripStores.size > 0 ? mainStore(comparisons, tripStores) : undefined;
 
   while (tripStores.size < rules.storeCap) {
-    const next = mostValuableStore(comparisons, tripStores, rules);
+    const next = mostValuableStore(comparisons, tripStores, main, rules);
     if (!next) break;
     tripStores.add(next);
+    main ??= next;
   }
 
   return {
     assignments: comparisons.map(({ item, options, unavailable }): Assignment => {
-      const option = bestAt(options, tripStores);
+      const option = pickOption(options, tripStores, main, rules);
       if (!option) {
         return options.length > 0
           ? { itemId: item.itemId, status: 'not_matched', reason: 'store_cap', soldAt: storesOf(options.map((o) => o.listing)) }
@@ -249,7 +261,7 @@ export function assignStores(comparisons: readonly ItemComparison[], rules: Stor
         itemId: item.itemId,
         status: 'assigned',
         option,
-        reason: reasonFor(item, option, options, rules),
+        reason: reasonFor(item, option, options, main, rules),
         options,
         suggestions: [],
       };
@@ -261,6 +273,7 @@ export function assignStores(comparisons: readonly ItemComparison[], rules: Stor
 function mostValuableStore(
   comparisons: readonly ItemComparison[],
   tripStores: ReadonlySet<StoreCode>,
+  main: StoreCode | undefined,
   rules: StoreRules,
 ): StoreCode | undefined {
   let best: { store: StoreCode; newlyBuyable: number; savingCents: number; newCostCents: number } | undefined;
@@ -271,8 +284,8 @@ function mostValuableStore(
     let savingCents = 0;
     let newCostCents = 0;
     for (const { options } of comparisons) {
-      const now = bestAt(options, tripStores);
-      const then = bestAt(options, withStore);
+      const now = pickOption(options, tripStores, main, rules);
+      const then = pickOption(options, withStore, main ?? store, rules);
       if (!then || then.listing.store.code !== store) continue;
       if (!now) {
         newlyBuyable += 1;
@@ -298,8 +311,48 @@ function bestAt(options: readonly Option[], stores: ReadonlySet<StoreCode>): Opt
   return options.find((option) => stores.has(option.listing.store.code));
 }
 
-function reasonFor(item: EngineItem, option: Option, options: readonly Option[], rules: StoreRules): AssignmentReason {
+/** The main Store among the Stores forced into the Trip: the one selling the most Items, then the cheapest for them. */
+function mainStore(comparisons: readonly ItemComparison[], stores: ReadonlySet<StoreCode>): StoreCode {
+  const scored = STORE_CODES.filter((store) => stores.has(store)).map((store) => {
+    const prices = comparisons.flatMap(({ options }) => {
+      const here = options.find((o) => o.listing.store.code === store);
+      return here ? [here.effectivePriceCents] : [];
+    });
+    return { store, count: prices.length, costCents: prices.reduce((sum, p) => sum + p, 0) };
+  });
+  scored.sort((a, b) => b.count - a.count || a.costCents - b.costCents);
+  return scored[0]!.store;
+}
+
+/**
+ * The option an Item is assigned within the Trip's Stores: its option at the main Store, unless
+ * another Trip Store saves at least the move threshold (an Item the main Store does not sell takes
+ * its best option at the other Stores). A cheaper fallback Product never beats the chosen Product.
+ */
+function pickOption(
+  options: readonly Option[],
+  stores: ReadonlySet<StoreCode>,
+  main: StoreCode | undefined,
+  rules: StoreRules,
+): Option | undefined {
+  const cheapest = bestAt(options, stores);
+  const atMain = options.find((o) => o.listing.store.code === main);
+  if (!cheapest || !atMain || atMain.product !== cheapest.product) return cheapest;
+  const saving = atMain.effectivePriceCents - cheapest.effectivePriceCents;
+  return saving > 0 && saving >= rules.moveThresholdCents ? cheapest : atMain;
+}
+
+function reasonFor(
+  item: EngineItem,
+  option: Option,
+  options: readonly Option[],
+  main: StoreCode | undefined,
+  rules: StoreRules,
+): AssignmentReason {
   if (item.kind === 'store_brand') return 'store_brand';
+  if (option.listing.store.code !== main) {
+    return options.some((o) => o.listing.store.code === main) ? 'cheaper_elsewhere' : 'not_at_main_store';
+  }
   const [cheapest] = options;
   if (!cheapest || cheapest === option) return 'cheapest';
   const saving = option.effectivePriceCents - cheapest.effectivePriceCents;

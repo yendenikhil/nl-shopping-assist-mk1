@@ -49,6 +49,7 @@ function itemNamed(trip: { items: TripItem[] }, name: string): TripItem {
 
 // Kaas is only sold at AH, so AH is the Trip's main Store.
 const kaasOnlyAtAh = aListing({ store: 'ah', name: 'Old Amsterdam plakken', priceCents: 429, sizeText: '150 g' });
+const worstOnlyAtAh = aListing({ store: 'ah', name: 'Unox Rookworst', priceCents: 249, sizeText: '275 g' });
 
 describe('Store assignment: the move threshold', () => {
   it("doesn't move an Item off the main Store to save €0.30", async () => {
@@ -70,7 +71,7 @@ describe('Store assignment: the move threshold', () => {
     const trip = (await api.post('/api/trips')).body;
 
     expect(storesOf(trip)).toEqual({ 'Old Amsterdam plakken': 'ah', 'Campina Halfvolle melk': 'jumbo' });
-    expect(itemNamed(trip, 'Campina Halfvolle melk').reason).toBe('cheapest');
+    expect(itemNamed(trip, 'Campina Halfvolle melk').reason).toBe('cheaper_elsewhere');
   });
 
   it('uses the move threshold from the settings', async () => {
@@ -83,6 +84,137 @@ describe('Store assignment: the move threshold', () => {
     const trip = (await api.post('/api/trips')).body;
 
     expect(storesOf(trip)).toEqual({ 'Old Amsterdam plakken': 'ah', 'Campina Halfvolle melk': 'jumbo' });
+  });
+});
+
+describe('Store assignment: the move threshold per Item', () => {
+  const melk = (jumboCents: number) => aProductAt('Campina Halfvolle melk', '1 l', { ah: 149, jumbo: jumboCents });
+  const koffie = aProductAt('Douwe Egberts Aroma rood', '500 g', { ah: 500, jumbo: 300 });
+
+  it('moves only the Items that save the threshold, between the same two Stores', async () => {
+    // Koffie (€2.00 cheaper) brings Jumbo into the Trip; melk saves 10 cents there and stays at AH.
+    const api = await aShopper([kaasOnlyAtAh, ...melk(139), ...koffie]);
+    await addToList(api, 'old amsterdam');
+    await addToList(api, 'halfvolle');
+    await addToList(api, 'aroma rood');
+
+    const trip = (await api.post('/api/trips')).body;
+
+    expect(storesOf(trip)).toEqual({
+      'Old Amsterdam plakken': 'ah',
+      'Campina Halfvolle melk': 'ah',
+      'Douwe Egberts Aroma rood': 'jumbo',
+    });
+    expect(itemNamed(trip, 'Campina Halfvolle melk').reason).toBe('move_threshold');
+    expect(itemNamed(trip, 'Douwe Egberts Aroma rood').reason).toBe('cheaper_elsewhere');
+  });
+
+  it('judges the saving for the Item\'s quantity', async () => {
+    // 20 cents cheaper per piece: 2 pieces save 40 cents (stays), 3 save 60 cents (moves).
+    const api = await aShopper([kaasOnlyAtAh, ...melk(129)]);
+    await addToList(api, 'old amsterdam');
+    const melkId = await addToList(api, 'halfvolle', { quantity: 2 });
+
+    const two = (await api.post('/api/trips')).body;
+    expect(storesOf(two)['Campina Halfvolle melk']).toBe('ah');
+
+    await api.patch(`/api/list/items/${melkId}`, { quantity: 3 });
+    const three = (await api.post('/api/trips')).body;
+    expect(storesOf(three)['Campina Halfvolle melk']).toBe('jumbo');
+    expect(itemNamed(three, 'Campina Halfvolle melk')).toMatchObject({ best: { effectivePriceCents: 387 }, reason: 'cheaper_elsewhere' });
+  });
+
+  it('moves a 40 cent saving once the setting is lowered, and keeps a 60 cent one once it is raised', async () => {
+    const api = await aShopper([kaasOnlyAtAh, ...melk(109)]);
+    await addToList(api, 'old amsterdam');
+    await addToList(api, 'halfvolle');
+
+    await api.patch('/api/settings', { moveThresholdCents: 40 });
+    expect(storesOf((await api.post('/api/trips')).body)['Campina Halfvolle melk']).toBe('jumbo');
+
+    await api.patch('/api/settings', { moveThresholdCents: 70 });
+    expect(storesOf((await api.post('/api/trips')).body)['Campina Halfvolle melk']).toBe('ah');
+  });
+
+  it('sends an Item the main Store does not sell to its cheapest Trip Store, whatever the saving', async () => {
+    const hagelAtJumboAndDirk = [
+      aListing({ store: 'jumbo', name: 'De Ruijter Hagelslag puur', priceCents: 279, sizeText: '390 g' }),
+      aListing({ store: 'dirk', name: 'De Ruijter Hagelslag puur', priceCents: 280, sizeText: '390 g' }),
+    ];
+    // AH is the main Store (it sells kaas and melk); koffie brings Jumbo in.
+    const api = await aShopper([kaasOnlyAtAh, worstOnlyAtAh, ...melk(139), ...koffie, ...hagelAtJumboAndDirk]);
+    await addToList(api, 'old amsterdam');
+    await addToList(api, 'rookworst');
+    await addToList(api, 'halfvolle');
+    await addToList(api, 'aroma rood');
+    await addToList(api, 'hagelslag');
+
+    const trip = (await api.post('/api/trips')).body;
+
+    expect(storesOf(trip)['De Ruijter Hagelslag puur']).toBe('jumbo');
+    expect(itemNamed(trip, 'De Ruijter Hagelslag puur').reason).toBe('not_at_main_store');
+  });
+
+  it('keeps the main Store consistent when an option is rejected', async () => {
+    const api = await aShopper([kaasOnlyAtAh, worstOnlyAtAh, ...melk(139)]);
+    await addToList(api, 'old amsterdam');
+    await addToList(api, 'rookworst');
+    await addToList(api, 'halfvolle');
+    const first = (await api.post('/api/trips')).body;
+    const melkItem = itemNamed(first, 'Campina Halfvolle melk');
+    const ahOption = (melkItem as unknown as { options: Array<{ listingId: number; store: { code: string } }> }).options.find(
+      (o) => o.store.code === 'ah',
+    )!;
+
+    // Rejecting the AH option leaves Jumbo; the Trip is replanned, so Jumbo joins as a Trip Store.
+    const replanned = (await api.post(`/api/trips/${first.id}/items/${melkItem.itemId}/rejections`, { listingId: ahOption.listingId })).body;
+
+    expect(storesOf(replanned)).toEqual({ 'Old Amsterdam plakken': 'ah', 'Unox Rookworst': 'ah', 'Campina Halfvolle melk': 'jumbo' });
+    expect(itemNamed(replanned, 'Campina Halfvolle melk').reason).toBe('not_at_main_store');
+  });
+
+  it("keeps a Store brand item at its Store and treats the other Trip Store's Items against the main Store", async () => {
+    const ahPindakaas = aListing({ store: 'ah', name: 'AH Pindakaas', priceCents: 189, sizeText: '600 g' });
+    const api = await aShopper([ahPindakaas, ...melk(129), ...koffie]);
+    await addToList(api, 'pindakaas');
+    await addToList(api, 'halfvolle');
+    await addToList(api, 'aroma rood');
+
+    const trip = (await api.post('/api/trips')).body;
+
+    // AH is forced (and main). Melk saves 20 cents at Jumbo: stays. Koffie saves 200: moves.
+    expect(storesOf(trip)).toEqual({
+      'AH Pindakaas': 'ah',
+      'Campina Halfvolle melk': 'ah',
+      'Douwe Egberts Aroma rood': 'jumbo',
+    });
+    expect(itemNamed(trip, 'AH Pindakaas').reason).toBe('store_brand');
+  });
+
+  it('proposes an Upsize pack at the main Store when its Jumbo price saves less than the threshold', async () => {
+    const boter = (store: StoreCode, priceCents: number, sizeText: string) =>
+      aListing({ store, storeListingId: `boter-${store}-${sizeText}`, name: 'Campina Botergoud gezouten', priceCents, sizeText });
+    const api = await aShopper([
+      kaasOnlyAtAh,
+      boter('ah', 355, '250 g'),
+      boter('jumbo', 340, '250 g'),
+      boter('ah', 568, '500 g'),
+      boter('jumbo', 550, '500 g'),
+    ]);
+    await addToList(api, 'old amsterdam');
+    const res = await api.get('/api/search?q=botergoud');
+    const small = (res.body.results as Array<{ id: number; sizeText: string; store: { code: string } }>).find(
+      (r) => r.sizeText === '250 g' && r.store.code === 'ah',
+    )!;
+    await api.post('/api/list/items', { listingId: small.id });
+
+    const trip = (await api.post('/api/trips')).body;
+    const item = trip.items.find((i: { name: string }) => i.name === 'Campina Botergoud gezouten');
+
+    expect(item.best.store.code).toBe('ah');
+    expect(item.suggestions).toEqual([
+      expect.objectContaining({ kind: 'upsize', option: expect.objectContaining({ store: { code: 'ah', name: 'AH' }, priceCents: 568 }), savingsCents: 142 }),
+    ]);
   });
 });
 
