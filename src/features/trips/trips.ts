@@ -21,7 +21,7 @@ import { getSettings } from '../settings/settings.ts';
 import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
 import { type PriceStatus, priceStatus } from './price-status.ts';
-import { type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
+import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
 
 /** 'draft' while validated, 'confirmed' once it has Store lists, 'closed' after shopping (#17). */
 export type TripStatus = 'draft' | 'confirmed' | 'closed';
@@ -77,6 +77,8 @@ export interface SuggestionView {
   kind: SuggestionKind;
   /** The option the Item would take instead of `best`. */
   option: OptionView;
+  /** How many the Item would buy: its own quantity, or more for a multi-buy Offer. */
+  quantity: number;
   savingsCents: number;
 }
 
@@ -239,7 +241,10 @@ export function includeStore(db: Database, tripId: number, store: string, now: D
   return getTrip(db, tripId, now);
 }
 
-/** Accepts a suggestion for this Trip only: e.g. an Upsize suggestion swaps the Item's option. */
+/**
+ * Accepts a suggestion for this Trip only. An Upsize suggestion swaps the Product compared (see
+ * `withSuggestionInputs`); a multi-buy Offer suggestion raises the Trip's quantity of the Item.
+ */
 export function acceptSuggestion(
   db: Database,
   tripId: number,
@@ -248,11 +253,17 @@ export function acceptSuggestion(
   now: Date,
 ): TripView {
   offeredSuggestion(db, tripId, itemId, suggestionId, now);
-  db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
-    tripId,
-    itemId,
-    suggestionId,
-  );
+  transaction(db, () => {
+    db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
+      tripId,
+      itemId,
+      suggestionId,
+    );
+    const quantity = multibuyQuantity(suggestionId);
+    if (quantity !== undefined) {
+      db.prepare('UPDATE trip_items SET quantity = ? WHERE trip_id = ? AND item_id = ?').run(quantity, tripId, itemId);
+    }
+  });
   return getTrip(db, tripId, now);
 }
 
@@ -523,7 +534,7 @@ function toTripView(
         best: toOptionView(assignment.option, row.quantity, usualPriceOf, now),
         reason: assignment.reason,
         options: assignment.options.map((option) => toOptionView(option, row.quantity, usualPriceOf, now)),
-        suggestions: assignment.suggestions.map((s) => toSuggestionView(s, row.quantity, usualPriceOf, now)),
+        suggestions: assignment.suggestions.map((s) => toSuggestionView(s, usualPriceOf, now)),
         acceptedSuggestions: accepted.get(row.item_id) ?? [],
       });
     }
@@ -564,9 +575,9 @@ function toStoreLists(items: readonly TripItemView[], tickedAt: ReadonlyMap<numb
   return STORE_CODES.flatMap((code) => byStore.get(code) ?? []);
 }
 
-function toSuggestionView(suggestion: Suggestion, quantity: number, usualPriceOf: UsualPriceOf, now: Date): SuggestionView {
-  const { id, kind, option, savingsCents } = suggestion;
-  return { id, kind, option: toOptionView(option, quantity, usualPriceOf, now), savingsCents };
+function toSuggestionView(suggestion: Suggestion, usualPriceOf: UsualPriceOf, now: Date): SuggestionView {
+  const { id, kind, option, quantity, savingsCents } = suggestion;
+  return { id, kind, option: toOptionView(option, quantity, usualPriceOf, now), quantity, savingsCents };
 }
 
 /** The usual price of one item of a Listing, to judge an option against. */
