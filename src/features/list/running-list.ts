@@ -34,6 +34,8 @@ export interface ProductItem {
   quantity: number;
   /** Picked (GLOSSARY): Validation takes it onto the Trip, then unpicks it. */
   picked: boolean;
+  /** The Item is on the open Trip (draft or confirmed): the List shows "on the Trip" and it cannot be Picked. */
+  onTrip: boolean;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
   /** How many suggestions (e.g. Upsize) the shopper rejected for it; reset in the Item's settings. */
@@ -52,6 +54,8 @@ export interface StoreBrandItem {
   quantity: number;
   /** Picked (GLOSSARY): Validation takes it onto the Trip, then unpicks it. */
   picked: boolean;
+  /** The Item is on the open Trip (draft or confirmed): the List shows "on the Trip" and it cannot be Picked. */
+  onTrip: boolean;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
   /** How many suggestions the shopper rejected for it; reset in the Item's settings. */
@@ -73,6 +77,11 @@ export class UnknownProductError extends Error {}
 /** The request contradicts what the Item or Listing is (e.g. a Store brand Listing as a Product). */
 export class InvalidItemError extends Error {}
 export class UnknownItemError extends Error {}
+/** The Item is on the open Trip, so it cannot be Picked until it is off the Trip. */
+export class ItemOnTripError extends Error {}
+
+const ON_OPEN_TRIP = `EXISTS (SELECT 1 FROM trip_items ti JOIN trips t ON t.id = ti.trip_id
+  WHERE ti.item_id = items.id AND t.status IN ('draft', 'confirmed'))`;
 
 interface ItemRow {
   id: number;
@@ -81,10 +90,11 @@ interface ItemRow {
   fallback_listing_id: number | null;
   quantity: number;
   picked: number;
+  on_trip: number;
   added_at: string;
 }
 
-const ITEM_COLUMNS = 'id, kind, listing_id, fallback_listing_id, quantity, picked, added_at';
+const ITEM_COLUMNS = `id, kind, listing_id, fallback_listing_id, quantity, picked, added_at, ${ON_OPEN_TRIP} AS on_trip`;
 
 /** The Items on the List, oldest first. */
 export function listItems(db: Database): Item[] {
@@ -211,6 +221,7 @@ export function swapProduct(db: Database, clock: Clock, itemId: number, listingI
 
 /** Picks or unpicks one Item. */
 export function setPicked(db: Database, itemId: number, picked: boolean): Item {
+  if (picked && findItem(db, itemId)?.onTrip) throw new ItemOnTripError(`Item ${itemId} is on the Trip: it cannot be picked`);
   const { changes } = db
     .prepare('UPDATE items SET picked = ? WHERE id = ? AND removed_at IS NULL')
     .run(picked ? 1 : 0, itemId);
@@ -218,9 +229,11 @@ export function setPicked(db: Database, itemId: number, picked: boolean): Item {
   return getItem(db, itemId);
 }
 
-/** Check all / none: picks or unpicks every Item on the List. */
+/** Check all / none: picks or unpicks every Item on the List; Items on the open Trip are never picked. */
 export function setAllPicked(db: Database, picked: boolean): void {
-  db.prepare('UPDATE items SET picked = ? WHERE removed_at IS NULL').run(picked ? 1 : 0);
+  db.prepare(`UPDATE items SET picked = ? WHERE removed_at IS NULL${picked ? ` AND NOT ${ON_OPEN_TRIP}` : ''}`).run(
+    picked ? 1 : 0,
+  );
 }
 
 /** Takes the Item off the List. */
@@ -262,12 +275,13 @@ function toItem(db: Database, row: ItemRow): Item {
   const listing = productRef(db, row.listing_id);
   const { id, quantity, added_at: addedAt } = row;
   const picked = row.picked === 1;
+  const onTrip = row.on_trip === 1;
   const rejected = rejectedSuggestions(db, id).size;
   if (row.kind === 'store_brand') {
-    return { id, kind: 'store_brand', store: listing.store, listing, quantity, picked, addedAt, rejectedSuggestions: rejected };
+    return { id, kind: 'store_brand', store: listing.store, listing, quantity, picked, onTrip, addedAt, rejectedSuggestions: rejected };
   }
   const fallback = row.fallback_listing_id === null ? null : productRef(db, row.fallback_listing_id);
-  return { id, kind: 'product', product: listing, fallback, quantity, picked, addedAt, rejectedSuggestions: rejected };
+  return { id, kind: 'product', product: listing, fallback, quantity, picked, onTrip, addedAt, rejectedSuggestions: rejected };
 }
 
 function productRef(db: Database, listingId: number): ProductRef {

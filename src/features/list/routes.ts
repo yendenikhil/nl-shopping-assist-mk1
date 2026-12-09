@@ -2,11 +2,13 @@ import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
-import { autocomplete } from './autocomplete.ts';
+import { dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
+import { autocomplete, sameItemCandidates } from './autocomplete.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
 import {
   addItem,
   InvalidItemError,
+  ItemOnTripError,
   type ItemKind,
   findItemOnList,
   listItems,
@@ -57,6 +59,18 @@ export function listRoutes(deps: AppDeps): Hono {
   });
 
   /**
+   * The "+ same item" picker (#61): GET /api/list/items/:id/same-item-candidates?q=... -> { candidates },
+   * Listings at Stores the Item's Product is not sold at yet, each with its Store link (`url`).
+   */
+  routes.get('/list/items/:id/same-item-candidates', (c) => {
+    try {
+      return c.json({ candidates: sameItemCandidates(deps.db, itemId(c.req.param('id')), c.req.query('q') ?? '') });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /**
    * Add a Product or Store brand item picked from search: { listingId, quantity?, kind? }.
    * quantity defaults to 1; kind ('product' | 'store_brand') defaults to what the Listing is.
    */
@@ -88,14 +102,14 @@ export function listRoutes(deps: AppDeps): Hono {
       if (hasPicked && typeof body.picked !== 'boolean') throw new BadRequestError('picked must be true or false');
       const quantity = hasQuantity ? parseQuantity(body.quantity) : undefined;
       const fallbackListingId = hasFallback ? parseFallbackListingId(body.fallbackListingId) : undefined;
-      return c.json(
-        transaction(deps.db, () => {
-          if (fallbackListingId !== undefined) setFallback(deps.db, id, fallbackListingId);
-          if (quantity !== undefined) setQuantity(deps.db, id, quantity);
-          if (hasPicked) setPicked(deps.db, id, body.picked as boolean);
-          return findItemOnList(deps.db, id);
-        }),
-      );
+      transaction(deps.db, () => {
+        if (fallbackListingId !== undefined) setFallback(deps.db, id, fallbackListingId);
+        if (quantity !== undefined) setQuantity(deps.db, id, quantity);
+        if (hasPicked) setPicked(deps.db, id, body.picked as boolean);
+      });
+      // The List's quantity is the Trip's quantity (the open Trip plans the Item again).
+      if (quantity !== undefined) await syncQuantityToOpenTrip(deps, id);
+      return c.json(findItemOnList(deps.db, id));
     } catch (error) {
       return errorResponse(error);
     }
@@ -143,7 +157,11 @@ export function listRoutes(deps: AppDeps): Hono {
   /** Take an Item off the List. */
   routes.delete('/list/items/:id', (c) => {
     try {
-      removeItem(deps.db, deps.clock, itemId(c.req.param('id')));
+      const id = itemId(c.req.param('id'));
+      transaction(deps.db, () => {
+        removeItem(deps.db, deps.clock, id);
+        dropFromOpenTrip(deps.db, id);
+      });
       return c.body(null, 204);
     } catch (error) {
       return errorResponse(error);
@@ -157,6 +175,7 @@ class BadRequestError extends Error {}
 
 function errorResponse(error: unknown): Response {
   if (error instanceof UnknownItemError) return Response.json({ error: error.message }, { status: 404 });
+  if (error instanceof ItemOnTripError) return Response.json({ error: error.message }, { status: 409 });
   if (error instanceof UnknownProductError || error instanceof InvalidItemError || error instanceof BadRequestError) {
     return Response.json({ error: error.message }, { status: 400 });
   }

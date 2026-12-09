@@ -119,7 +119,7 @@ describe('Store assignment: the move threshold per Item', () => {
     expect(storesOf(two)['Campina Halfvolle melk']).toBe('ah');
 
     await api.patch(`/api/list/items/${melkId}`, { quantity: 3 });
-    const three = (await api.post('/api/trips')).body;
+    const three = (await api.get('/api/trips/latest')).body; // the open draft follows the List
     expect(storesOf(three)['Campina Halfvolle melk']).toBe('jumbo');
     expect(itemNamed(three, 'Campina Halfvolle melk')).toMatchObject({ best: { effectivePriceCents: 387 }, reason: 'cheaper_elsewhere' });
   });
@@ -133,7 +133,7 @@ describe('Store assignment: the move threshold per Item', () => {
     expect(storesOf((await api.post('/api/trips')).body)['Campina Halfvolle melk']).toBe('jumbo');
 
     await api.patch('/api/settings', { moveThresholdCents: 70 });
-    expect(storesOf((await api.post('/api/trips')).body)['Campina Halfvolle melk']).toBe('ah');
+    expect(storesOf((await api.get('/api/trips/latest')).body)['Campina Halfvolle melk']).toBe('ah');
   });
 
   it('sends an Item the main Store does not sell to its cheapest Trip Store, whatever the saving', async () => {
@@ -270,7 +270,7 @@ describe('Store assignment: the Store cap', () => {
     expect(new Set(Object.values(storesOf(threeStores)))).toEqual(new Set(['ah', 'jumbo', 'lidl']));
 
     await api.patch('/api/settings', { storeCap: 1 });
-    const oneStore = (await api.post('/api/trips')).body;
+    const oneStore = (await api.get('/api/trips/latest')).body;
     expect(new Set(Object.values(storesOf(oneStore)))).toEqual(new Set(['jumbo']));
   });
 

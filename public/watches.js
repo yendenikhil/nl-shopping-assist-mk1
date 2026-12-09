@@ -1,5 +1,5 @@
-// Watch page: the Watched Products, those on Offer first with a link to each Offer at its Store.
-// "stop" turns a Watch off, an automatic one included.
+// Watch page: the List Items on Offer (every Item on the List is watched), with a link to each
+// Offer at its Store. Ticket #60 turns this page into the Offers tab.
 const status = document.querySelector('#status');
 const onOfferSection = document.querySelector('#on-offer-section');
 const onOfferEl = document.querySelector('#on-offer');
@@ -17,9 +17,7 @@ async function load() {
     const { watches } = await res.json();
     const onOffer = watches.filter((watch) => watch.offers.length > 0);
     const others = watches.filter((watch) => watch.offers.length === 0);
-    status.textContent = watches.length
-      ? ''
-      : 'Nothing is Watched yet. Tap "+ Watch" on an Item on the List; Products you buy often are Watched automatically.';
+    status.textContent = watches.length ? '' : 'Nothing is on the List yet. Every Item on the List is watched for Offers.';
     onOfferSection.hidden = onOffer.length === 0;
     othersSection.hidden = others.length === 0;
     onOfferEl.replaceChildren(...onOffer.map(renderWatch));
@@ -36,30 +34,10 @@ function renderWatch(watch) {
   const name = document.createElement('div');
   name.className = 'name';
   name.textContent = watch.name;
-  const detail = [watch.sizeText, watch.source === 'automatic' ? 'bought regularly' : ''].filter(Boolean).join(' · ');
-  if (detail) name.append(span('size', detail));
+  if (watch.sizeText) name.append(span('size', watch.sizeText));
   name.append(...watch.offers.map(renderOffer));
 
-  const stop = document.createElement('button');
-  stop.type = 'button';
-  stop.className = 'link';
-  stop.textContent = 'stop';
-  stop.setAttribute('aria-label', `Stop watching ${watch.name}`);
-  stop.addEventListener('click', async () => {
-    try {
-      const res = await fetch(`/api/watches/${watch.listingId}`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ watched: false }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      await load();
-    } catch (error) {
-      status.textContent = `Could not stop watching: ${error.message}`;
-    }
-  });
-
-  li.append(name, stop);
+  li.append(name);
   return li;
 }
 

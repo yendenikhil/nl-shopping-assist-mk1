@@ -192,6 +192,8 @@ The response is `{ results, products }`. `results` is the ranked Listings. `prod
 
 **Same item (#40).** Tick two results from different Stores and tap "Same item": `POST /api/matches/link { listingId, otherListingId }` merges the other Listing's Product into this one's (all its Listings, and a hand-entered price unless the kept Product has one at that Store), records a confirmed Match, and returns `{ productId, listings }`. 409 when both Products already sell at one Store or either is a Store brand item; 404 for an unknown Listing.
 
+**One linking tool (#61).** The List page's add-search has the same tool as the Search tab: every Store's result under a candidate Product has a tick box and a link to its Store page, and ticking two at different Stores shows the "Same item" bar. Linking changes only Products' Listings; Items refer to Listings, so other Items on the List are untouched. `GET /api/list/items/:id/same-item-candidates?q=…` feeds "+ same item at another Store": `{ candidates }`, Listings (with `url`) of Products that sell at none of the Stores the Item's Product sells at, so not linked yet, not its own Store, and linking cannot clash; never Store brand or hand-entered Listings; 404 for an unknown Item, 400 for a Store brand Item.
+
 ## Pack size and Unit price
 
 Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 'piece', text }`, the total with multipacks multiplied out), `unitPrice` (`{ cents, per: 'kg' | 'l' | 'piece' }`) and `comparable`. Both are computed when a Listing is read (`src/features/catalogue/pack-size.ts`, `listingPackSize`), not stored, so improving the parser needs no migration.
@@ -226,7 +228,7 @@ Page: `public/review.html` (nav "Review"). Code: `src/features/matching/review-q
 
 | request | does |
 |---|---|
-| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first. `&scope=list` keeps only those; `&scope=mine` keeps Matches touching a Product the shopper uses: on the List, bought (a ticked Trip Item) or Watched by hand. The Review page and its nav badge use `mine` only (#43) |
+| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first. `&scope=list` keeps only those; `&scope=mine` keeps Matches touching a Product the shopper uses: on the List, or bought (a ticked Trip Item). The Review page and its nav badge use `mine` only (#43) |
 | `POST /api/matches/:id/confirm` | the Listing joins the candidate Product; its old Product is deleted if no Listing is left on it (cascading that Product's Matches). Returns `{ id, status: 'confirmed', listingId, productId, decidedAt }` |
 | `POST /api/matches/:id/reject` | remembers the pair as `rejected`. Same response shape |
 
@@ -332,7 +334,7 @@ An Item is discriminated on `kind`. Both kinds also carry `rejectedSuggestions`:
 
 Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`, and switch on `kind` (a Store brand item has no `product`).
 
-**Picked (#51).** Every Item has `picked` (`items.picked`, default true, so a new Item is Picked). The List page shows a checkbox per Item and a Check all / none box. Validation takes only the Picked Items and unpicks them as it puts them on the Trip, so what was just validated is not validated again. In the UI "pick" means only Picked; choosing a variant or a fallback is worded "choose", and the Search tab's boxes for linking are "ticks".
+**Picked (#51).** Every Item has `picked` (`items.picked`, default true, so a new Item is Picked). The List page shows a checkbox per Item and a Check all / none box. Validation takes only the Picked Items and unpicks them as it puts them on the Trip, so what was just validated is not validated again. An Item on the open Trip (draft or confirmed) has `onTrip: true`: the List shows "on the Trip", its checkbox is disabled, `PATCH` with `picked: true` answers 409, and Check all skips it. It can be Picked again once it is off the Trip. In the UI "pick" means only Picked; choosing a variant or a fallback is worded "choose", and the Search tab's boxes for linking are "ticks".
 
 ### Autocomplete
 
@@ -340,11 +342,11 @@ Removed Items stay in the `items` table with `removed_at` set, so autocomplete c
 
 ## Validation and Trips
 
-Page: `public/trip.html` (the List page's "Validate the picked Items" button opens it; the Trip tab shows the latest Trip; on a confirmed Trip tap a row to tick it off, then "Close Trip"; validating while a Trip is open asks "add to this Trip, or close it and start a new one"). Code: `src/features/trips/`.
+Page: `public/trip.html` (the List page's "Validate the picked Items" button opens it; the Trip tab shows the latest Trip; on a confirmed Trip tap a row to tick it off, then "Close Trip"; validating while a Trip is open adds the Picked Items to it, no question). Code: `src/features/trips/`.
 
 | request | does |
 |---|---|
-| `POST /api/trips` `{ open?: 'extend' \| 'replace' }` | Validation: refreshes prices live (best effort), snapshots the List's Picked Items into a new draft Trip, unpicks them, and returns it (201). It replaces an earlier unconfirmed draft (whose Items are picked again first, so the new draft has them). 409 if the List is empty, or if no Item is Picked ("Nothing is picked"; no Trip is made). There is one live Trip at a time and an open one never blocks: while a confirmed Trip is not closed and `open` is not given, nothing changes and the answer is 200 `{ choice: 'extend_or_replace', openTrip, newItems, changedItems, removedItems }` (see Extending an open Trip). `open: 'extend'` extends the open Trip (200, the extended Trip, still confirmed); `open: 'replace'` closes it (as `POST /api/trips/:id/close`) and validates what is left on the List into a draft (201). `open` is ignored when no Trip is open; 400 for any other value |
+| `POST /api/trips` | Validation: refreshes prices live (best effort) and adds the Picked Items to the open Trip, then unpicks them. With no Trip open it starts a draft with them (201). With an open draft it adds them to that draft; with an open confirmed Trip it adds them to that Trip, planned and assigned like the Items already there (200, the Trip, still draft or confirmed). Nothing is asked and a body is ignored. 409 if the List is empty, or if no Item is Picked ("Nothing is picked"; the open Trip is unchanged) |
 | `GET /api/trips/:id` | the Trip (404 if there is none) |
 | `GET /api/trips/latest` | the most recently created Trip (404 before the first Validation) |
 | `POST /api/trips/:id/confirm` | freezes the plan and makes the Store lists. 409 if the Trip is not a draft |
@@ -371,15 +373,14 @@ A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedA
 
 ### Extending an open Trip
 
-There is one live Trip at a time. A confirmed Trip that was never closed does not block anything: validating while one is open offers two choices, and the Trip page asks the question ("N new Items on the List: add them to this Trip, or close it and start a new one"). Design (#34):
+There is one live Trip at a time, draft or confirmed, and Validation always adds to it (#52). There is no question: the Picked Items go on the open Trip, and a Trip is started only when none is open. The Trip is closed by closing it, not by validating. Design (#34, #52):
 
-- **The question.** `POST /api/trips` without `open` returns `{ choice: 'extend_or_replace', openTrip, newItems, changedItems, removedItems }` and changes nothing. `openTrip` is the confirmed Trip; `newItems` are the List's Picked Items that are not on it (extending unpicks them) (`{ itemId, name, quantity }`); `changedItems` are unticked Trip Items whose List quantity changed since the Trip took it (`{ itemId, name, tripQuantity, listQuantity }`); `removedItems` are unticked Trip Items that have left the List (`{ itemId, name }`). The List page sends the shopper to `/trip.html?id=<openTrip.id>&validate=1`, where the Trip page asks; its two buttons call `POST /api/trips` with `open: 'extend'` or `open: 'replace'`.
-- **Replace** closes the old Trip with the normal close rules (ticked Items are purchases, unticked Items are dropped from the List) and then validates what is left on the List. If no Item is Picked, 409 "Nothing is picked" and the old Trip stays open.
-- **Extend** keeps every existing assignment and tick as frozen. Only these Trip Items are planned, by the same engine at current prices and Offers: the new Items; unticked Items whose List quantity changed; and unticked Items that are not matched or whose frozen Listing is no longer a candidate of the Item (retried, e.g. after a swap). Ticked Items are never touched.
+- **Draft**: Validation inserts the Picked Items into the draft; it is planned again from current prices when shown, so there is nothing to freeze.
+- **Confirmed**: `extendTrip(deps, id, { add })` keeps every existing assignment and tick as frozen. Only these Trip Items are planned, by the same engine at current prices and Offers: the added Items; unticked Items whose List quantity changed; and unticked Items that are not matched or whose frozen Listing is no longer a candidate of the Item (retried, e.g. after a swap). Ticked Items are never touched.
 - **Planning against the established Trip.** `planTrip` takes `established: { stores, main }`. The Trip's Stores are the Stores of the Trip's other (frozen) assignments and its main Store is read from their reasons (the Store of an Item with reason `cheapest`, `move_threshold` or `store_cap`; failing that, the Store with most Items). The engine starts from those Stores instead of an empty Trip, so the per-Item move threshold applies exactly as in Validation: a new Item stays at the main Store unless another Trip Store saves at least the move threshold, and goes to another Trip Store when the main Store does not sell it. A Store outside the Trip joins only while the Trip has fewer Stores than the Store cap and it adds value for the planned Items (more buyable Items, then savings at least the threshold per Item); otherwise the Item stays within the Trip's Stores, or is not matched with `store_cap`. A Store brand Item's own Store joins the same way. An Item that no Trip Store sells is not matched; like any confirmed Trip's, it is shown with reason `no_listing` and cannot be ticked. The Trip's Store exclusions still apply; its rejections and accepted suggestions only concern the Items they were made for.
-- **Quantity change** on an unticked Item: the Trip takes the List's quantity and the Item is planned again (a multi-buy Offer depends on quantity); suggestions accepted earlier for the Item are forgotten. A ticked Item keeps its ticked quantity, so a raised List quantity leaves only the extra on the List at close (`markBought`).
-- **Removal** of an unticked Item from the List: it drops out of the Trip (and its Store list). A ticked Item removed from the List stays on the Store list, and is still a purchase at close.
-- Nothing new on the List and no changes: extending is a no-op that returns the open Trip. New Items start unticked and are tickable like the others.
+- **Quantity change** on an unticked Item on the Trip: `PATCH /api/list/items/:id` with a quantity changes it on the Trip at once (`syncQuantityToOpenTrip`): a draft takes it, a confirmed Trip plans the Item again (a multi-buy Offer depends on quantity); suggestions accepted earlier for the Item are forgotten. A ticked Item keeps its ticked quantity, so a raised List quantity leaves only the extra on the List at close (`markBought`).
+- **Removal** of an unticked Item from the List (`DELETE /api/list/items/:id`): it drops out of the open Trip at once (and its Store list). A ticked Item removed from the List stays on the Store list, and is still a purchase at close.
+- Added Items start unticked and are tickable like the others. With nothing Picked, Validation answers 409 and the Trip is unchanged.
 
 ### The model
 
@@ -483,7 +484,7 @@ To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with i
 
 Validate today, shop tomorrow (#39): "Re-check prices" on the Trip page calls `POST /api/trips/:id/recheck`. On a confirmed Trip it refreshes live prices and Offers for the unticked Items and plans them again, exactly like Extend with every unticked Item replanned (`extendTrip(deps, id, { repriceAll: true })`): the Trip's Stores and main Store stand, ticked Items keep what they were ticked as. On a draft it refreshes live and returns the replanned draft. A closed Trip answers 409.
 
-The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37). The List page's "+ same item at another Store" picks a Listing from search and links it to the Item's Product (`POST /api/matches/link`, #45).
+The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37). The List page's "+ same item at another Store" chooses a Listing from that picker and links it to the Item's Product (`POST /api/matches/link`, #45).
 
 Every page's nav shows the List's size, the open Trip's state (draft / shopping) and the Matches to review in scope `mine` (`public/banner.js`, #44); the Trip page shows a state line ("Shopping · 3 of 8 ticked · 2 Stores"). Pages and scripts are served with `Cache-Control: no-cache` (`src/server.ts`), so the browser always revalidates them.
 
@@ -531,7 +532,7 @@ If a Listing has more than one running Offer, the one cheapest for the quantity 
 
 - `offers` table: one row per Offer, mechanism as JSON. `runningOffers(db, clock)` / `runningOffersByListing` (`offers.ts`) return only Offers whose window contains today's household day by the injected clock, so expired Offers are ignored without being deleted.
 - `refreshFromConnector(deps, connector, refs)` (`connector-refresh.ts`): for the refs at the Connector's Store, calls `fetchListings(refs)` then `fetchOffers(refs)`, then in one transaction upserts each Listing at its fetched price, records it as the day's Price history point (latest wins, as for the import), and replaces those Listings' Offers with the ones returned. A Connector that throws writes nothing.
-- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer, push }` (`watchedOnOffer`, `push` and the extra fetching of Watched Products: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
+- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer, push }` (`watchedOnOffer` and `push`: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
 - `GET /api/offers`: `{ offers: [{ listingId, store, name, priceCents, description, mechanism, validFrom, validUntil, loyaltyCard }] }`, the Offers running today, by Listing id.
 
 The fetch runs daily at 08:30, after the import (see Daily jobs).
@@ -551,25 +552,22 @@ An Offer folder (GLOSSARY) is a Store's whole week of Offers, whatever the house
 
 ## Watches and alerts
 
-Code: `src/features/watches/`. GLOSSARY: Watch. In the app: "+ Watch" / "stop" on each Item of the List page, the Watch tab (`public/watches.html`: Watched Products, those on Offer first with links to the Offers), and the banner "N of your Items are on Offer this week" on every page (`public/banner.js`).
+Code: `src/features/watches/`. GLOSSARY: Watch. Every Item on the List is watched, Picked or not: both its chosen and its fallback Product trigger Offer alerts. There is no Watch button, no manual Watch and no automatic Watch; taking an Item off the List stops its alerts. In the app: the Watch tab (`public/watches.html`: the List Items on Offer first, with links to the Offers; #60 turns it into the Offers tab) and the banner "N of your Items are on Offer this week" on every page (`public/banner.js`).
 
 | request | does |
 |---|---|
-| `PUT /api/watches/:listingId` `{ watched }` | watches, or stops watching, the Product of that Listing (e.g. an Item's). 404 for an unknown Listing, 400 without a boolean `watched` |
-| `GET /api/watches` | `{ watches }`: every Watched Product, by name |
-| `GET /api/watches/on-offer` | `{ count, products }`: the Watched Products on Offer today; what the banner shows |
+| `GET /api/watches` | `{ watches }`: every watched Product, by name |
+| `GET /api/watches/on-offer` | `{ count, products }`: the watched Products on Offer today; `count` is the number of Items on the List with a chosen or fallback Product on Offer (an Item counts once); what the banner shows |
 
-A Watched Product is `{ listingId, productId, name, sizeText, source: 'manual' | 'automatic', itemIds, offers }`. Each of `offers` is an Offer running today on one of the Product's Listings (any Store), with that Listing's `listingId`, `store`, `name`, `priceCents` (shelf price) and `url`.
+A watched Product is `{ listingId, productId, name, sizeText, itemIds, offers }`. `itemIds` are the Items that have it as chosen or fallback Product. Each of `offers` is an Offer running today on one of the Product's Listings (any Store), with that Listing's `listingId`, `store`, `name`, `priceCents` (shelf price) and `url`.
 
-- A Watch is on the Product (a Store brand Listing: on itself), not on the Item row, so it survives the Item being bought or removed.
-- **Automatic**: the Product was bought (`listPurchases`) on at least 2 Trips, ticked off in the last 8 weeks. It is worked out on each read, not stored, so it lapses when the Product is no longer bought that often.
-- **By hand**: only these decisions are stored (`watches`, keyed on a Listing of the Product). Off beats automatic and stays off until the shopper watches it again.
+- Nothing is stored: the watched Products are read from the List on each call (a Store brand Listing is watched as itself).
+- **Migration** `202612140000_watch-whole-list.sql`: Watches set by hand, whose Product was not on the List, became unpicked Items (quantity 1) once, and the `watches` table was dropped. Automatic Watches were never stored; bought Products return to the List as unpicked Items in another ticket.
 - **Alert evaluation** is `watchedProductsOnOffer(db, now)` (`watches.ts`). It only reads, so it is idempotent. `fetchOffersDaily` runs it after the Connectors, returns it as `watchedOnOffer` and sends the ntfy push for it.
-- The daily Offer fetch also asks about Watched Products no Item names (e.g. a bigger pack bought through an Upsize suggestion).
 
 ### ntfy push
 
-After the daily Offer fetch, Watched Products on Offer are pushed through [ntfy](https://ntfy.sh) (`offer-push.ts`). Set `ntfyServerUrl` (an http(s) address, e.g. `https://ntfy.sh` or your own server) and `ntfyTopic` (letters, digits, `-`, `_`) on the Settings page, and subscribe to the topic in the ntfy app. The push is off while either is blank. On a public server anyone who knows the topic can read it, so choose one that is hard to guess. Servers that require an access token are not supported.
+After the daily Offer fetch, Products of List Items on Offer are pushed through [ntfy](https://ntfy.sh) (`offer-push.ts`). Set `ntfyServerUrl` (an http(s) address, e.g. `https://ntfy.sh` or your own server) and `ntfyTopic` (letters, digits, `-`, `_`) on the Settings page, and subscribe to the topic in the ntfy app. The push is off while either is blank. On a public server anyone who knows the topic can read it, so choose one that is hard to guess. Servers that require an access token are not supported.
 
 - One message per run, `POST <server>/<topic>`: the title is "N Watched Products on Offer", then a line per Product with Store, Offer text and last day. A very long one ends with "and N more: see the app".
 - **Not re-sent**: only Offers not pushed before are listed (`pushed_offers`). An Offer is the same one while its Listing, validity window and mechanism are, so next week's Offer or new terms are pushed again.

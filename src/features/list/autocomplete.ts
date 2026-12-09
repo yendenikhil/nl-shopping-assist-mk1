@@ -10,10 +10,12 @@
  * Validation (src/features/trips/suggestions.ts).
  */
 import type { Database } from '../../db/database.ts';
-import type { Listing } from '../catalogue/listings.ts';
+import type { StoreCode } from '../../stores.ts';
+import { findListingById, findListingsOfProducts, type Listing } from '../catalogue/listings.ts';
+import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { searchListings } from '../catalogue/search.ts';
 import { groupByProduct } from '../matching/products.ts';
-import { everAddedListingIds } from './running-list.ts';
+import { everAddedListingIds, findItemOnList, InvalidItemError } from './running-list.ts';
 
 /** How many candidate Products autocomplete offers: a phone screen's worth. */
 export const CANDIDATE_LIMIT = 8;
@@ -39,4 +41,27 @@ export function autocomplete(db: Database, query: string, limit = CANDIDATE_LIMI
     listings: group.listings,
   }));
   return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);
+}
+
+/**
+ * The picker behind "+ same item at another Store" (#61): Listings the Item's Product could be
+ * linked to. Only Listings of a Product that sells at none of the Stores the Item's Product already
+ * sells at (so not linked yet, not its own Store, and linking cannot clash), never a Store brand
+ * item or a hand-entered price. Search order, at most CANDIDATE_LIMIT.
+ */
+export function sameItemCandidates(db: Database, itemId: number, query: string, limit = CANDIDATE_LIMIT): Listing[] {
+  const item = findItemOnList(db, itemId);
+  if (item.kind !== 'product') throw new InvalidItemError('A Store brand item is never matched to another Store');
+  const own = findListingById(db, item.product.listingId);
+  if (!own || own.productId === null) return [];
+  const ownStores = new Set(findListingsOfProducts(db, [own.productId]).map((l) => l.store.code));
+
+  const usable = searchListings(db, query, Number.POSITIVE_INFINITY).filter(
+    (l) => l.productId !== null && l.productId !== own.productId && !l.handEntered && !isStoreBrand(l.store.code, l.name),
+  );
+  const storesOf = new Map<number, StoreCode[]>();
+  for (const l of findListingsOfProducts(db, [...new Set(usable.map((l) => l.productId as number))])) {
+    storesOf.set(l.productId as number, [...(storesOf.get(l.productId as number) ?? []), l.store.code]);
+  }
+  return usable.filter((l) => !(storesOf.get(l.productId as number) ?? []).some((s) => ownStores.has(s))).slice(0, limit);
 }
