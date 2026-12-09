@@ -32,7 +32,10 @@ async function add(api: Api, listing: SourceListing, quantity = 1): Promise<numb
   return (await api.post('/api/list/items', { listingId: id, quantity })).body.id as number;
 }
 
+/** The open draft Trip as it is planned now (a draft follows prices and Offers); Validation when none is open. */
 async function validate(api: Api) {
+  const open = await api.get('/api/trips/latest');
+  if (open.status === 200 && open.body.status === 'draft') return open.body;
   return (await api.post('/api/trips')).body;
 }
 

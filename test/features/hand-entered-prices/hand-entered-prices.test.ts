@@ -98,7 +98,9 @@ describe('Hand-entered and fetched prices side by side', () => {
   };
 
   async function vomarOptions(api: Api): Promise<Option[]> {
-    const trip = await api.post('/api/trips');
+    // Validation once, then the open draft: it is planned again from the prices as they are now.
+    const open = await api.get('/api/trips/latest');
+    const trip = open.status === 200 ? open : await api.post('/api/trips');
     return trip.body.items[0].options.filter((o: Option) => o.store.code === 'vomar');
   }
   async function vomarOption(api: Api): Promise<Option> {

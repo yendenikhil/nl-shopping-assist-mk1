@@ -308,6 +308,7 @@ function renderItem(item) {
   picked.type = 'checkbox';
   picked.className = 'picked';
   picked.checked = item.picked;
+  picked.disabled = item.onTrip; // an Item on the open Trip cannot be Picked
   picked.setAttribute('aria-label', `Picked: ${product.name}`);
   picked.addEventListener('change', async () => {
     try {
@@ -346,6 +347,7 @@ function renderItem(item) {
 
   const onTrip = tripOptions.get(item.id);
   name.append(priceNote(item, product, onTrip));
+  if (item.onTrip && !onTrip) name.append(note('on the Trip'));
   li.append(picked, storeBadge(onTrip ? onTrip.store : product.store), name, quantity, remove);
   return li;
 }
@@ -512,8 +514,8 @@ validateButton.addEventListener('click', async () => {
   listStatus.textContent = 'Checking current prices…';
   try {
     const trip = await api('POST', '/api/trips');
-    // A Trip is open: the Trip page asks whether to add to it or close it and start a new one.
-    location.href = trip.choice ? `/trip.html?id=${trip.openTrip.id}&validate=1` : `/trip.html?id=${trip.id}`;
+    // The Picked Items are on the open Trip (or on a new draft): review it on the Trip page.
+    location.href = `/trip.html?id=${trip.id}`;
   } catch (error) {
     listStatus.textContent = `Could not validate: ${error.message}`;
     validateButton.disabled = false;

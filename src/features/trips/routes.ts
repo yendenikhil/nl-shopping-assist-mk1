@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './live-refresh.ts';
 import { listPurchases } from './purchases.ts';
-import { backToDraft, closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError, validate } from './shopping.ts';
+import { backToDraft, closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError } from './shopping.ts';
 import {
   acceptSuggestion,
   confirmTrip,
@@ -12,6 +12,8 @@ import {
   includeStore,
   InvalidTripChoiceError,
   latestTrip,
+  openTripId,
+  validateList,
   NothingPickedError,
   recheckTrip,
   rejectOption,
@@ -28,14 +30,13 @@ export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /**
-   * Validate the List: creates a draft Trip with each Item's best option. While a confirmed Trip
-   * is open, asks whether to extend it or replace it (`open: 'extend' | 'replace'`).
+   * Validate the List: adds the Picked Items to the open Trip (draft or confirmed), or starts a
+   * draft with them when none is open (201). Nothing is asked.
    */
   routes.post('/trips', async (c) => {
     try {
-      const body = (await c.req.json().catch(() => undefined)) as { open?: unknown } | null | undefined;
-      const result = await validate(deps, typeof body === 'object' && body !== null ? body.open : undefined);
-      return c.json(result, 'choice' in result || result.status === 'confirmed' ? 200 : 201);
+      const hadOpenTrip = openTripId(deps.db) !== undefined;
+      return c.json(await validateList(deps), hadOpenTrip ? 200 : 201);
     } catch (error) {
       return errorResponse(error);
     }

@@ -93,18 +93,18 @@ describe('Picked', () => {
     expect((await api.get('/api/trips/latest')).status).toBe(404);
   });
 
-  it('validating again while a draft is open plans the draft Items again', async () => {
+  it('validating again while a draft is open adds the Picked Items to the draft', async () => {
     const api = await aShopper();
     const boter = await addToList(api, 'botergoud');
     await api.post('/api/trips');
     const melk = await addToList(api, 'melk');
 
     const again = await api.post('/api/trips');
-    expect(again.status).toBe(201);
+    expect(again.status).toBe(200);
     expect(again.body.items.map((item: { itemId: number }) => item.itemId).sort()).toEqual([boter, melk].sort());
   });
 
-  it('extending an open Trip adds only the Picked Items that are not on it', async () => {
+  it('validating while a Trip is confirmed adds only the Picked Items, with no question', async () => {
     const api = await aShopper();
     const boter = await addToList(api, 'botergoud');
     const draft = await api.post('/api/trips');
@@ -113,21 +113,20 @@ describe('Picked', () => {
     const hagel = await addToList(api, 'hagelslag');
     await api.patch(`/api/list/items/${hagel}`, { picked: false });
 
-    const question = await api.post('/api/trips');
-    expect(question.body.newItems.map((item: { itemId: number }) => item.itemId)).toEqual([melk]);
-    const extended = await api.post('/api/trips', { open: 'extend' });
+    const extended = await api.post('/api/trips');
+    expect(extended.body).not.toHaveProperty('choice');
     const onTrip = extended.body.storeLists.flatMap((l: { items: Array<{ itemId: number }> }) => l.items.map((i) => i.itemId));
     expect(onTrip.sort()).toEqual([boter, melk].sort());
     expect(await pickedOf(api)).toEqual({ [boter]: false, [melk]: false, [hagel]: false });
   });
 
-  it('replacing the open Trip with nothing Picked says so and leaves the Trip open', async () => {
+  it('validating an open Trip with nothing Picked says so and leaves the Trip open', async () => {
     const api = await aShopper();
     await addToList(api, 'botergoud');
     const draft = await api.post('/api/trips');
     await api.post(`/api/trips/${draft.body.id}/confirm`);
 
-    const res = await api.post('/api/trips', { open: 'replace' });
+    const res = await api.post('/api/trips');
     expect(res.status).toBe(409);
     expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: draft.body.id, status: 'confirmed' });
   });
