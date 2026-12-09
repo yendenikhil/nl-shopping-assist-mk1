@@ -249,7 +249,7 @@ function productIdsInUse(db: Database): number[] {
 }
 
 /** Products of the Items on the List, chosen and fallback. */
-function productIdsOnList(db: Database): number[] {
+export function productIdsOnList(db: Database): number[] {
   const listingIds = listItems(db).flatMap((item) =>
     item.kind === 'product' ? [item.product.listingId, ...(item.fallback ? [item.fallback.listingId] : [])] : [],
   );

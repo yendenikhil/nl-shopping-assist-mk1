@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f7a4d" />
+    <title>Linked · NL Shopping Assist</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>NL Shopping Assist</h1>
+      <nav>
+        <a href="/list.html">List</a>
+        <a href="/trip.html">Trip</a>
+        <a href="/">Search</a>
+        <a href="/watches.html">Watch</a>
+        <a href="/review.html">Review</a>
+        <a href="/linked.html" aria-current="page">Linked</a>
+        <a href="/settings.html">Settings</a>
+      </nav>
+    </header>
+
+    <main>
+      <h2 class="section-title">Linked Products <span id="linked-count"></span></h2>
+      <p class="status">Products sold at 2 or more Stores that are on your List or that you bought before, including
+        links made automatically. Check each Store link; if a Listing is not the same Product, tap "Not the same".</p>
+      <p id="linked-status" class="status" aria-live="polite"></p>
+      <ul id="linked" class="results"></ul>
+    </main>
+
+    <script type="module" src="/linked.js"></script>
+    <script type="module" src="/banner.js"></script>
+  </body>
+</html>
