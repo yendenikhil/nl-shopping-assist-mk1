@@ -57,6 +57,16 @@ describe('Multi-buy Offer suggestion', () => {
       }),
     ]);
   });
+
+  it('marks the suggestion on Offer, judged at the quantity it would buy', async () => {
+    // One at 1+1 costs the usual €1.99; two for €1.99 is half the usual price each.
+    const { api } = await aShopper([blueBand], [anOffer(blueBand, { mechanism: onePlusOne })]);
+
+    const [item] = (await validate(api)).items;
+
+    expect(item.best).toMatchObject({ priceStatus: 'normal' });
+    expect(item.suggestions[0].option).toMatchObject({ priceStatus: 'on_offer', usualPriceCents: 199 });
+  });
 });
 
 describe('Which multi-buy Offers are suggested', () => {
