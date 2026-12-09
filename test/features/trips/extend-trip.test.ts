@@ -3,8 +3,8 @@ import type { SourceListing } from '../../../src/price-sources/price-source.ts';
 import { aListing } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
-// One live Trip (#34): an open confirmed Trip is extended with the List's new Items, or closed
-// and replaced by a new one.
+// One live Trip (#34, #52): Validation adds the Picked Items to the open confirmed Trip, with no
+// question. What the List changes meanwhile (quantity, removal) reaches the Trip as it happens.
 
 const boter = aListing({ store: 'dirk', name: 'Campina Botergoud gezouten', priceCents: 355, sizeText: '250 g' });
 const hagelDirk = aListing({ store: 'dirk', name: 'De Ruijter Hagelslag puur', priceCents: 389, sizeText: '390 g' });
@@ -69,34 +69,7 @@ const tripItem = (trip: { items: TripItem[] }, itemId: number) => trip.items.fin
 const listItemIds = async (api: Api) =>
   ((await api.get('/api/list')).body.items as Array<{ id: number }>).map((item) => item.id);
 
-describe('Validating while a Trip is open', () => {
-  it('asks: what is new on the List, and what changed', async () => {
-    const api = await aShopper();
-    const { tripId } = await anOpenTrip(api);
-    const hagelId = await addToList(api, 'hagelslag', 2);
-
-    const res = await api.post('/api/trips');
-
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({
-      choice: 'extend_or_replace',
-      openTrip: { id: tripId, status: 'confirmed' },
-      newItems: [{ itemId: hagelId, name: 'De Ruijter Hagelslag puur', quantity: 2 }],
-      changedItems: [],
-      removedItems: [],
-    });
-    // Asking changes nothing: still the one live Trip, no draft.
-    expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: tripId, status: 'confirmed' });
-  });
-
-  it('refuses an unknown choice', async () => {
-    const api = await aShopper();
-    await anOpenTrip(api);
-    expect((await api.post('/api/trips', { open: 'later' })).status).toBe(400);
-  });
-});
-
-describe('Extending the open Trip', () => {
+describe('Validating while a Trip is open adds to it', () => {
   it('keeps existing assignments and ticks, and shows the new Items tickable', async () => {
     const api = await aShopper();
     const { tripId, boterId } = await anOpenTrip(api);
@@ -105,7 +78,7 @@ describe('Extending the open Trip', () => {
     const melkId = await addToList(api, 'halfvolle');
 
     api.clock.set('2026-12-08T10:30:00Z');
-    const res = await api.post('/api/trips', { open: 'extend' });
+    const res = await api.post('/api/trips');
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: tripId, status: 'confirmed' });
@@ -128,7 +101,7 @@ describe('Extending the open Trip', () => {
     await api.post('/api/catalogue/import');
     await addToList(api, 'halfvolle');
 
-    const res = await api.post('/api/trips', { open: 'extend' });
+    const res = await api.post('/api/trips');
 
     expect(storeItem(res.body, boterId).option).toMatchObject({ store: { code: 'dirk' }, effectivePriceCents: 355 });
   });
@@ -139,7 +112,7 @@ describe('Extending the open Trip', () => {
     const hagelId = await addToList(api, 'hagelslag'); // 100 cheaper at AH: over the threshold
     const pindaId = await addToList(api, 'pindakaas'); // 20 cheaper at AH: under it
 
-    const res = await api.post('/api/trips', { open: 'extend' });
+    const res = await api.post('/api/trips');
 
     expect(res.body.id).toBe(tripId);
     expect(tripItem(res.body, hagelId)).toMatchObject({ best: { store: { code: 'ah' } }, reason: 'cheaper_elsewhere' });
@@ -152,7 +125,7 @@ describe('Extending the open Trip', () => {
     const hagelId = await addToList(api, 'hagelslag');
     const melkId = await addToList(api, 'halfvolle');
 
-    const res = await api.post('/api/trips', { open: 'extend' });
+    const res = await api.post('/api/trips');
 
     expect(storeItem(res.body, hagelId)).toMatchObject({ option: { store: { code: 'dirk' } } });
     expect(tripItem(res.body, hagelId)?.reason).toBe('store_cap');
@@ -161,33 +134,28 @@ describe('Extending the open Trip', () => {
     expect(res.body.storeLists.map((l: { store: { code: string } }) => l.store.code)).toEqual(['dirk']);
   });
 
-  it('with nothing new, returns the open Trip unchanged', async () => {
+  it('with nothing Picked, says so and leaves the open Trip unchanged', async () => {
     const api = await aShopper();
     const { tripId } = await anOpenTrip(api);
     const before = (await api.get(`/api/trips/${tripId}`)).body;
 
-    const res = await api.post('/api/trips', { open: 'extend' });
+    const res = await api.post('/api/trips');
 
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual(before);
+    expect(res.status).toBe(409);
+    expect((await api.get(`/api/trips/${tripId}`)).body).toEqual(before);
   });
 });
 
 describe('Changes on the List during a Trip', () => {
-  it('updates the quantity of an unticked Item, and plans it again', async () => {
+  it('updates the quantity of an unticked Item at once, and plans it again', async () => {
     const api = await aShopper();
     const { tripId, boterId } = await anOpenTrip(api);
+
     await api.patch(`/api/list/items/${boterId}`, { quantity: 3 });
 
-    const asked = await api.post('/api/trips');
-    expect(asked.body.changedItems).toEqual([
-      { itemId: boterId, name: expect.any(String), tripQuantity: 1, listQuantity: 3 },
-    ]);
-    const res = await api.post('/api/trips', { open: 'extend' });
-
+    const res = await api.get(`/api/trips/${tripId}`);
     expect(res.body.id).toBe(tripId);
     expect(storeItem(res.body, boterId)).toMatchObject({ quantity: 3, option: { effectivePriceCents: 1065 } });
-    expect((await api.post('/api/trips')).body.changedItems).toEqual([]);
   });
 
   it('never changes a ticked Item: a raised quantity leaves only the extra on the List at close', async () => {
@@ -196,7 +164,7 @@ describe('Changes on the List during a Trip', () => {
     await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
     await api.patch(`/api/list/items/${boterId}`, { quantity: 3 });
 
-    const res = await api.post('/api/trips', { open: 'extend' });
+    const res = await api.get(`/api/trips/${tripId}`);
     expect(storeItem(res.body, boterId)).toMatchObject({ quantity: 1, ticked: true });
 
     await api.post(`/api/trips/${tripId}/close`);
@@ -207,12 +175,10 @@ describe('Changes on the List during a Trip', () => {
     const api = await aShopper();
     const { tripId, boterId } = await anOpenTrip(api);
     const hagelId = await addToList(api, 'hagelslag');
-    await api.post('/api/trips', { open: 'extend' });
+    await api.post('/api/trips');
     await api.delete(`/api/list/items/${hagelId}`);
 
-    const asked = await api.post('/api/trips');
-    expect(asked.body.removedItems).toEqual([{ itemId: hagelId, name: 'De Ruijter Hagelslag puur' }]);
-    const res = await api.post('/api/trips', { open: 'extend' });
+    const res = await api.get(`/api/trips/${tripId}`);
 
     expect(res.body.id).toBe(tripId);
     expect(storeItems(res.body).map((i) => i.itemId)).toEqual([boterId]);
@@ -224,44 +190,11 @@ describe('Changes on the List during a Trip', () => {
     await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
     await api.delete(`/api/list/items/${boterId}`);
 
-    const res = await api.post('/api/trips', { open: 'extend' });
+    const res = await api.get(`/api/trips/${tripId}`);
     expect(storeItem(res.body, boterId).ticked).toBe(true);
 
     await api.post(`/api/trips/${tripId}/close`);
     expect((await api.get('/api/purchases')).body.purchases).toEqual([expect.objectContaining({ itemId: boterId })]);
-  });
-});
-
-describe('Replacing the open Trip', () => {
-  it('closes it, drops its unticked Items, and validates what is left on the List', async () => {
-    const api = await aShopper();
-    const { tripId, boterId } = await anOpenTrip(api);
-    await addToList(api, 'hagelslag');
-    await api.post('/api/trips', { open: 'extend' });
-    await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
-    const melkId = await addToList(api, 'halfvolle'); // never part of the first Trip
-
-    api.clock.set('2026-12-08T11:00:00Z');
-    const res = await api.post('/api/trips', { open: 'replace' });
-
-    expect(res.status).toBe(201);
-    expect(res.body.status).toBe('draft');
-    expect(res.body.id).not.toBe(tripId);
-    expect(res.body.items.map((i: { itemId: number }) => i.itemId)).toEqual([melkId]);
-    expect(await listItemIds(api)).toEqual([melkId]);
-    expect((await api.get(`/api/trips/${tripId}`)).body).toMatchObject({
-      status: 'closed',
-      closedAt: '2026-12-08T11:00:00.000Z',
-    });
-    // Only the ticked Item was bought; the unticked hagelslag is not a purchase.
-    const bought = (await api.get('/api/purchases')).body.purchases.map((p: { itemId: number }) => p.itemId);
-    expect(bought).toEqual([boterId]);
-  });
-
-  it('is a plain Validation when no Trip is open', async () => {
-    const api = await aShopper();
-    await addToList(api, 'botergoud');
-    expect((await api.post('/api/trips', { open: 'replace' })).status).toBe(201);
   });
 });
 
@@ -270,7 +203,7 @@ describe('Closing drops unticked Items', () => {
     const api = await aShopper();
     const { tripId, boterId } = await anOpenTrip(api);
     await addToList(api, 'hagelslag');
-    await api.post('/api/trips', { open: 'extend' });
+    await api.post('/api/trips');
     await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true });
 
     await api.post(`/api/trips/${tripId}/close`);

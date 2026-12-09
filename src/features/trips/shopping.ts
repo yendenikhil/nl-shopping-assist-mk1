@@ -9,15 +9,9 @@ import type { AppDeps } from '../../deps.ts';
 import { listItems, markBought, removeItem, UnknownItemError } from '../list/running-list.ts';
 import {
   EmptyListError,
-  extendTrip,
   getTrip,
-  InvalidTripChoiceError,
-  openTripChoice,
-  openTripId,
-  pickedItems,
   TripNotConfirmedError,
   validateList,
-  type OpenTripChoice,
   type TripView,
 } from './trips.ts';
 
@@ -92,27 +86,6 @@ function dropFromList(db: Database, clock: Clock, itemId: number): void {
   } catch (error) {
     if (!(error instanceof UnknownItemError)) throw error;
   }
-}
-
-/** How the shopper deals with a confirmed Trip that is still open when validating the List (#34). */
-export type OpenChoice = 'extend' | 'replace';
-
-/**
- * Validation, with one live Trip at a time. With no Trip open it validates the List into a draft.
- * With one open, nothing happens until the shopper chooses: no choice gives the question
- * (`OpenTripChoice`), `extend` adds to the open Trip, `replace` closes it and validates what is left.
- */
-export async function validate(deps: AppDeps, open?: unknown): Promise<TripView | OpenTripChoice> {
-  if (open !== undefined && open !== 'extend' && open !== 'replace') {
-    throw new InvalidTripChoiceError("open must be 'extend' or 'replace'");
-  }
-  const openId = openTripId(deps.db);
-  if (openId === undefined) return validateList(deps);
-  if (open === undefined) return openTripChoice(deps.db, openId, deps.clock.now());
-  if (open === 'extend') return extendTrip(deps, openId);
-  pickedItems(deps.db); // replacing needs Picked Items: say so before the open Trip is closed
-  closeTrip(deps.db, deps.clock, openId);
-  return validateList(deps);
 }
 
 /**

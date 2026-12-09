@@ -16,10 +16,6 @@ const storesEl = document.querySelector('#stores');
 const rejectedEl = document.querySelector('#rejected');
 const closeButton = document.querySelector('#close');
 const brokenEl = document.querySelector('#broken-connectors');
-const choiceSection = document.querySelector('#choice-section');
-const choiceText = document.querySelector('#choice-text');
-const extendButton = document.querySelector('#extend');
-const replaceButton = document.querySelector('#replace');
 const recheckButton = document.querySelector('#recheck');
 const stateEl = document.querySelector('#trip-state');
 
@@ -103,39 +99,10 @@ closeButton.addEventListener('click', async () => {
   closeButton.disabled = false;
 });
 
-/** Validating while this Trip is open (/trip.html?id=N&validate=1): add to it, or close it and start anew. */
-async function askExtendOrReplace() {
-  const answer = await api('POST', '/api/trips');
-  if (!answer.choice) {
-    location.replace(`/trip.html?id=${answer.id}`);
-    return;
-  }
-  const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const parts = [`${count(answer.newItems.length, 'new Item')} on the List.`];
-  if (answer.changedItems.length) parts.push(`${count(answer.changedItems.length, 'quantity change')} will be applied.`);
-  if (answer.removedItems.length) parts.push(`${count(answer.removedItems.length, 'removed Item')} will leave the Trip.`);
-  parts.push('Add to this Trip, or close it and start a new one? Closing removes its unticked Items from the List.');
-  choiceText.textContent = parts.join(' ');
-  choiceSection.hidden = false;
-  const choose = (open) => async () => {
-    extendButton.disabled = replaceButton.disabled = true;
-    try {
-      const next = await api('POST', '/api/trips', { open });
-      location.replace(`/trip.html?id=${next.id}`);
-    } catch (error) {
-      status.textContent = `Could not continue: ${error.message}`;
-      extendButton.disabled = replaceButton.disabled = false;
-    }
-  };
-  extendButton.addEventListener('click', choose('extend'));
-  replaceButton.addEventListener('click', choose('replace'));
-}
-
 async function load() {
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
   try {
-    if (params.get('validate')) await askExtendOrReplace();
     render(await api('GET', id ? `/api/trips/${encodeURIComponent(id)}` : '/api/trips/latest'));
   } catch (error) {
     status.textContent = id ? `Could not load the Trip: ${error.message}` : 'No Trip yet. Validate the List to start one.';
