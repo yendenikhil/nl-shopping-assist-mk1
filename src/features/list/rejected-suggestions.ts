@@ -2,6 +2,9 @@
  * Remembered rejections of suggestions (GLOSSARY: Upsize suggestion). Rejecting a suggestion
  * during Validation is remembered on the Item, so the same suggestion (same id, e.g.
  * `upsize-42`) is not made again every week. The Item's settings can reset them.
+ *
+ * A bought Item leaves the List, and putting the same Product on it again next week makes a new
+ * Item row. So a rejection counts for every Item, past or present, of the same chosen Listing.
  */
 import type { Clock } from '../../clock.ts';
 import type { Database } from '../../db/database.ts';
@@ -13,13 +16,18 @@ export function rememberRejectedSuggestion(db: Database, clock: Clock, itemId: n
   ).run(itemId, suggestionId, clock.now().toISOString());
 }
 
+/** Every Item row, past or present, for the same chosen Listing as this one. */
+const SAME_ITEM_ROWS = 'SELECT id FROM items WHERE listing_id = (SELECT listing_id FROM items WHERE id = ?)';
+
 /** The ids of the suggestions the shopper rejected for this Item. */
 export function rejectedSuggestions(db: Database, itemId: number): Set<string> {
-  const rows = db.prepare('SELECT suggestion_id FROM item_rejected_suggestions WHERE item_id = ?').all(itemId);
+  const rows = db
+    .prepare(`SELECT suggestion_id FROM item_rejected_suggestions WHERE item_id IN (${SAME_ITEM_ROWS})`)
+    .all(itemId);
   return new Set(rows.map((row) => String(row.suggestion_id)));
 }
 
 /** Forgets every rejection remembered on the Item, so its suggestions can come back. */
 export function resetRejectedSuggestions(db: Database, itemId: number): void {
-  db.prepare('DELETE FROM item_rejected_suggestions WHERE item_id = ?').run(itemId);
+  db.prepare(`DELETE FROM item_rejected_suggestions WHERE item_id IN (${SAME_ITEM_ROWS})`).run(itemId);
 }

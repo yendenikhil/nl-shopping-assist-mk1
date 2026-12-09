@@ -205,6 +205,20 @@ export function removeItem(db: Database, clock: Clock, itemId: number): void {
   if (changes === 0) throw new UnknownItemError(`No Item ${itemId} on the List`);
 }
 
+/**
+ * Records that `quantity` of the Item was bought (a ticked Item of a closed Trip). It leaves the
+ * List, unless more was put on the List since the Trip: then only the rest stays. An Item no
+ * longer on the List is left as it is.
+ */
+export function markBought(db: Database, clock: Clock, itemId: number, quantity: number): void {
+  const row = db.prepare('SELECT quantity FROM items WHERE id = ? AND removed_at IS NULL').get(itemId) as
+    | { quantity: number }
+    | undefined;
+  if (!row) return;
+  if (row.quantity > quantity) setQuantity(db, itemId, row.quantity - quantity);
+  else removeItem(db, clock, itemId);
+}
+
 function getItem(db: Database, itemId: number): Item {
   const row = db.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ?`).get(itemId) as unknown as ItemRow;
   return toItem(db, row);

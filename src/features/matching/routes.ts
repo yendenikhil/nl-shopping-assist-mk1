@@ -1,0 +1,59 @@
+import { Hono } from 'hono';
+import type { AppDeps } from '../../deps.ts';
+import {
+  confirmMatch,
+  type DecidedMatch,
+  DEFAULT_PAGE_SIZE,
+  MatchNotPendingError,
+  MAX_PAGE_SIZE,
+  rejectMatch,
+  reviewQueue,
+  UnknownMatchError,
+} from './review-queue.ts';
+
+export function matchingRoutes(deps: AppDeps): Hono {
+  const routes = new Hono();
+
+  /**
+   * The Match review queue, one page at a time:
+   * GET /api/matches/review?limit=20&offset=0 -> { total, limit, offset, matches }.
+   */
+  routes.get('/matches/review', (c) => {
+    const limit = pageNumber(c.req.query('limit'), DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE);
+    const offset = pageNumber(c.req.query('offset'), 0, 0, Number.MAX_SAFE_INTEGER);
+    if (limit === undefined || offset === undefined) {
+      return c.json({ error: `limit must be 1 to ${MAX_PAGE_SIZE} and offset 0 or more` }, 400);
+    }
+    return c.json(reviewQueue(deps.db, limit, offset));
+  });
+
+  /** The Listing is the candidate Product: POST /api/matches/:id/confirm -> the decided Match. */
+  routes.post('/matches/:id/confirm', (c) => decision(() => confirmMatch(deps.db, matchId(c.req.param('id')), deps.clock.now())));
+
+  /** The Listing is not the candidate Product; never asked again: POST /api/matches/:id/reject. */
+  routes.post('/matches/:id/reject', (c) => decision(() => rejectMatch(deps.db, matchId(c.req.param('id')), deps.clock.now())));
+
+  return routes;
+}
+
+function decision(decide: () => DecidedMatch): Response {
+  try {
+    return Response.json(decide());
+  } catch (error) {
+    if (error instanceof UnknownMatchError) return Response.json({ error: error.message }, { status: 404 });
+    if (error instanceof MatchNotPendingError) return Response.json({ error: error.message }, { status: 409 });
+    throw error;
+  }
+}
+
+function matchId(param: string): number {
+  const id = Number(param);
+  if (!Number.isInteger(id)) throw new UnknownMatchError(`No Match ${param}`);
+  return id;
+}
+
+function pageNumber(value: string | undefined, fallback: number, min: number, max: number): number | undefined {
+  if (value === undefined || value === '') return fallback;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
+}

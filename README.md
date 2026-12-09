@@ -37,7 +37,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ```
 deploy/systemd/             Pi units: daily Baseline catalogue import timer
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), list.html, trip.html, styles.css, <page>.js per page
+public/                     frontend: index.html (search), list.html, trip.html, review.html, styles.css, <page>.js per page
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -165,7 +165,19 @@ Match `status`:
 - `pending`: the Matcher's best candidate scored at least `REVIEW_THRESHOLD` (0.6) but could not be auto-linked: the score was below `AUTO_LINK_THRESHOLD` (0.9), or the Pack size or attributes differ, or one is unknown. The Listing keeps its own Product. `differences` (JSON) says why: `[{ kind: 'packSize', listing, candidate } | { kind: 'attributes', listing, candidate } | { kind: 'ean' }]`.
 - `confirmed` / `rejected`: the user's remembered decision. Matching never proposes a rejected (Listing, Product) pair again.
 
-**For the review queue (#15).** List `pending` Matches. To confirm one, move the Listing to the candidate Product (`UPDATE listings SET product_id`), set the Match to `confirmed`, and delete the Listing's old Product if it has no Listings left. Keep "at most one Listing per Store" true. To reject, set `rejected`.
+### The review queue
+
+Page: `public/review.html` (nav "Review"). Code: `src/features/matching/review-queue.ts`.
+
+| request | does |
+|---|---|
+| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first |
+| `POST /api/matches/:id/confirm` | the Listing joins the candidate Product; its old Product is deleted if no Listing is left on it (cascading that Product's Matches). Returns `{ id, status: 'confirmed', listingId, productId, decidedAt }` |
+| `POST /api/matches/:id/reject` | remembers the pair as `rejected`. Same response shape |
+
+Both decisions answer 404 for an unknown Match and 409 for one already decided, or (confirm) when the candidate Product meanwhile has a Listing at the Listing's Store. A queued Match is `{ id, score, differences, listing, candidate: { productId, listings }, onList }`. A pending Match whose candidate Product already has a Listing at that Store, or that the Listing already belongs to, is no longer a question: it is left out of the queue and `total`.
+
+A rejected pair is never asked again: the Listing keeps its own Product, so later imports do not re-match it, and `matchUnmatchedListings` skips rejected pairs anyway.
 
 **Upsize suggestions.** Products with the same `good_key` (brand + name words + attributes, without the Pack size) are the same good in different Pack sizes. For example, Calvé Pindakaas 350 g and 650 g share one `good_key`. `otherPackSizeListings(db, productId)` in `src/features/catalogue/products.ts` returns their Listings that are sold now (see Validation and Trips, Suggestions).
 
@@ -267,7 +279,7 @@ Removed Items stay in the `items` table with `removed_at` set, so autocomplete c
 
 ## Validation and Trips
 
-Page: `public/trip.html` (the List page's "Validate the List" button opens it; the Trip tab shows the latest Trip). Code: `src/features/trips/`.
+Page: `public/trip.html` (the List page's "Validate the List" button opens it; the Trip tab shows the latest Trip; on a confirmed Trip tap a row to tick it off, then "Close Trip"). Code: `src/features/trips/`.
 
 | request | does |
 |---|---|
@@ -275,28 +287,39 @@ Page: `public/trip.html` (the List page's "Validate the List" button opens it; t
 | `GET /api/trips/:id` | the Trip (404 if there is none) |
 | `GET /api/trips/latest` | the most recently created Trip (404 before the first Validation) |
 | `POST /api/trips/:id/confirm` | freezes the plan and makes the Store lists. 409 if the Trip is not a draft |
-| `POST /api/trips/:id/items/:itemId/suggestions/:suggestionId/accept` | takes the suggestion for this Trip only and returns the Trip. 404 unless the draft is making that suggestion for that Item now; 409 if the Trip is not a draft |
-| `POST /api/trips/:id/items/:itemId/suggestions/:suggestionId/reject` | remembers the rejection on the Item and returns the Trip. Same 404 / 409 |
+| `POST /api/trips/:id/items/:itemId/rejections` `{ listingId }` | rejects that option for the Item, for this Trip only, and returns the replanned Trip: the next best option moves up (the fallback Product once every chosen option is gone, "not matched" once nothing is left). 400 if the Listing is not one of the Item's candidate Listings, 404 if the Item is not on the Trip |
+| `DELETE /api/trips/:id/items/:itemId/rejections/:listingId` | takes the rejection back |
+| `POST /api/trips/:id/excluded-stores` `{ store }` | excludes that Store for this Trip: every Item is recalculated without it. 400 for an unknown Store code |
+| `DELETE /api/trips/:id/excluded-stores/:store` | includes the Store again |
+| `POST /api/trips/:id/items/:itemId/suggestions/:suggestionId/accept` | takes the suggestion for this Trip only and returns the replanned Trip. 404 unless the draft is making that suggestion for that Item now; 409 if the Trip is not a draft |
+| `POST /api/trips/:id/items/:itemId/suggestions/:suggestionId/reject` | remembers the rejection on the Item (for every later Trip too) and returns the Trip. Same 404 / 409 |
+| `PATCH /api/trips/:id/items/:itemId` `{ ticked }` | ticks the Item off its Store list (`true`) or unticks it (`false`); returns the Trip. 400 without a boolean `ticked`, 404 if the Item is on none of the Trip's Store lists (not matched Items can't be ticked), 409 unless the Trip is confirmed |
+| `POST /api/trips/:id/close` | closes a confirmed Trip after shopping: ticked Items leave the List, unticked ones stay on it. Returns the closed Trip. 409 unless the Trip is confirmed |
+| `GET /api/purchases?since=<ISO 8601>` | `{ purchases }`: the ticked Items of closed Trips, newest first, optionally only those ticked at or after `since` (400 if unreadable) |
 
-A Trip is `{ id, status: 'draft' | 'confirmed', createdAt, confirmedAt, items, notMatched, storeLists, totalCents }`:
+Rejections and exclusions can only change a draft (409 once confirmed). They belong to that one Trip: the next Validation starts without them.
 
-- `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options, suggestions, acceptedSuggestions }`. `best` is the assigned option, `reason` is why it went there (`'cheapest'` or `'store_brand'`), and `options` are all options, best first.
+A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedAt, closedAt, items, notMatched, storeLists, totalCents, rejectedOptions, excludedStores }`:
+
+- `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there (`'cheapest'` or `'store_brand'`), and `options` are all options, best first. Each item also has `suggestions`, `{ id, kind, option, savingsCents }` per open suggestion (see Suggestions), and `acceptedSuggestions`, the ids accepted for this Trip, which `best` already reflects. Both are empty once the Trip is confirmed.
 - An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', url }`. The Effective price is quantity × shelf price until Offers arrive (#22).
-- `suggestions`: `{ id, kind, option, savingsCents }` per open suggestion (see Suggestions); `acceptedSuggestions` lists the ids accepted for this Trip, which `best` already reflects. Both are empty once the Trip is confirmed.
 - `notMatched`: `{ itemId, name, quantity }` for each Item that no Store sells now. The page links each one to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
-- `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option }], totalCents }`. It is empty while the Trip is a draft.
+- `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option, ticked, tickedAt }], totalCents }`. It is empty while the Trip is a draft.
+- `rejectedOptions`: `{ itemId, listingId, store, name }` per rejected option, in the order rejected. `excludedStores`: `[{ code, name }]` in Store order.
 
 ### The model
 
-- **Draft**: `trips` holds the Trip, and `trip_items` holds the List's Items with their quantities at the moment of Validation. Nothing else is stored. Each time a draft is shown, the comparison engine replans it from current prices. Trip-scoped choices (a rejected option or excluded Store in #19, a raised quantity in #23) should be stored as more Trip inputs, so the next replan respects them. Accepted suggestions are one such input: `trip_accepted_suggestions`.
-- **Confirmed**: each `trip_items` row stores the assignment that was shown: `listing_id`, `store`, `product`, `price_cents` and `effective_price_cents`. These are NULL for a not matched Item. Store lists are read from these columns, so later imports do not change them. The Items stay on the List until bought. #17 adds ticking, the `'closed'` status (already allowed by the schema) and returning unticked Items to the List.
+- **Draft**: `trips` holds the Trip, and `trip_items` holds the List's Items with their quantities at the moment of Validation. Each time a draft is shown, the comparison engine replans it from current prices. Trip-scoped choices are stored as more Trip inputs, so the next replan respects them: `trip_rejected_options` (trip, Item, Listing) and `trip_excluded_stores` (trip, Store) hold #19's; `trip_accepted_suggestions` (trip, Item, suggestion id) holds accepted suggestions; later ones (a raised quantity in #23) go the same way.
+- **Confirmed**: each `trip_items` row stores the assignment that was shown: `listing_id`, `store`, `product`, `price_cents` and `effective_price_cents`. These are NULL for a not matched Item. Store lists are read from these columns, so later imports do not change them. The Items stay on the List until bought.
+- **Shopping** (`src/features/trips/shopping.ts`): a tick is `trip_items.ticked_at` (injected clock), set only while the Trip is confirmed. Closing sets `trips.closed_at` and status `'closed'`, and calls `markBought` (`running-list.ts`) for each ticked Item: it leaves the List, or, if its quantity on the List was raised during the Trip, only the extra stays. Unticked and not matched Items were never taken off the List, so they are simply still there. An Item removed from the List by hand during the Trip stays removed.
+- **Purchases** (`src/features/trips/purchases.ts`): a closed Trip and its ticked Items are the purchase record. Read it with `listPurchases(db, { since })`: `{ tripId, itemId, listingId, name, store, product, quantity, priceCents, effectivePriceCents, tickedAt, closedAt }`, newest first by `tickedAt` (the moment it was bought). #30 (automatic Watch) should use this, not SQL on `trip_items`.
 - `trips.id` is `AUTOINCREMENT`, so the id of a discarded draft is never reused.
 
 ### The comparison engine
 
 `src/features/trips/comparison-engine.ts` is deterministic and does no I/O. `trips.ts` loads everything it needs and calls `planTrip({ items })`. Like the Matcher, it is tested through the API, not as its own seam. The engine has three stages:
 
-1. `compareItem`, per Item. The candidate Listings become options, ranked by Effective price, then by Store order (`STORE_CODES`), then by Listing id. All options for the chosen Product come before all options for the fallback Product. So the fallback is used only when no Store sells the chosen Product (or, after #19, when every option for it has been rejected).
+1. `compareItem`, per Item. The candidate Listings become options, ranked by Effective price, then by Store order (`STORE_CODES`), then by Listing id. All options for the chosen Product come before all options for the fallback Product. So the fallback is used only when no Store sells the chosen Product (or when every option for it has been rejected or is at an excluded Store). Options the Trip rejected for that Item (`EngineItem.rejectedListingIds`) and options at `PlanInput.excludedStores` are dropped before ranking, so the next best option moves up.
 2. `assignStores`, over the whole Trip. Each Item takes its best option, or is not matched if it has none. A Store brand item has only its own Listing, so it goes straight to its Store with reason `'store_brand'`, or is not matched when that Store no longer sells it. It returns `suggestions: []` on each assignment.
 3. `suggest`, per assigned Item (`src/features/trips/suggestions.ts`): fills `suggestions` relative to the assigned option.
 
@@ -305,23 +328,23 @@ An engine Item is `{ itemId, kind, quantity, productListings, fallbackListings }
 - `productListings` comes from `productListings(db, listingId)` in `src/features/catalogue/products.ts`: the Listings of the Item's Product (`findListingsOfProducts` on `listing.productId`) at every Store that still sells it. A Store brand Listing has no Product, so it is just that Listing.
 - `fallbackListings` is `productListings` of the Item's fallback Product, or empty when it has none.
 - A Store brand item gets only its own Listing at its own Store (while sold), and no fallback.
-- `otherPackSizeListings` and `rejectedSuggestions` (ids) feed the `suggest` stage (`withSuggestionInputs` in `trips.ts`).
+- `otherPackSizeListings` and `rejectedSuggestions` (ids) feed the `suggest` stage. `withSuggestionInputs` in `trips.ts` adds them, and applies accepted Upsize suggestions to `productListings`.
 
 Where the remaining tickets slot in:
 
 | ticket | change |
 |---|---|
 | #18 Store assignment rules | add `rules` (move threshold, Store cap) to `PlanInput`, and replace `assignStores`. It already sees every Item at once. Add reasons such as staying at a main Store |
-| #19 rejections and exclusions | add `excludedStores` and per-Item rejected Listing ids to `PlanInput`, and have `rank` drop them, so the next best option moves up. Store them on the Trip |
+| #19 rejections and exclusions | done: `PlanInput.excludedStores` and `EngineItem.rejectedListingIds`, dropped in `compareItem` before ranking. Stored in `trip_rejected_options` / `trip_excluded_stores` |
 | #23 multi-buy Offer suggestions | add a `kind` to `suggestionsFor` in `suggestions.ts`, with ids like `multi_buy-<listingId>`. Rejections and the accept / reject / reset API work for any id unchanged; apply an accepted one in `withSuggestionInputs` (`trips.ts`), as the Upsize suggestion does |
 | #21 hand-entered prices | give them to the engine as ordinary candidate Listings |
 | #22 Offers | add the running Offers to `PlanInput`, and pass a Listing's Offer to `effectivePriceCents` (`effective-price.ts`), which every caller already uses |
 
 ### Suggestions
 
-A suggestion proposes buying an Item another way that saves money. Each has a stable `id`, `<kind>-<subject>`. Accepting one is stored on the Trip (`trip_accepted_suggestions`) and changes only that Trip. Rejecting one is remembered on the Item (`item_rejected_suggestions`, `src/features/list/rejected-suggestions.ts`): the engine never makes a suggestion with that id for that Item again, until the Item's rejections are reset.
+A suggestion proposes buying an Item another way that saves money. Each has a stable `id`, `<kind>-<subject>`. Accepting one is stored on the Trip (`trip_accepted_suggestions`) and changes only that Trip. Rejecting one is remembered on the Item (`item_rejected_suggestions`, `src/features/list/rejected-suggestions.ts`): the engine never makes a suggestion with that id for that Item again, until the Item's rejections are reset. A bought Item leaves the List, and adding the same Product again makes a new Item row, so a rejection counts for every Item row, past or present, with the same chosen Listing.
 
-**Upsize suggestion** (`kind: 'upsize'`, id `upsize-<productId>`). For a compared Item whose assigned option is its chosen Product (not a fallback, not a Store brand item), with a known Pack size: a Listing of another Product with the same `good_key` and a larger Pack size in the same unit is suggested when its Unit price is at least 15% lower (`UPSIZE_MIN_UNIT_PRICE_DROP`) and it saves at least €0.50 (`UPSIZE_MIN_SAVINGS_CENTS`). Both are computed on Effective prices for the Item's quantity. `savingsCents` is what the same amount would cost at the assigned option's Unit price, minus the larger pack's Effective price. When several qualify, the one saving most is suggested, at any Store. Accepting it makes the larger Product the one compared across Stores for this Trip (the quantity stays the same); the List keeps the Item's own Product. A rejection is per larger Product, so an even larger pack can still be suggested.
+**Upsize suggestion** (`kind: 'upsize'`, id `upsize-<productId>`). For a compared Item whose assigned option is its chosen Product (not a fallback, not a Store brand item), with a known Pack size: a Listing of another Product with the same `good_key` and a larger Pack size in the same unit is suggested when its Unit price is at least 15% lower (`UPSIZE_MIN_UNIT_PRICE_DROP`) and it saves at least €0.50 (`UPSIZE_MIN_SAVINGS_CENTS`). Both are computed on Effective prices for the Item's quantity. `savingsCents` is what the same amount would cost at the assigned option's Unit price, minus the larger pack's Effective price. When several qualify, the one saving most is suggested, at any Store. Accepting it makes the larger Product the one compared across Stores for this Trip (the quantity stays the same, and rejections and Store exclusions still apply); the List keeps the Item's own Product. A rejection is per larger Product, so an even larger pack can still be suggested.
 
 ### Live refresh
 
