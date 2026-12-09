@@ -101,7 +101,7 @@ function setPicked(next) {
     sameItemText.textContent = `${a.store.name} ${a.name} = ${b.store.name} ${b.name}?`;
   }
   sameItemButton.disabled = picked.length !== 2 || picked[0].store.code === picked[1].store.code;
-  if (picked.length === 2 && sameItemButton.disabled) sameItemText.textContent = 'Pick two different Stores';
+  if (picked.length === 2 && sameItemButton.disabled) sameItemText.textContent = 'Tick two different Stores';
 }
 
 sameItemClear.addEventListener('click', () => setPicked([]));

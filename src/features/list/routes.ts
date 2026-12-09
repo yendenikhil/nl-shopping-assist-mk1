@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
-import { autocomplete } from './autocomplete.ts';
+import { autocomplete, sameItemCandidates } from './autocomplete.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
 import {
   addItem,
@@ -29,6 +29,18 @@ export function listRoutes(deps: AppDeps): Hono {
    * Products added before come first (`previouslyAdded: true`).
    */
   routes.get('/list/autocomplete', (c) => c.json({ candidates: autocomplete(deps.db, c.req.query('q') ?? '') }));
+
+  /**
+   * The "+ same item" picker (#61): GET /api/list/items/:id/same-item-candidates?q=... -> { candidates },
+   * Listings at Stores the Item's Product is not sold at yet, each with its Store link (`url`).
+   */
+  routes.get('/list/items/:id/same-item-candidates', (c) => {
+    try {
+      return c.json({ candidates: sameItemCandidates(deps.db, itemId(c.req.param('id')), c.req.query('q') ?? '') });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
 
   /**
    * Add a Product or Store brand item picked from search: { listingId, quantity?, kind? }.

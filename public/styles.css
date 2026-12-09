@@ -583,3 +583,16 @@ main {
 
 .trip-state.draft { background: #fff4c2; color: #6b5600; }
 .trip-state.shopping { background: #d9f0e3; color: var(--accent); }
+
+/* Tick rows under a List add-search result (#61) */
+.tick-rows {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.tick-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
+}
