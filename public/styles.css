@@ -72,6 +72,17 @@ main {
   background: var(--card);
 }
 
+/* The Store brand checkbox sits inside the search form: it is not a text field. */
+.search-bar input[type='checkbox'] {
+  width: auto;
+  padding: 0;
+}
+
+/* A Linked tab row: Store, name, price and the "Not the same" button (#62). */
+.result.linked-row {
+  grid-template-columns: 4.5rem 1fr auto auto;
+}
+
 .status {
   min-height: 1.2em;
   color: var(--muted);

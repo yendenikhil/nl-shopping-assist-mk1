@@ -34,7 +34,7 @@ function renderProduct(product) {
   li.append(textEl('span', 'note', product.onList ? 'On your List' : 'Bought before'));
   for (const listing of product.listings) {
     const row = document.createElement('div');
-    row.className = 'result';
+    row.className = 'result linked-row';
     const name = textEl('span', 'name', '');
     const link = textEl('a', 'product-link', listing.name);
     link.href = listing.url;
