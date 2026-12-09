@@ -56,7 +56,9 @@ input.addEventListener('keydown', (event) => {
 function idleStatus() {
   if (!picking) return '';
   const name = itemListing(picking.item).name;
-  const what = picking.mode === 'swap' ? `a variant to swap ${name} for` : `a fallback for ${name}`;
+  const what = picking.mode === 'swap'
+    ? `a variant to swap ${name} for`
+    : picking.mode === 'link' ? `the same item as ${name} at another Store` : `a fallback for ${name}`;
   return `Pick ${what} (Esc or clear to cancel)`;
 }
 
@@ -73,7 +75,10 @@ async function search(query) {
     const { candidates } = await api('GET', `/api/list/autocomplete?q=${encodeURIComponent(query)}`);
     if (query !== latestQuery) return;
     const name = picking && itemListing(picking.item).name;
-    const action = !picking ? 'add it' : picking.mode === 'swap' ? `swap ${name} for it` : `make it the fallback for ${name}`;
+    const action = !picking
+      ? 'add it'
+      : picking.mode === 'swap' ? `swap ${name} for it`
+      : picking.mode === 'link' ? `mark it the same item as ${name}` : `make it the fallback for ${name}`;
     addStatus.textContent = candidates.length ? `Tap a product to ${action}` : 'No products found';
     addResults.replaceChildren(...candidates.map(renderCandidate));
   } catch (error) {
@@ -105,6 +110,7 @@ function renderCandidate(listing) {
   button.addEventListener('click', () => {
     if (!picking) add(listing);
     else if (picking.mode === 'swap') swapTo(listing);
+    else if (picking.mode === 'link') linkTo(listing);
     else setFallbackTo(listing);
   });
   li.append(button);
@@ -133,6 +139,18 @@ async function swapTo(listing) {
     await loadList();
   } catch (error) {
     addStatus.textContent = `Could not swap: ${error.message}`;
+  }
+}
+
+/** "Same item" (#45): the picked Listing is the Item's Product at another Store; their Products merge. */
+async function linkTo(listing) {
+  const { item } = picking;
+  try {
+    await api('POST', '/api/matches/link', { listingId: item.product.listingId, otherListingId: listing.id });
+    stopPicking(`${item.product.name} and ${listing.store.name} ${listing.name} are one Product now`);
+    await loadList();
+  } catch (error) {
+    addStatus.textContent = `Could not mark the same item: ${error.message}`;
   }
 }
 
@@ -220,6 +238,7 @@ function renderItem(item) {
   const name = document.createElement('div');
   name.className = 'name';
   name.append(swap, item.kind === 'store_brand' ? note(`Store brand, only at ${item.store.name}`) : fallbackNote(item));
+  if (item.kind === 'product') name.append(sameItemNote(item));
   if (item.rejectedSuggestions > 0) name.append(rejectedSuggestionsNote(item));
   name.append(watchNote(item));
 
@@ -275,6 +294,19 @@ function fallbackNote(item) {
     button.addEventListener('click', () => startPicking(item, 'fallback'));
   }
   el.append(' ', button);
+  return el;
+}
+
+/** "+ same item": pick this Product at another Store, when Matching did not link them (#45). */
+function sameItemNote(item) {
+  const el = note('');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link';
+  button.textContent = '+ same item at another Store';
+  button.setAttribute('aria-label', `Pick ${item.product.name} at another Store`);
+  button.addEventListener('click', () => startPicking(item, 'link'));
+  el.append(button);
   return el;
 }
 

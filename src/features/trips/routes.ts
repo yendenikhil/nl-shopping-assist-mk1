@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './live-refresh.ts';
 import { listPurchases } from './purchases.ts';
-import { closeTrip, NotOnStoreListError, setTicked, validate } from './shopping.ts';
+import { closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError, validate } from './shopping.ts';
 import {
   acceptSuggestion,
   confirmTrip,
@@ -109,6 +109,15 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** Remove an unticked Item from the open Trip and the List (#42). */
+  routes.delete('/trips/:id/items/:itemId', (c) => {
+    try {
+      return c.json(removeFromTrip(deps.db, deps.clock, tripId(c.req.param('id')), Number(c.req.param('itemId'))));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
   /** Take back a rejection. */
   routes.delete('/trips/:id/items/:itemId/rejections/:listingId', (c) => {
     try {
@@ -197,7 +206,8 @@ function errorResponse(error: unknown): Response {
     error instanceof UnknownSuggestionError) {
     return Response.json({ error: error.message }, { status: 404 });
   }
-  if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {
+  if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError ||
+    error instanceof TickedItemError) {
     return Response.json({ error: error.message }, { status: 409 });
   }
   throw error;

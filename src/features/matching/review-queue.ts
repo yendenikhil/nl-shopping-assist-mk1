@@ -53,8 +53,10 @@ export function reviewQueue(db: Database, limit: number, offset: number, scope: 
   const onList = productIdsOnList(db);
   const placeholders = onList.map(() => '?').join(', ') || 'NULL';
   const onListSql = `(l.product_id IN (${placeholders}) OR m.product_id IN (${placeholders}))`;
-  const where = scope === 'list' ? `${STILL_OPEN} AND ${onListSql}` : STILL_OPEN;
-  const whereParams = scope === 'list' ? [...onList, ...onList] : [];
+  const scoped = scope === 'all' ? [] : scope === 'list' ? onList : productIdsInUse(db);
+  const scopedIn = scoped.map(() => '?').join(', ') || 'NULL';
+  const where = scope === 'all' ? STILL_OPEN : `${STILL_OPEN} AND (l.product_id IN (${scopedIn}) OR m.product_id IN (${scopedIn}))`;
+  const whereParams = scope === 'all' ? [] : [...scoped, ...scoped];
 
   const total = Number(
     db.prepare(`SELECT COUNT(*) AS n FROM matches m JOIN listings l ON l.id = m.listing_id WHERE ${where}`).get(...whereParams)?.n,
@@ -69,24 +71,48 @@ export function reviewQueue(db: Database, limit: number, offset: number, scope: 
     )
     .all(...onList, ...onList, ...whereParams, limit, offset) as unknown as MatchRow[];
 
+  return { total, limit, offset, matches: toPendingMatches(db, rows) };
+}
+
+/**
+ * The pending Matches of these Listings, e.g. the ones search shows (#43): the Listing is the one in
+ * question, or its Product is the candidate. Highest score first, at most `limit`.
+ */
+export function pendingMatchesFor(db: Database, listingIds: readonly number[], limit = 10): PendingMatch[] {
+  if (listingIds.length === 0) return [];
+  const ids = listingIds.map(() => '?').join(', ');
+  const onList = productIdsOnList(db);
+  const onListIn = onList.map(() => '?').join(', ') || 'NULL';
+  const rows = db
+    .prepare(
+      `SELECT m.id, m.listing_id, m.product_id, m.score, m.differences,
+         (l.product_id IN (${onListIn}) OR m.product_id IN (${onListIn})) AS on_list
+       FROM matches m JOIN listings l ON l.id = m.listing_id
+       WHERE ${STILL_OPEN}
+         AND (m.listing_id IN (${ids}) OR m.product_id IN (SELECT product_id FROM listings WHERE id IN (${ids})))
+       ORDER BY m.score DESC, m.id LIMIT ?`,
+    )
+    .all(...onList, ...onList, ...listingIds, ...listingIds, limit) as unknown as MatchRow[];
+  return toPendingMatches(db, rows);
+}
+
+function toPendingMatches(db: Database, rows: readonly MatchRow[]): PendingMatch[] {
   const candidates = findListingsOfProducts(db, [...new Set(rows.map((r) => r.product_id))]);
-  return {
-    total,
-    limit,
-    offset,
-    matches: rows.map((row) => ({
+  return rows.map((row) => ({
       id: row.id,
       score: row.score,
       differences: JSON.parse(row.differences) as MatchDifference[],
       listing: findListingById(db, row.listing_id) as Listing,
       candidate: { productId: row.product_id, listings: candidates.filter((l) => l.productId === row.product_id) },
       onList: row.on_list === 1,
-    })),
-  };
+  }));
 }
 
-/** The whole queue, or only Matches touching a Product on the List. */
-export type ReviewScope = 'all' | 'list';
+/**
+ * The whole queue; only Matches touching a Product on the List; or touching a Product the shopper
+ * uses ('mine', the Review page's): on the List, bought, or Watched (#43).
+ */
+export type ReviewScope = 'all' | 'list' | 'mine';
 
 /** The two Listings cannot be one Product: a Store brand item, or both Products sell at the same Store. */
 export class CannotLinkError extends Error {}
@@ -204,6 +230,22 @@ interface MatchRow {
   score: number;
   differences: string;
   on_list: number;
+}
+
+/**
+ * The Products the shopper uses: on the List, ever bought (a ticked Item of a Trip), or Watched by
+ * hand. Read straight from `trip_items` and `watches`: Matching must not depend on Trips or Watches.
+ */
+function productIdsInUse(db: Database): number[] {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT l.product_id FROM listings l
+       WHERE l.product_id IS NOT NULL AND l.id IN (
+         SELECT listing_id FROM trip_items WHERE ticked_at IS NOT NULL AND listing_id IS NOT NULL
+         UNION SELECT listing_id FROM watches WHERE watched = 1)`,
+    )
+    .all() as Array<{ product_id: number }>;
+  return [...new Set([...productIdsOnList(db), ...rows.map((r) => r.product_id)])];
 }
 
 /** Products of the Items on the List, chosen and fallback. */

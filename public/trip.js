@@ -20,6 +20,7 @@ const choiceText = document.querySelector('#choice-text');
 const extendButton = document.querySelector('#extend');
 const replaceButton = document.querySelector('#replace');
 const recheckButton = document.querySelector('#recheck');
+const stateEl = document.querySelector('#trip-state');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
@@ -136,6 +137,8 @@ function render(next) {
       ? 'Tick Items off as you shop. Close the Trip when done: unticked Items are removed from the List.'
       : `Closed ${new Date(trip.closedAt).toLocaleString('nl-NL')}. Ticked Items were bought.`;
 
+  stateEl.replaceChildren(tripState());
+
   const broken = trip.status === 'closed' ? [] : trip.brokenConnectors;
   brokenEl.replaceChildren(
     ...broken.map(({ store }) =>
@@ -158,6 +161,25 @@ function render(next) {
   confirmButton.hidden = !draft || trip.items.length === 0;
   closeButton.hidden = !shopping;
   recheckButton.hidden = !(draft || shopping) || trip.items.length === 0;
+}
+
+/** "Draft: not confirmed yet", "Shopping: 3 of 8 ticked", "Closed" (#44). */
+function tripState() {
+  const created = new Date(trip.createdAt).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (trip.status === 'draft') return textEl('span', 'trip-state draft', `Draft · validated ${created} · not confirmed yet`);
+  if (trip.status === 'closed') return textEl('span', 'trip-state closed', 'Closed');
+  const items = trip.storeLists.flatMap((list) => list.items);
+  const ticked = items.filter((item) => item.ticked).length;
+  return textEl('span', 'trip-state shopping', `Shopping · ${ticked} of ${items.length} ticked · ${trip.storeLists.length} Store${trip.storeLists.length === 1 ? '' : 's'}`);
+}
+
+/** Takes an unticked Item off the Trip and the List (#42). */
+function removeButton(item) {
+  return linkButton('Remove', `Remove ${item.name} from the Trip and the List`, (event) => {
+    event.preventDefault(); // inside a Store list row's label: do not tick
+    if (!confirm(`Remove ${item.name} from the Trip and the List?`)) return;
+    change('DELETE', `/api/trips/${trip.id}/items/${item.itemId}`);
+  });
 }
 
 /** A not matched Item links to the List in swap mode, to pick a substitute. */
@@ -205,7 +227,7 @@ function renderOption(item) {
     change('POST', `/api/trips/${trip.id}/items/${item.itemId}/rejections`, { listingId: item.best.listingId }),
   );
   const next = item.options[1];
-  name.append(textEl('span', 'note', next ? `next: ${next.store.name} ${euro.format(next.effectivePriceCents / 100)},${onOfferSuffix(next)}` : 'no other option'), reject);
+  name.append(textEl('span', 'note', next ? `next: ${next.store.name} ${euro.format(next.effectivePriceCents / 100)},${onOfferSuffix(next)}` : 'no other option'), reject, ' · ', removeButton(item));
   const vomarButton = handPriceButton(item);
   if (vomarButton) name.append(vomarButton);
   li.append(storeBadge(item.best.store), name, optionPrice(item.best));
@@ -359,7 +381,9 @@ function renderStoreListItem(item) {
     });
     row.append(box);
   }
-  row.append(optionName(item.quantity, item.option), optionPrice(item.option));
+  const name = optionName(item.quantity, item.option);
+  if (trip.status === 'confirmed' && !item.ticked) name.append(removeButton(item));
+  row.append(name, optionPrice(item.option));
   return row;
 }
 

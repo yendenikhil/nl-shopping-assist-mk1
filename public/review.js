@@ -4,19 +4,10 @@ const countEl = document.querySelector('#review-count');
 const status = document.querySelector('#review-status');
 const matchesEl = document.querySelector('#matches');
 const moreButton = document.querySelector('#more');
-const scopeButton = document.querySelector('#scope');
 
 const PAGE_SIZE = 20;
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 let total = 0;
-// 'list': only Matches touching a Product on the List (the default); 'all': the whole queue.
-let scope = 'list';
-
-scopeButton.addEventListener('click', () => {
-  scope = scope === 'list' ? 'all' : 'list';
-  scopeButton.textContent = scope === 'list' ? 'Show all' : 'Only my List';
-  load(0);
-});
 
 async function api(method, path) {
   const res = await fetch(path, { method });
@@ -32,7 +23,7 @@ moreButton.addEventListener('click', () => load(matchesEl.children.length));
 async function load(offset) {
   moreButton.disabled = true;
   try {
-    const page = await api('GET', `/api/matches/review?limit=${PAGE_SIZE}&offset=${offset}&scope=${scope}`);
+    const page = await api('GET', `/api/matches/review?limit=${PAGE_SIZE}&offset=${offset}&scope=mine`);
     total = page.total;
     if (offset === 0) matchesEl.replaceChildren();
     matchesEl.append(...page.matches.map(renderMatch));
@@ -45,7 +36,7 @@ async function load(offset) {
 
 function update() {
   countEl.textContent = total ? `(${total})` : '';
-  status.textContent = total ? '' : scope === 'list' ? 'Nothing to review for your List.' : 'Nothing to review.';
+  status.textContent = total ? '' : 'Nothing to review for the Products you use.';
   moreButton.hidden = matchesEl.children.length >= total;
 }
 

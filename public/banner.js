@@ -1,3 +1,25 @@
+// Nav badges on every page (#44): Items on the List, the open Trip's state, Matches to review.
+async function navBadges() {
+  const nav = (href) => document.querySelector(`.topbar nav a[href="${href}"]`);
+  const badge = (link, text, alert = false) => {
+    if (!link || !text) return;
+    const el = document.createElement('span');
+    el.className = `nav-badge${alert ? ' alert' : ''}`;
+    el.textContent = text;
+    link.append(' ', el);
+  };
+  const get = (path) => fetch(path).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+  const [list, trip, review] = await Promise.all([
+    get('/api/list'),
+    get('/api/trips/latest'),
+    get('/api/matches/review?limit=1&scope=mine'),
+  ]);
+  if (list) badge(nav('/list.html'), String(list.items.length));
+  if (trip && trip.status !== 'closed') badge(nav('/trip.html'), trip.status === 'draft' ? 'draft' : 'shopping');
+  if (review?.total) badge(nav('/review.html'), String(review.total), true);
+}
+navBadges();
+
 // The in-app alert, on every page: how many Watched Products are on Offer, linking to their Offers.
 const banner = document.createElement('a');
 banner.className = 'offer-banner';

@@ -9,6 +9,8 @@ const sameItemBar = document.querySelector('#same-item-bar');
 const sameItemText = document.querySelector('#same-item-text');
 const sameItemButton = document.querySelector('#same-item');
 const sameItemClear = document.querySelector('#same-item-clear');
+const matchesSection = document.querySelector('#matches-section');
+const matchesEl = document.querySelector('#search-matches');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 let debounce;
@@ -47,6 +49,7 @@ async function search(query, { keepPicks = false } = {}) {
   if (!keepPicks) setPicked([]);
   if (!query.trim()) {
     list.replaceChildren();
+    matchesSection.hidden = true;
     shown = [];
     checkLiveButton.hidden = true;
     status.textContent = '';
@@ -54,10 +57,13 @@ async function search(query, { keepPicks = false } = {}) {
   }
   status.textContent = 'Searching…';
   try {
-    const { products } = await api('GET', `/api/search?q=${encodeURIComponent(query)}`);
+    const { products, matches } = await api('GET', `/api/search?q=${encodeURIComponent(query)}`);
     if (query !== latestQuery) return; // a newer search is on its way
     shown = products.flatMap((product) => product.listings);
-    status.textContent = products.length ? `${products.length} products` : 'No products found';
+    const questions = matches.length ? ` · ${matches.length} "same product?" question${matches.length === 1 ? '' : 's'} below` : '';
+    status.textContent = products.length ? `${products.length} products${questions}` : 'No products found';
+    matchesSection.hidden = matches.length === 0;
+    matchesEl.replaceChildren(...matches.map(renderMatch));
     checkLiveButton.hidden = shown.length === 0;
     list.replaceChildren(...products.map(renderProduct));
   } catch (error) {
@@ -173,6 +179,56 @@ function renderListing(listing) {
 
   li.append(pick, store, name, price);
   return li;
+}
+
+/** A pending Match among the results: the Listing against the candidate Product's Listings, linked, with Same / Different. */
+function renderMatch(match) {
+  const li = document.createElement('li');
+  li.className = 'review';
+  li.append(matchRow(match.listing), textEl('span', 'note', 'vs.'), ...match.candidate.listings.map(matchRow));
+  const actions = document.createElement('div');
+  actions.className = 'review-actions';
+  const same = textEl('button', 'review-button review-confirm', 'Same product');
+  const different = textEl('button', 'review-button review-reject', 'Different');
+  for (const [button, decision] of [[same, 'confirm'], [different, 'reject']]) {
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      same.disabled = different.disabled = true;
+      try {
+        await api('POST', `/api/matches/${match.id}/${decision}`);
+        await search(latestQuery, { keepPicks: true });
+      } catch (error) {
+        status.textContent = `Could not save: ${error.message}`;
+        same.disabled = different.disabled = false;
+      }
+    });
+  }
+  actions.append(same, different);
+  li.append(actions);
+  return li;
+}
+
+function matchRow(listing) {
+  const row = document.createElement('div');
+  row.className = 'result';
+  const name = document.createElement('span');
+  name.className = 'name';
+  const link = textEl('a', 'product-link', listing.name);
+  link.href = listing.url;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  name.append(link);
+  const size = listing.packSize?.text ?? listing.sizeText;
+  if (size) name.append(textEl('span', 'size', size));
+  row.append(textEl('span', `store store-${listing.store.code}`, listing.store.name), name, textEl('span', 'price', euro.format(listing.priceCents / 100)));
+  return row;
+}
+
+function textEl(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
 }
 
 /** "live 12:40" for a price a Store's Connector fetched, "catalogue 9 Dec" for a Baseline catalogue price. */

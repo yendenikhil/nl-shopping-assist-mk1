@@ -26,7 +26,8 @@ export function matchingRoutes(deps: AppDeps): Hono {
     if (limit === undefined || offset === undefined) {
       return c.json({ error: `limit must be 1 to ${MAX_PAGE_SIZE} and offset 0 or more` }, 400);
     }
-    const scope = c.req.query('scope') === 'list' ? 'list' : 'all';
+    const asked = c.req.query('scope');
+    const scope = asked === 'list' || asked === 'mine' ? asked : 'all';
     return c.json(reviewQueue(deps.db, limit, offset, scope));
   });
 

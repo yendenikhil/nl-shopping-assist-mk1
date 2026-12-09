@@ -62,6 +62,28 @@ export function closeTrip(db: Database, clock: Clock, tripId: number): TripView 
   return getTrip(db, tripId, clock.now());
 }
 
+/** The Item was ticked: it is bought, so it stays on the Trip (untick it first). */
+export class TickedItemError extends Error {}
+
+/**
+ * Removes an Item from the Trip page (#42): it leaves the open Trip (draft or confirmed) and the
+ * List, as if it had been taken off the List. A ticked Item is bought and stays; untick it first.
+ */
+export function removeFromTrip(db: Database, clock: Clock, tripId: number, itemId: number): TripView {
+  const trip = getTrip(db, tripId, clock.now());
+  if (trip.status === 'closed') throw new TripNotConfirmedError(`Trip ${tripId} is closed`);
+  const row = db.prepare('SELECT ticked_at FROM trip_items WHERE trip_id = ? AND item_id = ?').get(tripId, itemId) as
+    | { ticked_at: string | null }
+    | undefined;
+  if (!row) throw new NotOnStoreListError(`Item ${itemId} is not on Trip ${tripId}`);
+  if (row.ticked_at !== null) throw new TickedItemError(`Item ${itemId} is ticked; untick it to remove it`);
+  transaction(db, () => {
+    db.prepare('DELETE FROM trip_items WHERE trip_id = ? AND item_id = ?').run(tripId, itemId);
+    dropFromList(db, clock, itemId);
+  });
+  return getTrip(db, tripId, clock.now());
+}
+
 /** Takes the Item off the List if it is still on it. */
 function dropFromList(db: Database, clock: Clock, itemId: number): void {
   try {
