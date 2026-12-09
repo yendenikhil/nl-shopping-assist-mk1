@@ -33,7 +33,7 @@ describe('Daily Offer fetch', () => {
     const fetched = await api.post('/api/offers/fetch');
 
     expect(fetched.status).toBe(200);
-    expect(fetched.body).toEqual({ connectors: [{ store: 'ah', ok: true, listings: 2, offers: 2 }] });
+    expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: true, listings: 2, offers: 2 }]);
     const running = await api.get('/api/offers');
     expect(running.body.offers).toEqual([
       {

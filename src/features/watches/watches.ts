@@ -6,7 +6,9 @@
 import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, findListingsOfProducts, type Listing } from '../catalogue/listings.ts';
+import { productListings } from '../catalogue/products.ts';
 import { listItems } from '../list/running-list.ts';
+import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { listPurchases } from '../trips/purchases.ts';
 
 export const AUTOMATIC_WATCH_PURCHASES = 2;
@@ -25,8 +27,12 @@ export interface WatchedProduct {
   source: WatchSource;
   /** The Items on the List now for this Product. */
   itemIds: number[];
-  offers: never[];
+  /** Offers running today on any of the Product's Listings sold now. */
+  offers: WatchedOffer[];
 }
+
+/** An Offer with the Listing it is on: `priceCents` is that Listing's shelf price. */
+export type WatchedOffer = Offer & Pick<Listing, 'store' | 'name' | 'priceCents' | 'url'>;
 
 export class UnknownListingError extends Error {}
 
@@ -64,6 +70,7 @@ export function watchedProducts(db: Database, now: Date): WatchedProduct[] {
   }
 
   const itemIds = itemIdsByProduct(db);
+  const offers = runningOffersByListing(db, now);
   return [...watched]
     .map(([key, { listing, source }]): WatchedProduct => ({
       listingId: listing.id,
@@ -72,9 +79,20 @@ export function watchedProducts(db: Database, now: Date): WatchedProduct[] {
       sizeText: listing.sizeText,
       source,
       itemIds: itemIds.get(key) ?? [],
-      offers: [],
+      offers: productListings(db, listing.id).flatMap(({ id, store, name, priceCents, url }) =>
+        (offers.get(id) ?? []).map((offer) => ({ ...offer, store, name, priceCents, url })),
+      ),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.listingId - b.listingId);
+}
+
+/**
+ * The Watched Products on Offer today: the alert evaluation. The in-app banner counts them and
+ * the daily Offer fetch returns them (#31 sends them as a push). It only reads, so it can be run
+ * any number of times.
+ */
+export function watchedProductsOnOffer(db: Database, now: Date): WatchedProduct[] {
+  return watchedProducts(db, now).filter((product) => product.offers.length > 0);
 }
 
 /** What the shopper decided by hand, per Product. The latest decision wins. */

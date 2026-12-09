@@ -1,12 +1,18 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { setWatch, UnknownListingError, watchedProducts } from './watches.ts';
+import { setWatch, UnknownListingError, watchedProducts, watchedProductsOnOffer } from './watches.ts';
 
 export function watchRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /** Every Watched Product: GET /api/watches -> { watches }. */
   routes.get('/watches', (c) => c.json({ watches: watchedProducts(deps.db, deps.clock.now()) }));
+
+  /** The banner: the Watched Products on Offer today, with their Offers -> { count, products }. */
+  routes.get('/watches/on-offer', (c) => {
+    const products = watchedProductsOnOffer(deps.db, deps.clock.now());
+    return c.json({ count: products.length, products });
+  });
 
   /** Watch, or stop watching, the Product of a Listing (e.g. an Item's): { watched }. */
   routes.put('/watches/:listingId', async (c) => {
