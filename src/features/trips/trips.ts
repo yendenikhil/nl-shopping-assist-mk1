@@ -12,7 +12,7 @@ import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
 import { listingsOfProduct, otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { isStale } from '../hand-entered-prices/hand-entered-prices.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
-import { householdDay } from '../catalogue/price-history.ts';
+import { householdDay, usualPriceCents } from '../catalogue/price-history.ts';
 import { type BrokenConnector, brokenConnectors } from '../connector-status/connector-status.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { rejectedSuggestions, rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
@@ -21,7 +21,8 @@ import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { getSettings } from '../settings/settings.ts';
 import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
-import { type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
+import { type PriceStatus, priceStatus } from './price-status.ts';
+import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
 
 /** 'draft' while validated, 'confirmed' once it has Store lists, 'closed' after shopping (#17). */
 export type TripStatus = 'draft' | 'confirmed' | 'closed';
@@ -50,6 +51,10 @@ export interface OptionView {
    * from (YYYY-MM-DD), shown as "price from <date>". Null otherwise.
    */
   priceFrom: string | null;
+  /** Whether one item at this quantity costs what it normally does, judged against Price history (#29). */
+  priceStatus: PriceStatus;
+  /** The Listing's Usual price for one item (the shelf price while there is no earlier history). */
+  usualPriceCents: number;
 }
 
 /** The day a Listing's price is from, when it is a last known price. */
@@ -81,6 +86,8 @@ export interface SuggestionView {
   kind: SuggestionKind;
   /** The option the Item would take instead of `best`. */
   option: OptionView;
+  /** How many the Item would buy: its own quantity, or more for a multi-buy Offer. */
+  quantity: number;
   savingsCents: number;
 }
 
@@ -247,7 +254,10 @@ export function includeStore(db: Database, tripId: number, store: string, now: D
   return getTrip(db, tripId, now);
 }
 
-/** Accepts a suggestion for this Trip only: e.g. an Upsize suggestion swaps the Item's option. */
+/**
+ * Accepts a suggestion for this Trip only. An Upsize suggestion swaps the Product compared (see
+ * `withSuggestionInputs`); a multi-buy Offer suggestion raises the Trip's quantity of the Item.
+ */
 export function acceptSuggestion(
   db: Database,
   tripId: number,
@@ -256,11 +266,17 @@ export function acceptSuggestion(
   now: Date,
 ): TripView {
   offeredSuggestion(db, tripId, itemId, suggestionId, now);
-  db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
-    tripId,
-    itemId,
-    suggestionId,
-  );
+  transaction(db, () => {
+    db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
+      tripId,
+      itemId,
+      suggestionId,
+    );
+    const quantity = multibuyQuantity(suggestionId);
+    if (quantity !== undefined) {
+      db.prepare('UPDATE trip_items SET quantity = ? WHERE trip_id = ? AND item_id = ?').run(quantity, tripId, itemId);
+    }
+  });
   return getTrip(db, tripId, now);
 }
 
@@ -543,6 +559,9 @@ function toTripView(
   now: Date,
   priceFrom: PriceFrom,
 ): Omit<TripView, 'rejectedOptions' | 'excludedStores' | 'brokenConnectors'> {
+  // A confirmed Trip keeps judging its prices as of the day it was confirmed.
+  const pricedAt = trip.confirmed_at === null ? now : new Date(trip.confirmed_at);
+  const usualPriceOf: UsualPriceOf = (listing) => usualPriceCents(db, listing.id, pricedAt) ?? listing.priceCents;
   const items: TripItemView[] = [];
   const notMatched: NotMatchedView[] = [];
   rows.forEach((row, index) => {
@@ -552,10 +571,10 @@ function toTripView(
     else {
       items.push({
         ...base,
-        best: toOptionView(assignment.option, now, priceFrom),
+        best: toOptionView(assignment.option, row.quantity, usualPriceOf, priceFrom, now),
         reason: assignment.reason,
-        options: assignment.options.map((option) => toOptionView(option, now, priceFrom)),
-        suggestions: assignment.suggestions.map((suggestion) => toSuggestionView(suggestion, now, priceFrom)),
+        options: assignment.options.map((option) => toOptionView(option, row.quantity, usualPriceOf, priceFrom, now)),
+        suggestions: assignment.suggestions.map((s) => toSuggestionView(s, usualPriceOf, priceFrom, now)),
         acceptedSuggestions: accepted.get(row.item_id) ?? [],
       });
     }
@@ -596,13 +615,29 @@ function toStoreLists(items: readonly TripItemView[], tickedAt: ReadonlyMap<numb
   return STORE_CODES.flatMap((code) => byStore.get(code) ?? []);
 }
 
-function toSuggestionView(suggestion: Suggestion, now: Date, priceFrom: PriceFrom): SuggestionView {
-  const { id, kind, option, savingsCents } = suggestion;
-  return { id, kind, option: toOptionView(option, now, priceFrom), savingsCents };
+function toSuggestionView(
+  suggestion: Suggestion,
+  usualPriceOf: UsualPriceOf,
+  priceFrom: PriceFrom,
+  now: Date,
+): SuggestionView {
+  const { id, kind, option, quantity, savingsCents } = suggestion;
+  return { id, kind, option: toOptionView(option, quantity, usualPriceOf, priceFrom, now), quantity, savingsCents };
 }
 
-function toOptionView(option: Option, now: Date, priceFrom: PriceFrom): OptionView {
+/** The usual price of one item of a Listing, to judge an option against. */
+type UsualPriceOf = (listing: Listing) => number;
+
+/** `quantity` is how many items the option's Effective price buys. */
+function toOptionView(
+  option: Option,
+  quantity: number,
+  usualPriceOf: UsualPriceOf,
+  priceFrom: PriceFrom,
+  now: Date,
+): OptionView {
   const { listing } = option;
+  const usual = usualPriceOf(listing);
   return {
     listingId: listing.id,
     store: listing.store,
@@ -618,6 +653,8 @@ function toOptionView(option: Option, now: Date, priceFrom: PriceFrom): OptionVi
     handEntered: listing.handEntered,
     stale: isStale(listing, now),
     priceFrom: priceFrom(listing),
+    priceStatus: priceStatus(option.effectivePriceCents, quantity, usual),
+    usualPriceCents: usual,
   };
 }
 

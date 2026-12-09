@@ -16,8 +16,9 @@
  *     `EngineItem.rejectedListingIds`; `compareItem` drops those options before ranking, so the
  *     next best option simply moves to the front.
  *   - #20 Upsize suggestions (done): the `suggest` stage, from `EngineItem.otherPackSizeListings`.
- *   - #23 multi-buy Offer suggestions: another `kind` in suggestions.ts, reusing its ids and
- *     the remembered rejections (`EngineItem.rejectedSuggestions`).
+ *   - #23 multi-buy Offer suggestions (done): the `multibuy` kind in suggestions.ts. The
+ *     `suggest` stage replans the Trip at the larger quantity, so it only proposes what
+ *     accepting it would give.
  *   - #21 hand-entered prices: arrive as ordinary candidate Listings (with a staleness flag).
  *   - #22 Offers (done): `PlanInput.offers` holds the running Offers by Listing id; `rank` picks
  *     each Listing's best Offer for the quantity and prices the option with it.
@@ -107,21 +108,27 @@ export interface TripPlan {
 export function planTrip(input: PlanInput): TripPlan {
   const excludedStores = input.excludedStores ?? [];
   const offers = input.offers ?? new Map();
-  return suggest(
-    input.items,
-    assignStores(
-      input.items.map((item) => compareItem(item, excludedStores, offers)),
-      input.rules,
-    ),
-  );
-}
+  const compare = (item: EngineItem) => compareItem(item, excludedStores, offers);
+  const comparisons = input.items.map(compare);
+  const plan = assignStores(comparisons, input.rules);
 
-/** Attaches each assigned Item's suggestions (Upsize; #23 adds multi-buy Offers). */
-export function suggest(items: readonly EngineItem[], plan: TripPlan): TripPlan {
+  /** The option the Item at `index` would be assigned if the Trip bought `quantity` of it. */
+  const atQuantity = (index: number, quantity: number): Option | undefined => {
+    const changed = comparisons.with(index, compare({ ...input.items[index]!, quantity }));
+    const assignment = assignStores(changed, input.rules).assignments[index]!;
+    return assignment.status === 'assigned' ? assignment.option : undefined;
+  };
+
+  // Stage 3: each assigned Item's suggestions.
   return {
     assignments: plan.assignments.map((assignment, index) =>
       assignment.status === 'assigned'
-        ? { ...assignment, suggestions: suggestionsFor(items[index]!, assignment.option) }
+        ? {
+            ...assignment,
+            suggestions: suggestionsFor(input.items[index]!, assignment.option, offers, (quantity) =>
+              atQuantity(index, quantity),
+            ),
+          }
         : assignment,
     ),
   };

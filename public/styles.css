@@ -147,6 +147,19 @@ main {
   font-style: italic;
 }
 
+/* Validation: normal or on Offer, judged against Price history (#29). */
+.price-status {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.price-status.on-offer {
+  color: #b3261e;
+  font-weight: 600;
+}
+
 /* Search: one Product sold at several Stores */
 .product-group {
   padding: 0.5rem;
