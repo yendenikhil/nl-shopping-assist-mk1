@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { findListingById } from '../catalogue/listings.ts';
+import { allStores, findListingById } from '../catalogue/listings.ts';
 import { fetchOffersDaily } from './offer-fetch.ts';
+import { runningFolder } from './offer-folder.ts';
 import { runningOffers } from './offers.ts';
 
 export function offerRoutes(deps: AppDeps): Hono {
@@ -17,6 +18,21 @@ export function offerRoutes(deps: AppDeps): Hono {
       if (!listing) return [];
       const { listingId, ...terms } = offer;
       return [{ listingId, store: listing.store, name: listing.name, priceCents: listing.priceCents, ...terms }];
+    });
+    return c.json({ offers });
+  });
+
+  /**
+   * The Offer folders' Offers running today, whatever the household buys: GET /api/offers/folder.
+   * `listingId` is the Listing the Offer is on; null for a product the catalogue lacks (it attaches
+   * once the catalogue has it) and for a group Offer (browsing only). `mechanism` is null when the
+   * Store's text is not one.
+   */
+  routes.get('/offers/folder', (c) => {
+    const stores = new Map(allStores(deps.db).map((store) => [store.code, store]));
+    const offers = runningFolder(deps.db, deps.clock.now()).flatMap(({ store, ...offer }) => {
+      const known = stores.get(store);
+      return known ? [{ store: { code: known.code, name: known.name }, ...offer }] : [];
     });
     return c.json({ offers });
   });

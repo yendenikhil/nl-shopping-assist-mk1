@@ -11,6 +11,7 @@ import type { Connector, ListingRef } from '../../price-sources/price-source.ts'
 import { upsertListing } from '../catalogue/listings.ts';
 import { recordPricePoint } from '../catalogue/price-history.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
+import { attachFolderOffers } from './offer-folder.ts';
 import { replaceOffers } from './offers.ts';
 
 export interface RefreshResult {
@@ -45,6 +46,7 @@ export async function refreshFromConnector(
         upsertListing(db, listing, seenAt, { live: true });
         recordPricePoint(db, listing, seenAt);
       }
+      attachFolderOffers(db);
       markConnectorWorking(db, connector.store);
       return { listings: listings.length, offers: replaceOffers(db, ours, offers, seenAt) };
     });
