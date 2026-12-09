@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
+import { listPurchases } from './purchases.ts';
+import { closeTrip, NotOnStoreListError, setTicked, TripNotConfirmedError } from './shopping.ts';
 import {
   confirmTrip,
   EmptyListError,
@@ -64,11 +66,31 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** Tick an Item off its Store list in the shop, or untick it: `{ ticked: boolean }`. */
+  routes.patch('/trips/:id/items/:itemId', async (c) => {
+    const body = (await c.req.json().catch(() => undefined)) as { ticked?: unknown } | undefined;
+    if (typeof body?.ticked !== 'boolean') return c.json({ error: 'Send { ticked: true | false }' }, 400);
+    try {
+      return c.json(setTicked(deps.db, deps.clock, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.ticked));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
   /** Take back a rejection. */
   routes.delete('/trips/:id/items/:itemId/rejections/:listingId', (c) => {
     try {
       const { id, itemId, listingId } = c.req.param();
       return c.json(restoreOption(deps.db, tripId(id), Number(itemId), Number(listingId)));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Close a confirmed Trip after shopping: ticked Items leave the List, unticked ones stay on it. */
+  routes.post('/trips/:id/close', (c) => {
+    try {
+      return c.json(closeTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
@@ -93,6 +115,15 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** The purchase record: ticked Items of closed Trips, newest first; `?since=<ISO 8601>` limits it. */
+  routes.get('/purchases', (c) => {
+    const since = c.req.query('since');
+    if (since === undefined) return c.json({ purchases: listPurchases(deps.db) });
+    const time = Date.parse(since);
+    if (Number.isNaN(time)) return c.json({ error: 'since must be an ISO 8601 time' }, 400);
+    return c.json({ purchases: listPurchases(deps.db, { since: new Date(time).toISOString() }) });
+  });
+
   return routes;
 }
 
@@ -110,8 +141,10 @@ function tripId(param: string): number {
 
 function errorResponse(error: unknown): Response {
   if (error instanceof InvalidTripChoiceError) return Response.json({ error: error.message }, { status: 400 });
-  if (error instanceof UnknownTripError || error instanceof UnknownTripItemError) return Response.json({ error: error.message }, { status: 404 });
-  if (error instanceof EmptyListError || error instanceof TripNotDraftError) {
+  if (error instanceof UnknownTripError || error instanceof UnknownTripItemError || error instanceof NotOnStoreListError) {
+    return Response.json({ error: error.message }, { status: 404 });
+  }
+  if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {
     return Response.json({ error: error.message }, { status: 409 });
   }
   throw error;
