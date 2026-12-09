@@ -146,6 +146,10 @@ it('updates a Listing with the next day\'s price', async () => {
 
 The response is `{ results, products }`. `results` is the ranked Listings. `products` groups the same Listings by Product, in the order each Product first ranks: `[{ productId, name, listings }]`. Each group holds **all** of that Product's Listings, cheapest first, including Listings at other Stores whose names did not match the query (Lidl's `Campina halfv. melk` appears when you search `halfvolle`). A Store brand Listing is a group of its own with `productId: null`. The search page shows these groups.
 
+**Live or catalogue price (#41).** Each Listing carries `liveAt`: when a Store's Connector fetched its current price, or null for a Baseline catalogue price. The search page shows "live 12:59" or "catalogue 09:27" under the price. Validation only refreshes the List's Products, so other results stay at the catalogue price until "Check live prices" calls `POST /api/listings/refresh { listingIds }` (1–50 ids; returns `{ listings }`; best effort like Validation). A Baseline import does not overwrite a price fetched live in the last 24 h (`LIVE_PRICE_KEPT_MS`, `listings.live_at`); after that the catalogue price wins again and `liveAt` is null.
+
+**Same item (#40).** Tick two results from different Stores and tap "Same item": `POST /api/matches/link { listingId, otherListingId }` merges the other Listing's Product into this one's (all its Listings, and a hand-entered price unless the kept Product has one at that Store), records a confirmed Match, and returns `{ productId, listings }`. 409 when both Products already sell at one Store or either is a Store brand item; 404 for an unknown Listing.
+
 ## Pack size and Unit price
 
 Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 'piece', text }`, the total with multipacks multiplied out), `unitPrice` (`{ cents, per: 'kg' | 'l' | 'piece' }`) and `comparable`. Both are computed when a Listing is read (`src/features/catalogue/pack-size.ts`, `listingPackSize`), not stored, so improving the parser needs no migration.
@@ -180,7 +184,7 @@ Page: `public/review.html` (nav "Review"). Code: `src/features/matching/review-q
 
 | request | does |
 |---|---|
-| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first |
+| `GET /api/matches/review?limit=20&offset=0` | `{ total, limit, offset, matches }`, one page (limit 1–100, default 20; 400 otherwise). Matches touching a Product on the List (chosen or fallback) come first, then by score, highest first. `&scope=list` keeps only those; the Review page uses it by default ("Show all" for the rest) |
 | `POST /api/matches/:id/confirm` | the Listing joins the candidate Product; its old Product is deleted if no Listing is left on it (cascading that Product's Matches). Returns `{ id, status: 'confirmed', listingId, productId, decidedAt }` |
 | `POST /api/matches/:id/reject` | remembers the pair as `rejected`. Same response shape |
 
@@ -421,6 +425,12 @@ Page: `public/settings.html` (the Settings tab). Code: `src/features/settings/`.
 `homeBranches` holds the Home branch per Store as free text, e.g. `{ "dirk": "3026 Amsterdam Sierplein" }` (Store codes as keys, at most 100 characters each). A change replaces the whole map, and a blank entry clears that Store. **It is for display only: no price depends on it** (AH prices are national; Dirk prices are not branch-specific, see Dirk Connector).
 
 To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with its default and a `parse` that validates a new value. The `settings` table is key → JSON value and only holds changed values, so no migration or route is needed. Read settings with `getSettings(db)`.
+
+### Re-checking prices
+
+Validate today, shop tomorrow (#39): "Re-check prices" on the Trip page calls `POST /api/trips/:id/recheck`. On a confirmed Trip it refreshes live prices and Offers for the unticked Items and plans them again, exactly like Extend with every unticked Item replanned (`extendTrip(deps, id, { repriceAll: true })`): the Trip's Stores and main Store stand, ticked Items keep what they were ticked as. On a draft it refreshes live and returns the replanned draft. A closed Trip answers 409.
+
+The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37).
 
 ### Live refresh
 

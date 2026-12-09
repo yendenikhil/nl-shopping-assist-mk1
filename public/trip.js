@@ -19,6 +19,7 @@ const choiceSection = document.querySelector('#choice-section');
 const choiceText = document.querySelector('#choice-text');
 const extendButton = document.querySelector('#extend');
 const replaceButton = document.querySelector('#replace');
+const recheckButton = document.querySelector('#recheck');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
@@ -46,6 +47,19 @@ confirmButton.addEventListener('click', async () => {
     status.textContent = `Could not confirm: ${error.message}`;
   }
   confirmButton.disabled = false;
+});
+
+// The shopper may validate today and shop tomorrow: fetch live prices again and replan what is not ticked.
+recheckButton.addEventListener('click', async () => {
+  recheckButton.disabled = true;
+  status.textContent = 'Checking current prices…';
+  try {
+    render(await api('POST', `/api/trips/${trip.id}/recheck`));
+    status.textContent = `Prices re-checked ${new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}. ${status.textContent}`;
+  } catch (error) {
+    status.textContent = `Could not re-check: ${error.message}`;
+  }
+  recheckButton.disabled = false;
 });
 
 /** Rejections and Store exclusions change this Trip only; the page shows the replanned Trip. */
@@ -143,6 +157,7 @@ function render(next) {
   totalEl.textContent = `Total ${euro.format(trip.totalCents / 100)}`;
   confirmButton.hidden = !draft || trip.items.length === 0;
   closeButton.hidden = !shopping;
+  recheckButton.hidden = !(draft || shopping) || trip.items.length === 0;
 }
 
 /** A not matched Item links to the List in swap mode, to pick a substitute. */
@@ -209,9 +224,10 @@ function renderSuggestion(item, suggestion) {
   const multibuy = suggestion.kind === 'multibuy';
   const label = multibuy ? 'Multi-buy suggestion' : 'Upsize suggestion';
   const what = multibuy
-    ? `take ${suggestion.quantity} (${option.offer.description})`
-    : (option.packSize?.text ?? option.name);
-  const text = textEl('span', 'name', `${label}: ${what} at ${option.store.name}`);
+    ? `take ${suggestion.quantity} × ${option.name}${option.packSize ? ` ${option.packSize.text}` : ''} (${option.offer.description})`
+    : `${option.name} ${option.packSize?.text ?? ''}`.trim();
+  const text = textEl('span', 'name', `${label}: `);
+  text.append(productLink(option, what), ` at ${option.store.name}`);
   const total = `${euro.format(option.effectivePriceCents / 100)}${multibuy ? ` for ${suggestion.quantity}` : ''}`;
   text.append(textEl('span', 'size', `save ${euro.format(suggestion.savingsCents / 100)} · ${total},${onOfferSuffix(option)}`));
   const path = `/api/trips/${trip.id}/items/${item.itemId}/suggestions/${encodeURIComponent(suggestion.id)}`;
@@ -347,8 +363,19 @@ function renderStoreListItem(item) {
   return row;
 }
 
+/** The option's name, linked to its Listing on the Store's website (a hand-entered price has no page). */
+function productLink(option, text = option.name) {
+  if (!option.url) return text;
+  const link = textEl('a', 'product-link', text);
+  link.href = option.url;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  return link;
+}
+
 function optionName(quantity, option) {
-  const el = textEl('span', 'name', `${quantity} × ${option.name}`);
+  const el = textEl('span', 'name', `${quantity} × `);
+  el.append(productLink(option));
   const details = [
     option.packSize?.text,
     option.product === 'fallback' ? 'fallback' : '',

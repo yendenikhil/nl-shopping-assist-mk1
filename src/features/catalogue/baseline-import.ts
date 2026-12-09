@@ -30,8 +30,9 @@ export async function importBaselineCatalogue({ db, clock, priceSources }: AppDe
   return transaction(db, () => {
     const before = countListings(db);
     for (const listing of sourceListings) {
-      upsertListing(db, listing, seenAt);
-      recordPricePoint(db, listing, seenAt);
+      // A price fetched live within the day is kept, and so is its Price history point.
+      const priceCents = upsertListing(db, listing, seenAt);
+      recordPricePoint(db, { ...listing, priceCents }, seenAt);
     }
     const created = countListings(db) - before;
     matchUnmatchedListings(db, seenAt);

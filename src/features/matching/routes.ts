@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import {
+  CannotLinkError,
   confirmMatch,
+  linkListings,
   type DecidedMatch,
   DEFAULT_PAGE_SIZE,
   MatchNotPendingError,
@@ -24,7 +26,26 @@ export function matchingRoutes(deps: AppDeps): Hono {
     if (limit === undefined || offset === undefined) {
       return c.json({ error: `limit must be 1 to ${MAX_PAGE_SIZE} and offset 0 or more` }, 400);
     }
-    return c.json(reviewQueue(deps.db, limit, offset));
+    const scope = c.req.query('scope') === 'list' ? 'list' : 'all';
+    return c.json(reviewQueue(deps.db, limit, offset, scope));
+  });
+
+  /**
+   * "Same item": two Listings are one Product (#40): { listingId, otherListingId } -> { productId, listings }.
+   * 409 when they cannot be one Product (both sell at a Store, or a Store brand item).
+   */
+  routes.post('/matches/link', async (c) => {
+    const body = (await c.req.json().catch(() => undefined)) as { listingId?: unknown; otherListingId?: unknown } | undefined;
+    if (!Number.isInteger(body?.listingId) || !Number.isInteger(body?.otherListingId)) {
+      return c.json({ error: 'Send { listingId, otherListingId }' }, 400);
+    }
+    try {
+      return c.json(linkListings(deps.db, body!.listingId as number, body!.otherListingId as number, deps.clock.now()));
+    } catch (error) {
+      if (error instanceof UnknownMatchError) return c.json({ error: error.message }, 404);
+      if (error instanceof CannotLinkError) return c.json({ error: error.message }, 409);
+      throw error;
+    }
   });
 
   /** The Listing is the candidate Product: POST /api/matches/:id/confirm -> the decided Match. */

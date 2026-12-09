@@ -49,23 +49,25 @@ const STILL_OPEN = `m.status = 'pending'
  * One page of the queue, most useful first: Matches touching a Product on the List, then the
  * highest score.
  */
-export function reviewQueue(db: Database, limit: number, offset: number): ReviewQueuePage {
+export function reviewQueue(db: Database, limit: number, offset: number, scope: ReviewScope = 'all'): ReviewQueuePage {
   const onList = productIdsOnList(db);
   const placeholders = onList.map(() => '?').join(', ') || 'NULL';
   const onListSql = `(l.product_id IN (${placeholders}) OR m.product_id IN (${placeholders}))`;
+  const where = scope === 'list' ? `${STILL_OPEN} AND ${onListSql}` : STILL_OPEN;
+  const whereParams = scope === 'list' ? [...onList, ...onList] : [];
 
   const total = Number(
-    db.prepare(`SELECT COUNT(*) AS n FROM matches m JOIN listings l ON l.id = m.listing_id WHERE ${STILL_OPEN}`).get()?.n,
+    db.prepare(`SELECT COUNT(*) AS n FROM matches m JOIN listings l ON l.id = m.listing_id WHERE ${where}`).get(...whereParams)?.n,
   );
   const rows = db
     .prepare(
       `SELECT m.id, m.listing_id, m.product_id, m.score, m.differences, ${onListSql} AS on_list
        FROM matches m JOIN listings l ON l.id = m.listing_id
-       WHERE ${STILL_OPEN}
+       WHERE ${where}
        ORDER BY on_list DESC, m.score DESC, m.id
        LIMIT ? OFFSET ?`,
     )
-    .all(...onList, ...onList, limit, offset) as unknown as MatchRow[];
+    .all(...onList, ...onList, ...whereParams, limit, offset) as unknown as MatchRow[];
 
   const candidates = findListingsOfProducts(db, [...new Set(rows.map((r) => r.product_id))]);
   return {
@@ -81,6 +83,62 @@ export function reviewQueue(db: Database, limit: number, offset: number): Review
       onList: row.on_list === 1,
     })),
   };
+}
+
+/** The whole queue, or only Matches touching a Product on the List. */
+export type ReviewScope = 'all' | 'list';
+
+/** The two Listings cannot be one Product: a Store brand item, or both Products sell at the same Store. */
+export class CannotLinkError extends Error {}
+
+export interface LinkedProduct {
+  productId: number;
+  /** The Product's Listings now, cheapest first. */
+  listings: Listing[];
+}
+
+/**
+ * "Same item" (#40): the shopper says two Listings are one Product, e.g. from search. The other
+ * Listing's Product joins this Listing's Product with all its Listings, and the pair is recorded as
+ * a confirmed Match, so later imports keep it. A Product has at most one Listing per Store, so two
+ * Products that both sell at a Store cannot be linked (CannotLinkError).
+ */
+export function linkListings(db: Database, listingId: number, otherListingId: number, now: Date): LinkedProduct {
+  return transaction(db, () => {
+    const listing = findListingById(db, listingId);
+    const other = findListingById(db, otherListingId);
+    if (!listing || !other) throw new UnknownMatchError(`No Listing ${listing ? otherListingId : listingId}`);
+    if (listing.productId === null || other.productId === null || listing.handEntered || other.handEntered) {
+      throw new CannotLinkError('A Store brand item or hand-entered price is never matched to a Product');
+    }
+    const keep = listing.productId;
+    const merge = other.productId;
+    if (keep !== merge) {
+      const kept = findListingsOfProducts(db, [keep]);
+      const moving = findListingsOfProducts(db, [merge]);
+      const clash = moving.find((m) => kept.some((k) => k.store.code === m.store.code));
+      if (clash) throw new CannotLinkError(`Both already have a Listing at ${clash.store.name}`);
+
+      // A hand-entered price is keyed on its Product: it moves along unless the kept Product has one there.
+      db.prepare(
+        `DELETE FROM listings WHERE product_id = ? AND store_listing_id LIKE 'hand:%' AND store IN
+           (SELECT store FROM listings WHERE product_id = ? AND store_listing_id LIKE 'hand:%')`,
+      ).run(merge, keep);
+      db.prepare(`UPDATE listings SET store_listing_id = ? WHERE product_id = ? AND store_listing_id LIKE 'hand:%'`).run(
+        `hand:${keep}`,
+        merge,
+      );
+      db.prepare('UPDATE listings SET product_id = ? WHERE product_id = ?').run(keep, merge);
+      db.prepare('DELETE FROM matches WHERE product_id = ?').run(merge);
+      db.prepare('DELETE FROM products WHERE id = ?').run(merge);
+      db.prepare(
+        `INSERT INTO matches (listing_id, product_id, status, score, differences, created_at, decided_at)
+         VALUES (?, ?, 'confirmed', 1, '[]', ?, ?) ON CONFLICT (listing_id, product_id) DO UPDATE SET
+           status = 'confirmed', decided_at = excluded.decided_at`,
+      ).run(other.id, keep, now.toISOString(), now.toISOString());
+    }
+    return { productId: keep, listings: findListingsOfProducts(db, [keep]) };
+  });
 }
 
 export interface DecidedMatch {

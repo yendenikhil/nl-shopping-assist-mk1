@@ -813,11 +813,16 @@ export function openTripChoice(db: Database, tripId: number, now: Date): OpenTri
  * that need another go, are planned by the engine under the Trip's Stores and main Store; Items
  * that left the List unticked drop out.
  */
-export async function extendTrip(deps: AppDeps, tripId: number): Promise<TripView> {
+export async function extendTrip(deps: AppDeps, tripId: number, { repriceAll = false } = {}): Promise<TripView> {
   const { db, clock } = deps;
   const trip = getTrip(db, tripId, clock.now());
   if (trip.status !== 'confirmed') throw new TripNotConfirmedError(`Trip ${tripId} is ${trip.status}, not being shopped`);
-  const { added, changed, replan, removed } = tripChanges(db, tripId);
+  const { added, changed, replan: needed, removed } = tripChanges(db, tripId);
+  // Re-checking prices plans every unticked Item again, so a Trip kept for days is priced as of now.
+  const gone = new Set(removed.map((row) => row.item_id));
+  const replan = repriceAll
+    ? tripItemRows(db, tripId).filter((row) => row.ticked_at === null && !gone.has(row.item_id))
+    : needed;
   const toPlan = [...replan.map((row) => itemOf(db, row.item_id)), ...added];
   if (toPlan.length === 0 && removed.length === 0) return trip;
 
@@ -858,6 +863,20 @@ export async function extendTrip(deps: AppDeps, tripId: number): Promise<TripVie
     freezeAssignments(db, tripId, view.items);
   });
   return getTrip(db, tripId, clock.now());
+}
+
+/**
+ * Re-checks the prices of an open Trip (the shopper may shop tomorrow, not today): refreshes live
+ * prices and Offers for its unticked Items, then plans them again. A draft is replanned from the new
+ * prices as it is shown. Ticked Items keep what they were ticked as; the Store lists keep their Stores.
+ */
+export async function recheckTrip(deps: AppDeps, tripId: number): Promise<TripView> {
+  const trip = getTrip(deps.db, tripId, deps.clock.now());
+  if (trip.status === 'closed') throw new TripNotConfirmedError(`Trip ${tripId} is closed`);
+  if (trip.status === 'confirmed') return extendTrip(deps, tripId, { repriceAll: true });
+  const items = tripItemRows(deps.db, tripId).map((row) => itemOf(deps.db, row.item_id));
+  await refreshListingsLive(deps, listingRefsOf(deps.db, items));
+  return getTrip(deps.db, tripId, deps.clock.now());
 }
 
 function tripRow(db: Database, tripId: number): TripRow {

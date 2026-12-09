@@ -42,7 +42,7 @@ export async function refreshFromConnector(
     const seenAt = clock.now();
     return transaction(db, () => {
       for (const listing of listings) {
-        upsertListing(db, listing, seenAt);
+        upsertListing(db, listing, seenAt, { live: true });
         recordPricePoint(db, listing, seenAt);
       }
       markConnectorWorking(db, connector.store);

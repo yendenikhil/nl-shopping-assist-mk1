@@ -34,7 +34,14 @@
         />
       </form>
       <p id="search-status" class="status" aria-live="polite"></p>
+      <p class="status">Tick two results from different Stores to mark them as the same item.</p>
+      <button id="check-live" type="button" class="primary-button secondary" hidden>Check live prices</button>
       <ul id="search-results" class="results"></ul>
+      <div id="same-item-bar" class="same-item-bar" hidden>
+        <span id="same-item-text" class="name"></span>
+        <button id="same-item" type="button" class="primary-button">Same item</button>
+        <button id="same-item-clear" type="button" class="link">clear</button>
+      </div>
     </main>
 
     <script type="module" src="/search.js"></script>

@@ -20,6 +20,9 @@ let latestQuery = '';
 let picking = null;
 // The Items whose Product is Watched, as of the last load.
 let watchedItemIds = new Set();
+// Each Item's option on the latest open Trip (draft or confirmed), by Item id: the Store and live
+// price Validation chose, shown instead of the Store the Item was picked at.
+let tripOptions = new Map();
 
 input.addEventListener('input', () => {
   clearTimeout(debounce);
@@ -172,8 +175,13 @@ function clearSearch() {
 
 async function loadList() {
   try {
-    const [{ items }, { watches }] = await Promise.all([api('GET', '/api/list'), api('GET', '/api/watches')]);
+    const [{ items }, { watches }, trip] = await Promise.all([
+      api('GET', '/api/list'),
+      api('GET', '/api/watches'),
+      api('GET', '/api/trips/latest').catch(() => null),
+    ]);
     watchedItemIds = new Set(watches.flatMap((watch) => watch.itemIds));
+    tripOptions = optionsOnTrip(trip);
     validateButton.hidden = items.length === 0;
     itemCount.textContent = items.length ? `(${items.length})` : '';
     listStatus.textContent = items.length ? '' : 'The List is empty. Search above to add something.';
@@ -215,8 +223,27 @@ function renderItem(item) {
   if (item.rejectedSuggestions > 0) name.append(rejectedSuggestionsNote(item));
   name.append(watchNote(item));
 
-  li.append(storeBadge(product.store), name, quantity, remove);
+  const onTrip = tripOptions.get(item.id);
+  name.append(priceNote(item, product, onTrip));
+  li.append(storeBadge(onTrip ? onTrip.store : product.store), name, quantity, remove);
   return li;
+}
+
+/** Item id -> the option the latest Trip assigned it, while that Trip is open. */
+function optionsOnTrip(trip) {
+  if (!trip || trip.status === 'closed') return new Map();
+  const assigned = trip.status === 'draft'
+    ? trip.items.map((item) => [item.itemId, item.best])
+    : trip.storeLists.flatMap((list) => list.items.map((item) => [item.itemId, item.option]));
+  return new Map(assigned);
+}
+
+/** "€4,79 at AH on the Trip" (the Trip's live price), or the picked Listing's price without a Trip. */
+function priceNote(item, product, onTrip) {
+  if (!onTrip) return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
+  const el = note(`${euro.format(onTrip.effectivePriceCents / 100)} at ${onTrip.store.name} on the Trip`);
+  if (onTrip.offer) el.append(` · ${onTrip.offer.description}`);
+  return el;
 }
 
 /** The Listing an Item stands for: its chosen Product, or its Store brand Listing. */

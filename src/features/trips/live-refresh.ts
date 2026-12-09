@@ -8,6 +8,7 @@
  * not answered within the timeout counts as failed, so Validation stays responsive.
  */
 import type { AppDeps } from '../../deps.ts';
+import { findListingById, type Listing } from '../catalogue/listings.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import { refreshFromConnector } from '../offers/connector-refresh.ts';
 
@@ -25,4 +26,20 @@ export async function refreshListingsLive(deps: AppDeps, refs: readonly ListingR
       }
     }),
   );
+}
+
+/** The most Listings one refresh asks about: a screen of search results, not a crawl. */
+export const MAX_LISTINGS_PER_REFRESH = 50;
+
+/**
+ * Refreshes these Listings live, e.g. what search shows (#41), and returns them as they are now.
+ * Unknown ids and hand-entered prices are skipped. Best effort, like Validation's refresh.
+ */
+export async function refreshListingsById(deps: AppDeps, listingIds: readonly number[]): Promise<Listing[]> {
+  const found = () => listingIds.flatMap((id) => findListingById(deps.db, id) ?? []);
+  const refs = found()
+    .filter((listing) => !listing.handEntered)
+    .map((listing) => ({ store: listing.store.code, storeListingId: listing.storeListingId }));
+  await refreshListingsLive(deps, refs);
+  return found();
 }

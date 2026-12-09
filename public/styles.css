@@ -493,3 +493,62 @@ main {
 .watch .offer {
   padding: 0.25rem 0;
 }
+
+/* Review feedback (#36-#41) */
+.primary-button.secondary {
+  color: var(--accent);
+  background: var(--card);
+  border: 1px solid var(--accent);
+}
+
+/* A product name linked to the Store's website. */
+.product-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 2px;
+}
+
+.price-age {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.price-age.live {
+  color: var(--accent);
+}
+
+/* Search: tick two results, then "Same item". */
+.result.with-pick {
+  grid-template-columns: auto auto 1fr auto;
+}
+
+.pick {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.same-item-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.75rem;
+  margin-top: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.same-item-bar .primary-button {
+  margin: 0;
+  width: auto;
+  flex: 1;
+}
+
+.same-item-bar[hidden] {
+  display: none;
+}

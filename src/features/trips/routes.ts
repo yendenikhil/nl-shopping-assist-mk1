@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
+import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './live-refresh.ts';
 import { listPurchases } from './purchases.ts';
 import { closeTrip, NotOnStoreListError, setTicked, validate } from './shopping.ts';
 import {
@@ -11,6 +12,7 @@ import {
   includeStore,
   InvalidTripChoiceError,
   latestTrip,
+  recheckTrip,
   rejectOption,
   rejectSuggestion,
   restoreOption,
@@ -38,6 +40,19 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /**
+   * Fetch these Listings' prices and Offers live now, e.g. the ones search shows (#41):
+   * { listingIds: number[] } -> { listings }. Best effort: a broken Connector leaves its prices as they were.
+   */
+  routes.post('/listings/refresh', async (c) => {
+    const body = (await c.req.json().catch(() => undefined)) as { listingIds?: unknown } | undefined;
+    const ids = body?.listingIds;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_LISTINGS_PER_REFRESH || !ids.every(Number.isInteger)) {
+      return c.json({ error: `Send { listingIds: [...] }, 1 to ${MAX_LISTINGS_PER_REFRESH} Listing ids` }, 400);
+    }
+    return c.json({ listings: await refreshListingsById(deps, ids as number[]) });
+  });
+
   /** The most recent Trip (404 before the first Validation). */
   routes.get('/trips/latest', (c) => {
     try {
@@ -59,6 +74,15 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/confirm', (c) => {
     try {
       return c.json(confirmTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Re-check an open Trip's prices now (live), e.g. the morning you shop: unticked Items are planned again. */
+  routes.post('/trips/:id/recheck', async (c) => {
+    try {
+      return c.json(await recheckTrip(deps, tripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }

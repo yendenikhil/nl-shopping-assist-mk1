@@ -4,10 +4,18 @@ const form = document.querySelector('#search-form');
 const input = document.querySelector('#search-input');
 const status = document.querySelector('#search-status');
 const list = document.querySelector('#search-results');
+const checkLiveButton = document.querySelector('#check-live');
+const sameItemBar = document.querySelector('#same-item-bar');
+const sameItemText = document.querySelector('#same-item-text');
+const sameItemButton = document.querySelector('#same-item');
+const sameItemClear = document.querySelector('#same-item-clear');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 let debounce;
 let latestQuery = '';
+// The Listings search shows now, and the (at most two) ticked to mark as the same item.
+let shown = [];
+let picked = [];
 
 input.addEventListener('input', () => {
   clearTimeout(debounce);
@@ -21,25 +29,89 @@ form.addEventListener('submit', (event) => {
   input.blur(); // hide the phone keyboard to show the results
 });
 
-async function search(query) {
+async function api(method, path, body) {
+  const init = { method };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    init.headers = { 'content-type': 'application/json' };
+  }
+  const res = await fetch(path, init);
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : undefined;
+  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  return data;
+}
+
+async function search(query, { keepPicks = false } = {}) {
   latestQuery = query;
+  if (!keepPicks) setPicked([]);
   if (!query.trim()) {
     list.replaceChildren();
+    shown = [];
+    checkLiveButton.hidden = true;
     status.textContent = '';
     return;
   }
   status.textContent = 'Searching…';
   try {
-    const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const { products } = await res.json();
+    const { products } = await api('GET', `/api/search?q=${encodeURIComponent(query)}`);
     if (query !== latestQuery) return; // a newer search is on its way
+    shown = products.flatMap((product) => product.listings);
     status.textContent = products.length ? `${products.length} products` : 'No products found';
+    checkLiveButton.hidden = shown.length === 0;
     list.replaceChildren(...products.map(renderProduct));
   } catch (error) {
     status.textContent = `Search failed: ${error.message}`;
   }
 }
+
+// Search shows catalogue prices until a Store's Connector fetched them: fetch what is shown, live.
+checkLiveButton.addEventListener('click', async () => {
+  checkLiveButton.disabled = true;
+  status.textContent = 'Checking live prices…';
+  try {
+    await api('POST', '/api/listings/refresh', { listingIds: shown.slice(0, 50).map((listing) => listing.id) });
+    await search(latestQuery, { keepPicks: true });
+  } catch (error) {
+    status.textContent = `Could not check live prices: ${error.message}`;
+  }
+  checkLiveButton.disabled = false;
+});
+
+/** Ticks or unticks a Listing for "Same item"; ticking a third replaces the oldest. */
+function togglePick(listing, on) {
+  const rest = picked.filter((p) => p.id !== listing.id);
+  setPicked(on ? [...rest, listing].slice(-2) : rest);
+}
+
+function setPicked(next) {
+  picked = next;
+  for (const box of list.querySelectorAll('input.pick')) box.checked = picked.some((p) => p.id === Number(box.value));
+  sameItemBar.hidden = picked.length === 0;
+  if (picked.length === 1) {
+    sameItemText.textContent = `${picked[0].store.name} ${picked[0].name}: tick the same item at another Store`;
+  } else if (picked.length === 2) {
+    const [a, b] = picked;
+    sameItemText.textContent = `${a.store.name} ${a.name} = ${b.store.name} ${b.name}?`;
+  }
+  sameItemButton.disabled = picked.length !== 2 || picked[0].store.code === picked[1].store.code;
+  if (picked.length === 2 && sameItemButton.disabled) sameItemText.textContent = 'Pick two different Stores';
+}
+
+sameItemClear.addEventListener('click', () => setPicked([]));
+
+sameItemButton.addEventListener('click', async () => {
+  const [a, b] = picked;
+  sameItemButton.disabled = true;
+  try {
+    await api('POST', '/api/matches/link', { listingId: a.id, otherListingId: b.id });
+    await search(latestQuery);
+    status.textContent = `Linked: ${a.store.name} ${a.name} and ${b.store.name} ${b.name} are one Product now.`;
+  } catch (error) {
+    sameItemText.textContent = `Could not link: ${error.message}`;
+    sameItemButton.disabled = false;
+  }
+});
 
 function renderProduct(product) {
   if (product.listings.length === 1) return renderListing(product.listings[0]);
@@ -57,7 +129,15 @@ function renderProduct(product) {
 
 function renderListing(listing) {
   const li = document.createElement('li');
-  li.className = 'result';
+  li.className = 'result with-pick';
+
+  const pick = document.createElement('input');
+  pick.type = 'checkbox';
+  pick.className = 'pick';
+  pick.value = listing.id;
+  pick.checked = picked.some((p) => p.id === listing.id);
+  pick.setAttribute('aria-label', `Same item: ${listing.store.name} ${listing.name}`);
+  pick.addEventListener('change', () => togglePick(listing, pick.checked));
 
   const store = document.createElement('span');
   store.className = `store store-${listing.store.code}`;
@@ -89,10 +169,24 @@ function renderListing(listing) {
     unitPrice.className = 'unit-price not-comparable';
     unitPrice.textContent = 'not comparable';
   }
-  price.append(unitPrice);
+  price.append(unitPrice, priceAge(listing));
 
-  li.append(store, name, price);
+  li.append(pick, store, name, price);
   return li;
+}
+
+/** "live 12:40" for a price a Store's Connector fetched, "catalogue 9 Dec" for a Baseline catalogue price. */
+function priceAge(listing) {
+  const el = document.createElement('span');
+  const live = listing.liveAt;
+  const at = new Date(live ?? listing.updatedAt);
+  const today = at.toDateString() === new Date().toDateString();
+  const when = today
+    ? at.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })
+    : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  el.className = `price-age${live ? ' live' : ''}`;
+  el.textContent = `${live ? 'live' : 'catalogue'} ${when}`;
+  return el;
 }
 
 const UNIT_LABELS = { kg: 'kg', l: 'L', piece: 'st' };

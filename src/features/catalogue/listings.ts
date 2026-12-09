@@ -19,6 +19,11 @@ export interface Listing {
   /** False when the Pack size is unknown, so the Listing must not be compared on Unit price. */
   comparable: boolean;
   url: string;
+  /**
+   * When a Store's Connector fetched the current price live (ISO 8601); null when it is the Baseline
+   * catalogue's (#41), including once an import overwrote an older live price.
+   */
+  liveAt: string | null;
   /** When this price was last seen (ISO 8601). */
   updatedAt: string;
   /** The Product this Listing is matched to; null for a Store brand item, which is never matched. */
@@ -52,28 +57,36 @@ export interface DatedPrice {
  */
 export const HAND_ENTERED_ID_PREFIX = 'hand:';
 
+/** How long a price fetched live beats the Baseline catalogue's: an import within this keeps it (#41). */
+export const LIVE_PRICE_KEPT_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Inserts the Listing, or updates the existing one for the same Store and store listing id. A source
  * that sets `keepsCatalogueDetails` leaves the known name, and the known size if it has none.
+ * `live`: the price comes from a Store's Connector, so the Listing's `live_at` is set. A Baseline
+ * catalogue price does not overwrite a price fetched live within LIVE_PRICE_KEPT_MS. Returns the
+ * price the Listing now has.
  */
-export function upsertListing(db: Database, source: SourceListing, seenAt: Date): void {
+export function upsertListing(db: Database, source: SourceListing, seenAt: Date, { live = false } = {}): number {
   const known = source.keepsCatalogueDetails
     ? (db
         .prepare('SELECT name, size_text FROM listings WHERE store = ? AND store_listing_id = ?')
         .get(source.store, source.storeListingId) as { name: string; size_text: string } | undefined)
     : undefined;
   const listing = known ? { ...source, name: known.name, sizeText: source.sizeText || known.size_text } : source;
+  const keepLiveSince = live ? null : new Date(seenAt.getTime() - LIVE_PRICE_KEPT_MS).toISOString();
   db.prepare(
-    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean, live_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (store, store_listing_id) DO UPDATE SET
        name = excluded.name,
-       price_cents = excluded.price_cents,
+       price_cents = CASE WHEN listings.live_at > ? THEN listings.price_cents ELSE excluded.price_cents END,
        size_text = excluded.size_text,
        url = excluded.url,
        search_text = excluded.search_text,
        updated_at = excluded.updated_at,
-       ean = coalesce(excluded.ean, listings.ean)`,
+       ean = coalesce(excluded.ean, listings.ean),
+       live_at = coalesce(excluded.live_at, listings.live_at)`,
   ).run(
     listing.store,
     listing.storeListingId,
@@ -84,7 +97,14 @@ export function upsertListing(db: Database, source: SourceListing, seenAt: Date)
     normaliseForSearch(listing.name),
     seenAt.toISOString(),
     listing.ean ?? null,
+    live ? seenAt.toISOString() : null,
+    // A live price always wins; the catalogue's only once the live one is a day old.
+    keepLiveSince ?? '9999',
   );
+  const row = db
+    .prepare('SELECT price_cents FROM listings WHERE store = ? AND store_listing_id = ?')
+    .get(listing.store, listing.storeListingId) as { price_cents: number };
+  return row.price_cents;
 }
 
 /** Puts the Listing on a Product (Matching, #14: a Listing belongs to exactly one Product). */
@@ -105,7 +125,7 @@ export function countListings(db: Database): number {
 }
 
 const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
-  l.size_text, l.url, l.search_text, l.updated_at, l.product_id`;
+  l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at`;
 
 /**
  * Listings whose search text contains every one of the given fragments. Hand-entered prices are
@@ -133,6 +153,7 @@ export interface ListingRow {
   search_text: string;
   updated_at: string;
   product_id: number | null;
+  live_at: string | null;
 }
 
 export function toListing(row: ListingRow): Listing {
@@ -150,12 +171,18 @@ export function toListing(row: ListingRow): Listing {
     unitPrice: packSize ? unitPrice(row.price_cents, packSize) : null,
     comparable: packSize !== null,
     url: row.url,
+    liveAt: isLivePrice(row) ? row.live_at : null,
     updatedAt: row.updated_at,
     productId: row.product_id,
     handEntered,
     prices: handEntered ? { fetched: null, handEntered: own } : { fetched: own, handEntered: null },
     usedPrice: handEntered ? 'hand_entered' : 'fetched',
   };
+}
+
+/** An import keeps a live price for LIVE_PRICE_KEPT_MS, so a later `updated_at` means it took the catalogue's. */
+function isLivePrice(row: ListingRow): row is ListingRow & { live_at: string } {
+  return row.live_at !== null && Date.parse(row.updated_at) - Date.parse(row.live_at) < LIVE_PRICE_KEPT_MS;
 }
 
 function escapeLike(text: string): string {
