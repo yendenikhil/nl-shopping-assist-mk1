@@ -395,7 +395,7 @@ To add a setting (ntfy #31), add one entry to `SETTING_DEFINITIONS` in `settings
 
 ### Live refresh
 
-Validation calls `refreshListingsLive(deps, refs)` (`src/features/trips/live-refresh.ts`) with the List's Listings before it plans. For now it does nothing. #24 fills it in by calling `refreshFromConnector(deps, connector, refs)` (`src/features/offers/connector-refresh.ts`) for each of `deps.priceSources.connectors`: the same refresh the daily Offer fetch uses. A failure is logged and Validation carries on with the last known prices.
+`refreshListingsLive` (`src/features/trips/live-refresh.ts`) runs before Validation plans the Trip: every Connector at once calls `refreshFromConnector` with the Listings of the List's Items (chosen and fallback Products, no hand-entered prices; not the other Pack sizes behind suggestions). A Connector that throws, or has not answered within 10 s (`LIVE_REFRESH_TIMEOUT_MS`; `deps.liveRefreshTimeoutMs` in tests), writes nothing: Validation carries on with the last known prices and never fails because of a Store. Failed Stores are marked "Connector broken" (see Connectors).
 
 ## Offers
 
@@ -475,7 +475,25 @@ A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<
 2. **`<store>-connector.ts`, HTTP.** `class XConnector implements Connector`, with `store`. Every request goes through one `PoliteHttp` per Connector, passed in through the constructor (default `new PoliteHttp()`). It sends one request at a time, at least 1 s apart, over a plain connection: no proxies, nothing that gets around bot protection. Tested with a fake `fetch` answering recordings.
 3. **`fetchListings(refs)` then `fetchOffers(refs)`** are called back to back for the same refs by `refreshFromConnector`. If one response carries both (as at AH; likely at Dirk, Jumbo and Lidl too), keep it in `fetchListings` and use it up in the next `fetchOffers` for the same refs, so a refresh costs one request per batch. Ignore refs of other Stores and ids that aren't yours. Return only what was asked for.
 4. **`healthCheck()`**: one cheap real request (#25).
-5. **Wire it** into `connectors` in `productionDeps()` (`src/config.ts`). The daily Offer fetch and (after #24) live refresh then include it with no other change.
+5. **Wire it** into `connectors` in `productionDeps()` (`src/config.ts`). The daily Offer fetch and live refresh then include it with no other change.
+
+A Connector signals failure by throwing; it never returns partial data to hide one. `PoliteHttp` aborts a request unanswered after 8 s.
+
+### "Connector broken" status
+
+One status per Store, in `src/features/connector-status/connector-status.ts` (table `broken_connectors`, a row meaning broken):
+
+| function | does |
+|---|---|
+| `markConnectorBroken(db, store, error, at)` | sets it; `since` stays at the first failure, `error` is the latest |
+| `markConnectorWorking(db, store)` | clears it |
+| `brokenConnectors(db)` | `[{ store: { code, name }, since, error }]`, in Store order |
+
+`refreshFromConnector` sets it on failure and clears it on success, so the daily Offer fetch and live refresh both do; a refresh with no Listings at that Store changes nothing. The daily health check (#25) uses the same two functions.
+
+- `GET /api/connectors`: `{ broken: [...] }`.
+- Every Trip carries `brokenConnectors`, shown as a warning on the Trip page.
+- Every option of a Trip carries `priceFrom`: while its Store is broken, the household day (`YYYY-MM-DD`) its price was last seen, shown as "price from <date>"; otherwise `null`. Confirming the Trip freezes it with the price.
 
 ### AH Connector
 
