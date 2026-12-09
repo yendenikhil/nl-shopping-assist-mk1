@@ -37,7 +37,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ```
 deploy/systemd/             Pi units: daily Baseline catalogue import and Offer fetch timers
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), list.html, trip.html, review.html, settings.html, styles.css, <page>.js per page
+public/                     frontend: index.html (search), list.html, trip.html, watches.html, review.html, settings.html, styles.css, <page>.js per page, banner.js (every page)
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -437,7 +437,7 @@ If a Listing has more than one running Offer, the one cheapest for the quantity 
 
 - `offers` table: one row per Offer, mechanism as JSON. `runningOffers(db, clock)` / `runningOffersByListing` (`offers.ts`) return only Offers whose window contains today's household day by the injected clock, so expired Offers are ignored without being deleted.
 - `refreshFromConnector(deps, connector, refs)` (`connector-refresh.ts`): for the refs at the Connector's Store, calls `fetchListings(refs)` then `fetchOffers(refs)`, then in one transaction upserts each Listing at its fetched price, records it as the day's Price history point (latest wins, as for the import), and replaces those Listings' Offers with the ones returned. A Connector that throws writes nothing.
-- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }] }`. A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
+- `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer }` (`watchedOnOffer` and the extra fetching of Watched Products: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
 - `GET /api/offers`: `{ offers: [{ listingId, store, name, priceCents, description, mechanism, validFrom, validUntil, loyaltyCard }] }`, the Offers running today, by Listing id.
 
 On the Pi, the fetch runs as a systemd timer at 08:30 Amsterdam time, after the Baseline catalogue import. Install it as for the import:
@@ -448,6 +448,24 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now nl-shopping-assist-offers.timer
 journalctl -u nl-shopping-assist-offers.service -n 20     # e.g. "ah: 37 Listings, 6 Offers"
 ```
+
+## Watches and alerts
+
+Code: `src/features/watches/`. GLOSSARY: Watch. In the app: "+ Watch" / "stop" on each Item of the List page, the Watch tab (`public/watches.html`: Watched Products, those on Offer first with links to the Offers), and the banner "N of your Items are on Offer this week" on every page (`public/banner.js`).
+
+| request | does |
+|---|---|
+| `PUT /api/watches/:listingId` `{ watched }` | watches, or stops watching, the Product of that Listing (e.g. an Item's). 404 for an unknown Listing, 400 without a boolean `watched` |
+| `GET /api/watches` | `{ watches }`: every Watched Product, by name |
+| `GET /api/watches/on-offer` | `{ count, products }`: the Watched Products on Offer today; what the banner shows |
+
+A Watched Product is `{ listingId, productId, name, sizeText, source: 'manual' | 'automatic', itemIds, offers }`. Each of `offers` is an Offer running today on one of the Product's Listings (any Store), with that Listing's `listingId`, `store`, `name`, `priceCents` (shelf price) and `url`.
+
+- A Watch is on the Product (a Store brand Listing: on itself), not on the Item row, so it survives the Item being bought or removed.
+- **Automatic**: the Product was bought (`listPurchases`) on at least 2 Trips, ticked off in the last 8 weeks. It is worked out on each read, not stored, so it lapses when the Product is no longer bought that often.
+- **By hand**: only these decisions are stored (`watches`, keyed on a Listing of the Product). Off beats automatic and stays off until the shopper watches it again.
+- **Alert evaluation** is `watchedProductsOnOffer(db, now)` (`watches.ts`). It only reads, so it is idempotent. `fetchOffersDaily` runs it after the Connectors and returns it as `watchedOnOffer`. #31 sends its push from there; "not re-sent for the same Offers" needs its own record of what was sent.
+- The daily Offer fetch also asks about Watched Products no Item names (e.g. a bigger pack bought through an Upsize suggestion).
 
 ## Connectors
 

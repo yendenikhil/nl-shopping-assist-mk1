@@ -18,6 +18,8 @@ let latestQuery = '';
 // What tapping a suggestion does: null adds a new Item; { item, mode: 'swap' | 'fallback' } swaps
 // that Item's variant or sets its fallback Product.
 let picking = null;
+// The Items whose Product is Watched, as of the last load.
+let watchedItemIds = new Set();
 
 input.addEventListener('input', () => {
   clearTimeout(debounce);
@@ -162,7 +164,8 @@ function clearSearch() {
 
 async function loadList() {
   try {
-    const { items } = await api('GET', '/api/list');
+    const [{ items }, { watches }] = await Promise.all([api('GET', '/api/list'), api('GET', '/api/watches')]);
+    watchedItemIds = new Set(watches.flatMap((watch) => watch.itemIds));
     validateButton.hidden = items.length === 0;
     itemCount.textContent = items.length ? `(${items.length})` : '';
     listStatus.textContent = items.length ? '' : 'The List is empty. Search above to add something.';
@@ -202,6 +205,7 @@ function renderItem(item) {
   name.className = 'name';
   name.append(swap, item.kind === 'store_brand' ? note(`Store brand, only at ${item.store.name}`) : fallbackNote(item));
   if (item.rejectedSuggestions > 0) name.append(rejectedSuggestionsNote(item));
+  name.append(watchNote(item));
 
   li.append(storeBadge(product.store), name, quantity, remove);
   return li;
@@ -254,6 +258,27 @@ function rejectedSuggestionsNote(item) {
       await loadList();
     } catch (error) {
       listStatus.textContent = `Could not reset the suggestions: ${error.message}`;
+    }
+  });
+  el.append(' ', button);
+  return el;
+}
+
+/** "+ Watch", or "Watching for Offers · stop". */
+function watchNote(item) {
+  const watched = watchedItemIds.has(item.id);
+  const el = note(watched ? 'Watching for Offers' : '');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link';
+  button.textContent = watched ? 'stop' : '+ Watch';
+  button.setAttribute('aria-label', `${watched ? 'Stop watching' : 'Watch'} ${itemListing(item).name}`);
+  button.addEventListener('click', async () => {
+    try {
+      await api('PUT', `/api/watches/${itemListing(item).listingId}`, { watched: !watched });
+      await loadList();
+    } catch (error) {
+      listStatus.textContent = `Could not change the Watch: ${error.message}`;
     }
   });
   el.append(' ', button);
