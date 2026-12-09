@@ -147,6 +147,19 @@ main {
   font-style: italic;
 }
 
+/* Validation: normal or on Offer, judged against Price history (#29). */
+.price-status {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.price-status.on-offer {
+  color: #b3261e;
+  font-weight: 600;
+}
+
 /* Search: one Product sold at several Stores */
 .product-group {
   padding: 0.5rem;
@@ -342,6 +355,18 @@ main {
   font-weight: 600;
 }
 
+/* "Connector broken" warning: the Store's prices are the last known ones. */
+.connector-broken {
+  margin: 0 0 0.5rem;
+  padding: 0.6rem 0.8rem;
+  color: #7a4300;
+  background: #fff4e0;
+  border: 1px solid #e8b45a;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 /* Match review page */
 .review {
   display: grid;
@@ -448,4 +473,23 @@ main {
   font-size: 1.05rem; /* 16px+ stops iOS zooming on focus */
   border: 1px solid var(--line);
   border-radius: 0.5rem;
+}
+
+/* Watches (#30): the on-Offer banner on every page, and the Watch page. */
+.offer-banner {
+  display: block;
+  margin-bottom: 0.75rem;
+  padding: 0.8rem 1rem;
+  border-radius: 0.75rem;
+  background: #fff4c2;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.watch {
+  grid-template-columns: 1fr auto;
+}
+
+.watch .offer {
+  padding: 0.25rem 0;
 }

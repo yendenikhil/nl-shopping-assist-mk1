@@ -31,7 +31,7 @@ describe('Lidl Offers', () => {
     const fetched = await api.post('/api/offers/fetch');
     const trip = await api.post('/api/trips');
 
-    expect(fetched.body).toEqual({ connectors: [{ store: 'lidl', ok: true, listings: 2, offers: 2 }] });
+    expect(fetched.body.connectors).toEqual([{ store: 'lidl', ok: true, listings: 2, offers: 2 }]);
     expect(trip.body.items[0].best).toMatchObject({
       store: { code: 'lidl' },
       name: 'Kiwi gold schaal',
@@ -39,6 +39,16 @@ describe('Lidl Offers', () => {
       effectivePriceCents: 449,
       offer: { description: '-25%', loyaltyCard: 'lidl_plus', validUntil: '2026-12-13' },
     });
+  });
+
+  it('fetches Lidl prices live on Validation, with one request for the whole List', async () => {
+    const { connector, sent } = fakeLidl();
+    const api = await aShopper(connector);
+
+    const trip = await api.post('/api/trips');
+
+    expect(trip.body.items[0].best).toMatchObject({ effectivePriceCents: 449, offer: { loyaltyCard: 'lidl_plus' } });
+    expect(sent).toHaveLength(1);
   });
 
   it("keeps the catalogue's name, and takes Lidl's own Pack size", async () => {

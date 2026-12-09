@@ -1,7 +1,9 @@
-// Settings page: the Store assignment rules (move threshold, Store cap). Validation uses them.
+// Settings page: the Store assignment rules (move threshold, Store cap), which Validation uses,
+// and the Home branch per Store.
 const form = document.querySelector('#settings-form');
 const moveThreshold = document.querySelector('#move-threshold');
 const storeCap = document.querySelector('#store-cap');
+const homeBranches = [...document.querySelectorAll('[data-home-branch]')];
 const status = document.querySelector('#settings-status');
 
 async function api(method, path, body) {
@@ -19,6 +21,7 @@ async function api(method, path, body) {
 function show(settings) {
   moveThreshold.value = (settings.moveThresholdCents / 100).toFixed(2);
   storeCap.value = String(settings.storeCap);
+  for (const input of homeBranches) input.value = settings.homeBranches[input.dataset.homeBranch] ?? '';
 }
 
 form.addEventListener('submit', async (event) => {
@@ -29,6 +32,7 @@ form.addEventListener('submit', async (event) => {
       await api('PATCH', '/api/settings', {
         moveThresholdCents: Math.round(Number(moveThreshold.value) * 100),
         storeCap: Number(storeCap.value),
+        homeBranches: Object.fromEntries(homeBranches.map((input) => [input.dataset.homeBranch, input.value])),
       }),
     );
     status.textContent = 'Saved. The next Validation uses these.';

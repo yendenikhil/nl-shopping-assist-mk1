@@ -1,15 +1,18 @@
 /**
  * The daily Offer fetch: each Connector in turn refreshes the household's Listings at its Store
- * (every Listing ever put on the List, and its matches at that Store). Connectors run one after
+ * (every Listing ever put on the List or Watched, and its matches at that Store). Connectors run one after
  * another and each spaces its own requests at least 1 s apart (PoliteHttp). A failing Connector
  * is reported and leaves its last prices and Offers in place; the others still run. Idempotent:
  * a re-run on the same day replaces the day's Price history point and the Offers.
+ *
+ * Alert evaluation runs last, over what is now stored: the result's `watchedOnOffer`.
  */
 import type { AppDeps } from '../../deps.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
 import { productListings } from '../catalogue/products.ts';
 import { householdListingIds } from '../list/running-list.ts';
+import { type WatchedProduct, watchedProducts, watchedProductsOnOffer } from '../watches/watches.ts';
 import { refreshFromConnector } from './connector-refresh.ts';
 
 export type ConnectorFetchResult =
@@ -18,6 +21,8 @@ export type ConnectorFetchResult =
 
 export interface OfferFetchResult {
   connectors: ConnectorFetchResult[];
+  /** The Watched Products on Offer today, after the fetch. */
+  watchedOnOffer: WatchedProduct[];
 }
 
 export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult> {
@@ -30,14 +35,18 @@ export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult>
       connectors.push({ store: connector.store, ok: false, error: (error as Error).message });
     }
   }
-  return { connectors };
+  return { connectors, watchedOnOffer: watchedProductsOnOffer(deps.db, deps.clock.now()) };
 }
 
-/** Every Listing of every Product the household has put on the List, once each. */
-function householdListingRefs({ db }: AppDeps): ListingRef[] {
+/**
+ * Every Listing of every Product the household has put on the List or Watches, once each. A
+ * Watched Product need not be on any Item: e.g. a bigger pack bought through an Upsize suggestion.
+ */
+function householdListingRefs({ db, clock }: AppDeps): ListingRef[] {
   const seen = new Set<number>();
   const refs: ListingRef[] = [];
-  for (const id of householdListingIds(db)) {
+  const watchedIds = watchedProducts(db, clock.now()).map((product) => product.listingId);
+  for (const id of [...householdListingIds(db), ...watchedIds]) {
     for (const listing of productListings(db, id)) {
       if (seen.has(listing.id)) continue;
       seen.add(listing.id);

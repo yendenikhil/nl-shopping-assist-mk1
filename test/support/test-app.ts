@@ -17,6 +17,8 @@ export interface TestAppOptions {
   connectors?: Connector[];
   /** Start time of the injected clock (ISO 8601). */
   now?: string;
+  /** Shortens how long Validation waits for a Connector, to test one that hangs. */
+  liveRefreshTimeoutMs?: number;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
@@ -27,6 +29,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     db,
     clock,
     priceSources: { baseline: options.baseline ?? fakeBaseline, connectors: options.connectors ?? [] },
+    liveRefreshTimeoutMs: options.liveRefreshTimeoutMs,
   });
 
   async function request(method: string, path: string, body?: unknown) {

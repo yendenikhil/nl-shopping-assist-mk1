@@ -1,7 +1,7 @@
 /**
  * Remembered rejections of suggestions (GLOSSARY: Upsize suggestion). Rejecting a suggestion
  * during Validation is remembered on the Item, so the same suggestion (same id, e.g.
- * `upsize-42`) is not made again every week. The Item's settings can reset them.
+ * `upsize-42` or `multibuy-2`) is not made again every week. The Item's settings can reset them.
  *
  * A bought Item leaves the List, and putting the same Product on it again next week makes a new
  * Item row. So a rejection counts for every Item, past or present, of the same chosen Listing.

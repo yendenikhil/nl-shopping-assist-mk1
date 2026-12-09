@@ -14,6 +14,7 @@ const choicesSection = document.querySelector('#choices-section');
 const storesEl = document.querySelector('#stores');
 const rejectedEl = document.querySelector('#rejected');
 const closeButton = document.querySelector('#close');
+const brokenEl = document.querySelector('#broken-connectors');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
@@ -87,6 +88,13 @@ function render(next) {
       ? 'Tick Items off as you shop. Close the Trip when done: unticked Items stay on the List.'
       : `Closed ${new Date(trip.closedAt).toLocaleString('nl-NL')}. Ticked Items were bought.`;
 
+  const broken = trip.status === 'closed' ? [] : trip.brokenConnectors;
+  brokenEl.replaceChildren(
+    ...broken.map(({ store }) =>
+      textEl('p', 'connector-broken', `Connector broken: ${store.name}. Its prices and Offers may be out of date.`),
+    ),
+  );
+
   notMatchedSection.hidden = trip.notMatched.length === 0;
   notMatchedEl.replaceChildren(...trip.notMatched.map(renderNotMatched));
 
@@ -124,7 +132,7 @@ function renderOption(item) {
     change('POST', `/api/trips/${trip.id}/items/${item.itemId}/rejections`, { listingId: item.best.listingId }),
   );
   const next = item.options[1];
-  name.append(textEl('span', 'note', next ? `next: ${next.store.name} ${euro.format(next.effectivePriceCents / 100)}` : 'no other option'), reject);
+  name.append(textEl('span', 'note', next ? `next: ${next.store.name} ${euro.format(next.effectivePriceCents / 100)},${onOfferSuffix(next)}` : 'no other option'), reject);
   const vomarButton = handPriceButton(item);
   if (vomarButton) name.append(vomarButton);
   li.append(storeBadge(item.best.store), name, optionPrice(item.best));
@@ -132,14 +140,22 @@ function renderOption(item) {
   return suggestions.length ? [li, ...suggestions] : li;
 }
 
-/** A suggestion under its Item, e.g. "Bigger pack: 500 g at Dirk, save €1.42" with Take it / No thanks. */
+/**
+ * A suggestion under its Item, e.g. "Bigger pack: 500 g at Dirk, save €1.42" or "Take 2 (1+1
+ * gratis) at AH", with Take it / No thanks.
+ */
 function renderSuggestion(item, suggestion) {
   const li = document.createElement('li');
   li.className = 'result suggestion';
   const { option } = suggestion;
-  const label = suggestion.kind === 'upsize' ? 'Bigger pack' : 'Suggestion';
-  const text = textEl('span', 'name', `${label}: ${option.packSize?.text ?? option.name} at ${option.store.name}`);
-  text.append(textEl('span', 'size', `save ${euro.format(suggestion.savingsCents / 100)} · ${euro.format(option.effectivePriceCents / 100)}`));
+  const multibuy = suggestion.kind === 'multibuy';
+  const label = multibuy ? 'Multi-buy' : 'Bigger pack';
+  const what = multibuy
+    ? `take ${suggestion.quantity} (${option.offer.description})`
+    : (option.packSize?.text ?? option.name);
+  const text = textEl('span', 'name', `${label}: ${what} at ${option.store.name}`);
+  const total = `${euro.format(option.effectivePriceCents / 100)}${multibuy ? ` for ${suggestion.quantity}` : ''}`;
+  text.append(textEl('span', 'size', `save ${euro.format(suggestion.savingsCents / 100)} · ${total},${onOfferSuffix(option)}`));
   const path = `/api/trips/${trip.id}/items/${item.itemId}/suggestions/${encodeURIComponent(suggestion.id)}`;
   const actions = document.createElement('span');
   actions.className = 'suggestion-actions';
@@ -280,14 +296,19 @@ function optionName(quantity, option) {
   ].filter(Boolean);
   if (details.length) el.append(textEl('span', 'size', details.join(' · ')));
   if (option.offer) el.append(textEl('span', 'offer', offerText(option.offer)));
+  if (option.priceFrom) el.append(textEl('span', 'stale', `price from ${shortDate(option.priceFrom)}`));
   if (option.stale) el.append(textEl('span', 'stale', 'Stale: entered over 14 days ago'));
   return el;
 }
 
 /** e.g. "1+1 gratis · Bonuskaart · until 13 Dec" */
 function offerText(offer) {
-  const until = new Date(`${offer.validUntil}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  return [offer.description, CARD[offer.loyaltyCard], `until ${until}`].filter(Boolean).join(' · ');
+  return [offer.description, CARD[offer.loyaltyCard], `until ${shortDate(offer.validUntil)}`].filter(Boolean).join(' · ');
+}
+
+/** YYYY-MM-DD as "13 Dec". */
+function shortDate(day) {
+  return new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
 function optionPrice(option) {
@@ -295,9 +316,19 @@ function optionPrice(option) {
   const unit = option.unitPrice
     ? `${euro.format(option.unitPrice.cents / 100)} / ${PER[option.unitPrice.per]}`
     : 'not comparable';
-  el.append(textEl('span', 'unit-price', unit));
+  el.append(textEl('span', 'unit-price', unit), priceStatusTag(option));
   return el;
 }
+
+/** Normal or on Offer, judged against the Listing's Price history, with the Usual price of a deal. */
+function priceStatusTag(option) {
+  const onOffer = option.priceStatus === 'on_offer';
+  const el = textEl('span', `price-status${onOffer ? ' on-offer' : ''}`, onOffer ? 'On Offer' : 'Normal price');
+  if (onOffer) el.append(textEl('span', 'unit-price', `usually ${euro.format(option.usualPriceCents / 100)}`));
+  return el;
+}
+
+const onOfferSuffix = (option) => (option.priceStatus === 'on_offer' ? ' on Offer' : ' normal price');
 
 function storeBadge(store) {
   return textEl('span', `store store-${store.code}`, store.name);

@@ -16,8 +16,10 @@ async function withOffer(
   quantity: number,
   listing: SourceListing = blueBand,
   description = 'Bonus',
+  validity: { validFrom?: string; validUntil?: string } = {},
 ): Promise<Api> {
-  const ah = new FakeConnector('ah', [listing], mechanism ? [anOffer(listing, { mechanism, description })] : []);
+  const offers = mechanism ? [anOffer(listing, { mechanism, description, ...validity })] : [];
+  const ah = new FakeConnector('ah', [listing], offers);
   const api = createTestApp({ now: '2026-12-09T09:00:00Z', listings: [listing], connectors: [ah] });
   await api.post('/api/catalogue/import');
   const [found] = (await api.get(`/api/search?q=${encodeURIComponent(listing.name)}`)).body.results;
@@ -112,8 +114,8 @@ describe('Validation shows the Offer', () => {
   });
 
   it('ignores an Offer that has not started yet', async () => {
-    const api = await withOffer({ kind: 'straight_price', priceCents: 149 }, 1);
-    api.clock.set('2026-12-06T12:00:00Z');
+    const nextWeek = { validFrom: '2026-12-14', validUntil: '2026-12-20' };
+    const api = await withOffer({ kind: 'straight_price', priceCents: 149 }, 1, blueBand, 'voor 1.49', nextWeek);
     expect((await api.post('/api/trips')).body.items[0].best.offer).toBeNull();
   });
 

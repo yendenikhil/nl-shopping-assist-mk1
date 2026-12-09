@@ -63,6 +63,10 @@ _Avoid_: Net price, final price
 **Price history**:
 The recorded series of a Listing's prices over time.
 
+**Usual price**:
+What one item of a Listing normally costs, judged from its recent Price history; Validation marks an option on Offer when it costs clearly less.
+_Avoid_: Normal price, average price
+
 ## Shopping
 
 **Trip**:
