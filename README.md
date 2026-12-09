@@ -12,7 +12,7 @@ npm run dev        # API + phone frontend + SQLite on http://localhost:3000, res
 npm run check      # typecheck + full test suite (what must stay green)
 ```
 
-Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once).
+Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once), `npm run scheduler` (the daily jobs, see Daily jobs).
 
 The catalogue starts empty. Fill it once:
 
@@ -23,7 +23,7 @@ npm run import:baseline -- --recording test/recordings/checkjebon-sample.json   
 
 Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can connect), `DATABASE_PATH` (`data/shopping.db`, git-ignored).
 
-### Install on a Pi or VM
+### Install on a Pi or VM (systemd)
 
 On a Linux machine with systemd, from a checkout, as the user the app should run as (not root):
 
@@ -33,7 +33,33 @@ git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-sho
 git pull && ./deploy/install.sh   # every update
 ```
 
-`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works). The units are the server (`nl-shopping-assist.service`, restarts on failure and at boot) and the three daily timers: import, Offer fetch and health check. It then restarts the server, waits until it answers, and imports the catalogue once if it is empty. Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which the server and the timers all read. The script writes it on the first run and never overwrites it. The database in `data/` is never touched. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
+`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. It then restarts both and waits until the server answers. Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never touched. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
+
+### Install with Docker
+
+On a machine with Docker and Compose v2, from a checkout:
+
+```sh
+git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-shopping-assist-mk1
+./deploy/docker-install.sh          # first install
+git pull && ./deploy/docker-install.sh   # every update
+```
+
+The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`) and starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs), from the same image. The database is in the Docker volume `nl-shopping-assist_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
+
+Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. Logs: `docker compose logs -f app scheduler`. A job by hand: `docker compose exec app node src/cli/import-baseline.ts`.
+
+### Daily jobs
+
+One schedule, in `src/scheduler/daily-jobs.ts`, run by `src/cli/scheduler.ts` (`npm run scheduler`): the systemd scheduler service and the Docker `scheduler` service both run it, so the jobs and their times are the same either way. Times are Europe/Amsterdam, summer time included:
+
+| Time | Job | If it fails |
+|---|---|---|
+| 07:00 | Connector health check (`check-connectors.ts`) | not retried: a Store that is down is not asked again and again |
+| 08:00 | Baseline catalogue import (`import-baseline.ts`), after Checkjebon's usual 06:30 to 07:30 update | retried every 20 min, 4 tries a day |
+| 08:30 | Offer fetch (`fetch-offers.ts`), after the import | retried every 20 min, 4 tries a day |
+
+The scheduler checks once a minute and runs each due job as its own process, one at a time. It records each day's runs in `scheduler.json` next to the database, so a restart neither repeats a run nor loses one, and a run missed while the machine was off is caught up when it is back. While the catalogue is empty (a new install) the import runs at once instead of at 08:00. The jobs and the server share the SQLite file (WAL mode, 30 s busy timeout).
 
 ## Stack
 
@@ -47,7 +73,8 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ## Layout
 
 ```
-deploy/systemd/             Pi units: daily health check, Baseline catalogue import and Offer fetch timers
+deploy/install.sh           install or update under systemd; deploy/docker-install.sh: under Docker (Dockerfile, compose.yaml)
+deploy/systemd/             units: the server and the scheduler of the daily jobs
 migrations/                 one .sql file per schema change (see Migrations)
 public/                     frontend: index.html (search), list.html, trip.html, watches.html, review.html, settings.html, styles.css, <page>.js per page, banner.js (every page)
 src/
@@ -69,7 +96,8 @@ src/
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
-  cli/                      one-off commands (import-baseline.ts, fetch-offers.ts, check-connectors.ts)
+  cli/                      one-off commands (import-baseline.ts, fetch-offers.ts, check-connectors.ts) and scheduler.ts (runs them daily)
+  scheduler/                the daily jobs and when they are due (pure)
 test/
   support/                  test-app.ts, fake-price-source.ts, recordings.ts
   recordings/               recorded real responses (Seam 2)
@@ -251,24 +279,16 @@ Each import also records one Price history point per Listing for the day. The da
 
 Checkjebon does not publish every day (gaps of 2 to 5 days happen). On those days the import records the unchanged prices again under the new date, so a point means "the price seen on that day", not "the price changed that day".
 
-### Daily import on the Pi
+The import runs daily at 08:00 (see Daily jobs). Each run downloads the dataset once over a plain request with an identifying User-Agent and no proxies (ADR-0001). By hand: `npm run import:baseline`.
 
-The import runs as a systemd timer. The units are in `deploy/systemd/`. The timer fires at 08:00 Amsterdam time, after Checkjebon's usual 06:30 to 07:30 update, with up to 10 minutes of random delay. If the Pi was off at 08:00, it runs at the next boot. A failed run is retried every 20 minutes, up to 3 times. Each run downloads the dataset once over a plain request with an identifying User-Agent and no proxies (ADR-0001). The import and the server share the SQLite file (WAL mode, 30 s busy timeout).
+### Catalogue freshness
 
-`deploy/install.sh` installs and enables this timer (see Install on a Pi or VM). By hand:
+The Checkjebon file carries no date of its own, so two checks tell whether the catalogue is current (`src/features/catalogue/catalogue-freshness.ts`):
 
-```sh
-# on the Pi, from the checkout (edit User= and WorkingDirectory= in the .service first if they differ)
-sudo cp deploy/systemd/nl-shopping-assist-import.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now nl-shopping-assist-import.timer
+- **The file's date.** Each import also asks GitHub for the latest commit that changed `data/supermarkets.json` (one small API request) and records its date in `baseline_imports.file_changed_at`. Failing to get it never fails the import. The catalogue counts as stale when the file is 7 days old (gaps of 2 to 5 days are normal) or when no import ran for 2 days (the import is daily).
+- **Each Store's part of the file.** The file changes daily even while one Store inside it is frozen. Each import fingerprints each Store's Listings and prices (`stores.catalogue_fingerprint`); while a Store's fingerprint stays the same, `stores.catalogue_unchanged_since` keeps the date it last changed. A catalogue price of that Store is then dated by that day, not by the import (`priceDate` in `listings.ts`), so after 14 days it is stale like any other price and a fresh hand-entered price wins. A price fetched live is dated by when it was fetched. `updated_at` stays the import's time.
 
-systemctl list-timers nl-shopping-assist-import.timer    # next run
-sudo systemctl start nl-shopping-assist-import.service    # run it now (safe: idempotent per day)
-journalctl -u nl-shopping-assist-import.service -n 20     # last result, e.g. "63102 Listings (…)"
-```
-
-`DATABASE_PATH` in the service must point at the same database as the server. The `node` on the service's `PATH` must be 22.18 or later. If it is installed through nvm, put its absolute path in `ExecStart=` instead of `/usr/bin/env node`.
+`GET /api/catalogue/status`: `{ importedAt, fileChangedAt, stale, frozenStores: [{ store, unchangedSince }] }`, with Stores unchanged for 7 days or more. Every page warns about both (`public/banner.js`).
 
 ## Store brands
 
@@ -501,14 +521,7 @@ If a Listing has more than one running Offer, the one cheapest for the quantity 
 - `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer, push }` (`watchedOnOffer`, `push` and the extra fetching of Watched Products: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
 - `GET /api/offers`: `{ offers: [{ listingId, store, name, priceCents, description, mechanism, validFrom, validUntil, loyaltyCard }] }`, the Offers running today, by Listing id.
 
-On the Pi, the fetch runs as a systemd timer at 08:30 Amsterdam time, after the Baseline catalogue import. Install it as for the import:
-
-```sh
-sudo cp deploy/systemd/nl-shopping-assist-offers.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now nl-shopping-assist-offers.timer
-journalctl -u nl-shopping-assist-offers.service -n 20     # e.g. "ah: 37 Listings, 6 Offers"
-```
+The fetch runs daily at 08:30, after the import (see Daily jobs).
 
 ## Watches and alerts
 
@@ -569,14 +582,7 @@ One status per Store, in `src/features/connector-status/connector-status.ts` (ta
 
 `checkConnectorHealth(deps)` (`src/features/connector-status/health-check.ts`) calls each Connector's `healthCheck()` in turn, 30 s apart (`HEALTH_CHECK_STAGGER_MS`; `deps.sleep` in tests). A failed check, or one that throws, sets "Connector broken" and a successful one clears it. Every Connector in `deps.priceSources.connectors` is included. Run it with `POST /api/connectors/health-check` (`{ connectors: [{ store, ok: true } | { store, ok: false, error }] }`) or `npm run check:connectors` (exit code 1 if any failed). The tests never run the live check.
 
-On the Pi it runs as a systemd timer at 07:00 Amsterdam time; a failed check is not retried (a Store that is down would be asked again and again); tomorrow's run, the daily Offer fetch and any live refresh clear "Connector broken" once the Store answers. Install it as for the import:
-
-```sh
-sudo cp deploy/systemd/nl-shopping-assist-health.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now nl-shopping-assist-health.timer
-journalctl -u nl-shopping-assist-health.service -n 20     # e.g. "ah: ok"
-```
+It runs daily at 07:00 (see Daily jobs). A failed check is not retried (a Store that is down would be asked again and again); tomorrow's run, the daily Offer fetch and any live refresh clear "Connector broken" once the Store answers.
 
 ### AH Connector
 

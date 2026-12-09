@@ -125,7 +125,8 @@ export function countListings(db: Database): number {
 }
 
 const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
-  l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at`;
+  l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at,
+  s.catalogue_unchanged_since AS store_unchanged_since`;
 
 /**
  * Listings whose search text contains every one of the given fragments. Hand-entered prices are
@@ -154,12 +155,14 @@ export interface ListingRow {
   updated_at: string;
   product_id: number | null;
   live_at: string | null;
+  /** Since when the Store's part of the Baseline catalogue has stayed the same (catalogue-freshness.ts). */
+  store_unchanged_since: string | null;
 }
 
 export function toListing(row: ListingRow): Listing {
   const packSize = listingPackSize(row.name, row.size_text);
   const handEntered = row.store_listing_id.startsWith(HAND_ENTERED_ID_PREFIX);
-  const own = { priceCents: row.price_cents, at: row.updated_at };
+  const own = { priceCents: row.price_cents, at: priceDate(row) };
   return {
     id: row.id,
     store: { code: row.store, name: row.store_name },
@@ -178,6 +181,18 @@ export function toListing(row: ListingRow): Listing {
     prices: handEntered ? { fetched: null, handEntered: own } : { fetched: own, handEntered: null },
     usedPrice: handEntered ? 'hand_entered' : 'fetched',
   };
+}
+
+/**
+ * When the Listing's price was last known to be current: when it was fetched live, or for a
+ * catalogue price, when the Store's part of the catalogue last changed if that is earlier than the
+ * import that last saw it (a frozen Store, #48). `updated_at` stays the import's time: it says the
+ * Listing was in that import.
+ */
+function priceDate(row: ListingRow): string {
+  if (isLivePrice(row) || row.store_listing_id.startsWith(HAND_ENTERED_ID_PREFIX)) return row.updated_at;
+  const since = row.store_unchanged_since;
+  return since && since < row.updated_at ? since : row.updated_at;
 }
 
 /** An import keeps a live price for LIVE_PRICE_KEPT_MS, so a later `updated_at` means it took the catalogue's. */

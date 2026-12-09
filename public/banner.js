@@ -55,3 +55,29 @@ if (!document.querySelector('#broken-connectors')) {
     // No warning: the page itself still works.
   }
 }
+
+// The Baseline catalogue's freshness (#47, #48): an old import or file, and Stores frozen inside it.
+try {
+  const res = await fetch('/api/catalogue/status');
+  const status = await res.json();
+  const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const warnings = [];
+  if (status.stale) {
+    const file = status.fileChangedAt ? `, its file from ${day(status.fileChangedAt)}` : '';
+    warnings.push(`Catalogue out of date: last imported ${day(status.importedAt)}${file}. Prices not checked live may be old.`);
+  }
+  for (const { store, unchangedSince } of status.frozenStores) {
+    warnings.push(`${store.name} catalogue unchanged since ${day(unchangedSince)}. Its catalogue prices may be out of date.`);
+  }
+  document.querySelector('main').prepend(
+    ...warnings.map((text) => {
+      const warning = document.createElement('p');
+      warning.className = 'connector-broken';
+      warning.setAttribute('role', 'alert');
+      warning.textContent = text;
+      return warning;
+    }),
+  );
+} catch {
+  // No warning: the page itself still works.
+}

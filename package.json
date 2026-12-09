@@ -12,6 +12,7 @@
     "import:baseline": "node src/cli/import-baseline.ts",
     "fetch:offers": "node src/cli/fetch-offers.ts",
     "check:connectors": "node src/cli/check-connectors.ts",
+    "scheduler": "node src/cli/scheduler.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

@@ -83,6 +83,11 @@ export interface PriceSource {
   fetchOffers(refs?: readonly ListingRef[]): Promise<SourceOffer[]>;
   /** One cheap real request proving the source still works. */
   healthCheck(): Promise<HealthStatus>;
+  /**
+   * When the source's whole dataset last changed (ISO 8601), for a source that publishes one
+   * dataset file (the Baseline catalogue, #47). May reject; the caller treats that as unknown.
+   */
+  datasetChangedAt?(): Promise<string | undefined>;
 }
 
 /** A Connector (GLOSSARY): the price source for one Store, with Offers. */

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { BaselineImportError, importBaselineCatalogue } from './baseline-import.ts';
+import { catalogueStatus } from './catalogue-freshness.ts';
 import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
 import { groupByProduct } from '../matching/products.ts';
@@ -18,6 +19,9 @@ export function catalogueRoutes(deps: AppDeps): Hono {
       throw error;
     }
   });
+
+  /** How fresh the Baseline catalogue is: its file's date, the last import's, frozen Stores (#47, #48). */
+  routes.get('/catalogue/status', (c) => c.json(catalogueStatus(deps.db, deps.clock.now())));
 
   /**
    * Search Listings at every Store: GET /api/search?q=campina boter

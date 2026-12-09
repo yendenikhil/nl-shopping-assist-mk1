@@ -17,6 +17,8 @@ export class FakePriceSource implements PriceSource {
   listings: SourceListing[];
   offers: SourceOffer[];
   failWith: Error | undefined;
+  /** What `datasetChangedAt` reports; an Error makes it reject. */
+  fileChangedAt: string | Error | undefined;
 
   constructor(listings: SourceListing[] = [], offers: SourceOffer[] = []) {
     this.listings = listings;
@@ -47,6 +49,11 @@ export class FakePriceSource implements PriceSource {
 
   async healthCheck(): Promise<HealthStatus> {
     return this.failWith ? { ok: false, error: this.failWith.message } : { ok: true };
+  }
+
+  async datasetChangedAt(): Promise<string | undefined> {
+    if (this.fileChangedAt instanceof Error) throw this.fileChangedAt;
+    return this.fileChangedAt;
   }
 
   private throwIfFailing(): void {

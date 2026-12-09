@@ -113,6 +113,17 @@ describe('Hand-entered and fetched prices side by side', () => {
     return { api, listingId };
   }
 
+  /**
+   * A later day's import, in which Vomar's catalogue still moves (another of its prices changed), so
+   * the Botergoud price counts as seen again. An unchanged Vomar part would be a frozen Store (#48).
+   */
+  let day = 0;
+  async function importNextDay(api: Api) {
+    day += 1;
+    api.baseline.listings = [boter, boterAtVomar, aListing({ store: 'vomar', name: 'Vomar brood', priceCents: 100 + day })];
+    await api.post('/api/catalogue/import');
+  }
+
   it('accepts a hand-entered price for a Product Vomar already sells, and never changes the fetched price', async () => {
     const { api, listingId } = await withCataloguePrice();
     const before = await vomarOption(api);
@@ -135,7 +146,7 @@ describe('Hand-entered and fetched prices side by side', () => {
     expect(await vomarOption(api)).toMatchObject({ priceCents: 319, handEntered: true, stale: false });
 
     api.clock.advanceDays(1);
-    await api.post('/api/catalogue/import');
+    await importNextDay(api);
     expect(await vomarOption(api)).toMatchObject({ priceCents: 349, handEntered: false, stale: false });
   });
 
@@ -144,10 +155,10 @@ describe('Hand-entered and fetched prices side by side', () => {
     await api.post('/api/hand-entered-prices', { listingId, store: 'vomar', priceCents: 319 });
 
     api.clock.advanceDays(13);
-    await api.post('/api/catalogue/import');
+    await importNextDay(api);
     expect((await vomarOption(api)).prices.handEntered).toMatchObject({ stale: false });
     api.clock.advanceDays(2);
-    await api.post('/api/catalogue/import');
+    await importNextDay(api);
     const option = await vomarOption(api);
     expect(option.prices.handEntered).toMatchObject({ priceCents: 319, stale: true });
     expect(option).toMatchObject({ priceCents: 349, handEntered: false, stale: false });

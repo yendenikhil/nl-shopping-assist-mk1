@@ -6,7 +6,7 @@
 #
 # Run it as the user the app should run as (not root); it asks for sudo for the systemd steps.
 # Safe to run again: it reinstalls dependencies, re-runs the checks, rewrites the systemd units
-# for this checkout and restarts the server. Your database (data/) and /etc/nl-shopping-assist.env
+# for this checkout and restarts the server and the daily-jobs scheduler. Your database (data/) and /etc/nl-shopping-assist.env
 # are never overwritten.
 #
 # Options:
@@ -30,7 +30,9 @@ APP_USER="$(id -un)"
 ENV_FILE=/etc/nl-shopping-assist.env
 UNIT_DIR=/etc/systemd/system
 SERVER_UNIT=nl-shopping-assist.service
-TIMERS=(nl-shopping-assist-import.timer nl-shopping-assist-offers.timer nl-shopping-assist-health.timer)
+SCHEDULER_UNIT=nl-shopping-assist-scheduler.service
+# The daily jobs used to be three systemd timers; the scheduler service replaced them (#49).
+OLD_UNITS=(nl-shopping-assist-{import,offers,health}.{timer,service})
 
 step() { printf '\n==> %s\n' "$*"; }
 fail() { printf '\nError: %s\n' "$*" >&2; exit 1; }
@@ -80,7 +82,7 @@ render_unit() {
 }
 
 step "Installing systemd units into ${UNIT_DIR}"
-for unit in deploy/systemd/*.service deploy/systemd/*.timer; do
+for unit in deploy/systemd/*.service; do
   name="$(basename "$unit")"
   if [ "$DRY_RUN" = 1 ]; then
     echo "--- ${UNIT_DIR}/${name}"
@@ -95,7 +97,7 @@ if [ -e "$ENV_FILE" ]; then
   step "Keeping your settings in ${ENV_FILE}"
 else
   step "Writing default settings to ${ENV_FILE}"
-  ENV_CONTENT="# NL Shopping Assist server settings; edit, then: sudo systemctl restart ${SERVER_UNIT}
+  ENV_CONTENT="# NL Shopping Assist server settings; edit, then: sudo systemctl restart ${SERVER_UNIT} ${SCHEDULER_UNIT}
 # HOST=0.0.0.0 listens on every network interface: anyone who can reach this machine can use the
 # app (no login, ADR-0003). Keep it behind Tailscale or a firewall, or use 127.0.0.1.
 PORT=3000
@@ -104,11 +106,19 @@ DATABASE_PATH=data/shopping.db"
   if [ "$DRY_RUN" = 1 ]; then echo "$ENV_CONTENT"; else echo "$ENV_CONTENT" | sudo tee "$ENV_FILE" >/dev/null; fi
 fi
 
-step "Starting the server and the daily timers"
+OLD_FOUND=()
+for unit in "${OLD_UNITS[@]}"; do [ -e "${UNIT_DIR}/${unit}" ] && OLD_FOUND+=("$unit"); done
+if [ "${#OLD_FOUND[@]}" -gt 0 ]; then
+  step "Removing the old daily timers (the scheduler service runs those jobs now)"
+  run sudo systemctl disable --now "${OLD_FOUND[@]}" || true
+  for unit in "${OLD_FOUND[@]}"; do run sudo rm -f "${UNIT_DIR}/${unit}"; done
+fi
+
+step "Starting the server and the scheduler"
 run sudo systemctl daemon-reload
-run sudo systemctl enable "$SERVER_UNIT" "${TIMERS[@]}"
+run sudo systemctl enable "$SERVER_UNIT" "$SCHEDULER_UNIT"
 run sudo systemctl restart "$SERVER_UNIT"
-run sudo systemctl start "${TIMERS[@]}"
+run sudo systemctl restart "$SCHEDULER_UNIT"
 
 [ "$DRY_RUN" = 1 ] && { echo; echo "Dry run: nothing was installed."; exit 0; }
 
@@ -127,24 +137,15 @@ if [ "${UP:-0}" != 1 ]; then
 fi
 echo "  up"
 
-# A new install has an empty catalogue: import it once now instead of waiting for 08:00.
-DB_PATH="$(sed -n 's/^DATABASE_PATH=//p' "$ENV_FILE" | tail -1)"
-DB_PATH="${DB_PATH:-data/shopping.db}"
-LISTINGS="$("$NODE_BIN" -e '
-  const { DatabaseSync } = require("node:sqlite");
-  const db = new DatabaseSync(process.argv[1], { readOnly: true });
-  console.log(db.prepare("SELECT COUNT(*) AS n FROM listings").get().n);
-' "$DB_PATH" 2>/dev/null || echo 0)"
-if [ "$LISTINGS" = 0 ]; then
-  step "Empty catalogue: importing the Baseline catalogue now (about 10 MB, a minute or two)"
-  sudo systemctl start nl-shopping-assist-import.service || echo "  The import failed; it retries on its timer. Log: journalctl -u nl-shopping-assist-import"
-fi
+# A new install has an empty catalogue: the scheduler imports it at once (about 10 MB, a minute or
+# two), so there is nothing to do here.
 
 step "Done"
 cat <<EOF
   App:      http://$(hostname):${PORT}   (on this machine: http://127.0.0.1:${PORT})
   Settings: ${ENV_FILE}   (then: sudo systemctl restart ${SERVER_UNIT})
   Logs:     journalctl -u ${SERVER_UNIT} -f
-  Timers:   systemctl list-timers 'nl-shopping-assist-*'
+  Jobs:     journalctl -u ${SCHEDULER_UNIT} -f   (07:00 health check, 08:00 import, 08:30 Offers;
+            a new install's empty catalogue is imported at once)
   Update:   git pull && ./deploy/install.sh
 EOF
