@@ -58,6 +58,11 @@ export interface StoreBrandItem {
 export type Item = ProductItem | StoreBrandItem;
 export type ItemKind = Item['kind'];
 
+/** The Listing the Item was picked as: a Product item's chosen Listing, or a Store brand item's own. */
+export function chosenListing(item: Item): ProductRef {
+  return item.kind === 'store_brand' ? item.listing : item.product;
+}
+
 export const MAX_QUANTITY = 99;
 
 export class UnknownProductError extends Error {}

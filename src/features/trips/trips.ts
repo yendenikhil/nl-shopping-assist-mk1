@@ -16,7 +16,7 @@ import { householdDay, usualPriceCents } from '../catalogue/price-history.ts';
 import { type BrokenConnector, brokenConnectors } from '../connector-status/connector-status.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { rejectedSuggestions, rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
-import { findItem, type Item, listItems } from '../list/running-list.ts';
+import { chosenListing, findItem, type Item, listItems } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { getSettings } from '../settings/settings.ts';
 import {
@@ -517,7 +517,7 @@ function toEngineItem(db: Database, item: Item, quantity: number): EngineItem {
 
 /** The name the shopper knows the Item by. */
 function itemName(item: Item): string {
-  return item.kind === 'store_brand' ? item.listing.name : item.product.name;
+  return chosenListing(item).name;
 }
 
 /**
