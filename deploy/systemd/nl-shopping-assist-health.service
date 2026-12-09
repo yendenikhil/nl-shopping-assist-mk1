@@ -11,6 +11,7 @@ Type=oneshot
 User=pi
 WorkingDirectory=/home/pi/nl-shopping-assist
 Environment=DATABASE_PATH=data/shopping.db
+EnvironmentFile=-/etc/nl-shopping-assist.env
 ExecStart=/usr/bin/env node src/cli/check-connectors.ts
 # Exits non-zero when a check failed. No Restart=: a Store that is down would be asked again every
 # 20 minutes for hours. The next timer run (tomorrow) checks again, and each daily Offer fetch and

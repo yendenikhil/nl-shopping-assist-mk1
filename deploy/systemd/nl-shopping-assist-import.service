@@ -14,6 +14,7 @@ Type=oneshot
 User=pi
 WorkingDirectory=/home/pi/nl-shopping-assist
 Environment=DATABASE_PATH=data/shopping.db
+EnvironmentFile=-/etc/nl-shopping-assist.env
 ExecStart=/usr/bin/env node src/cli/import-baseline.ts
 # A failed download exits non-zero and leaves existing Listings and prices untouched.
 # Retry later in the morning in case GitHub or the network is briefly down.

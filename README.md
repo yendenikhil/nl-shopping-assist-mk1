@@ -23,6 +23,18 @@ npm run import:baseline -- --recording test/recordings/checkjebon-sample.json   
 
 Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can connect), `DATABASE_PATH` (`data/shopping.db`, git-ignored).
 
+### Install on a Pi or VM
+
+On a Linux machine with systemd, from a checkout, as the user the app should run as (not root):
+
+```sh
+git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-shopping-assist-mk1
+./deploy/install.sh          # first install
+git pull && ./deploy/install.sh   # every update
+```
+
+`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works). The units are the server (`nl-shopping-assist.service`, restarts on failure and at boot) and the three daily timers: import, Offer fetch and health check. It then restarts the server, waits until it answers, and imports the catalogue once if it is empty. Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which the server and the timers all read. The script writes it on the first run and never overwrites it. The database in `data/` is never touched. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
+
 ## Stack
 
 - **Backend**: TypeScript on Node, [Hono](https://hono.dev) for HTTP (`@hono/node-server`).
@@ -242,6 +254,8 @@ Checkjebon does not publish every day (gaps of 2 to 5 days happen). On those day
 ### Daily import on the Pi
 
 The import runs as a systemd timer. The units are in `deploy/systemd/`. The timer fires at 08:00 Amsterdam time, after Checkjebon's usual 06:30 to 07:30 update, with up to 10 minutes of random delay. If the Pi was off at 08:00, it runs at the next boot. A failed run is retried every 20 minutes, up to 3 times. Each run downloads the dataset once over a plain request with an identifying User-Agent and no proxies (ADR-0001). The import and the server share the SQLite file (WAL mode, 30 s busy timeout).
+
+`deploy/install.sh` installs and enables this timer (see Install on a Pi or VM). By hand:
 
 ```sh
 # on the Pi, from the checkout (edit User= and WorkingDirectory= in the .service first if they differ)

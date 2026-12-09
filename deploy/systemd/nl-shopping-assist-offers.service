@@ -14,6 +14,7 @@ Type=oneshot
 User=pi
 WorkingDirectory=/home/pi/nl-shopping-assist
 Environment=DATABASE_PATH=data/shopping.db
+EnvironmentFile=-/etc/nl-shopping-assist.env
 ExecStart=/usr/bin/env node src/cli/fetch-offers.ts
 # Exits non-zero when a Connector failed; its last prices and Offers stay in place.
 Restart=on-failure

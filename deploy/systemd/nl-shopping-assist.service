@@ -1,0 +1,20 @@
+# The app server: the web pages and the API. Installed and kept up to date by deploy/install.sh,
+# which fills in User, WorkingDirectory and the node path. Settings live in
+# /etc/nl-shopping-assist.env (PORT, HOST, DATABASE_PATH); the script creates it once.
+[Unit]
+Description=NL Shopping Assist: app server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/nl-shopping-assist
+Environment=DATABASE_PATH=data/shopping.db
+EnvironmentFile=-/etc/nl-shopping-assist.env
+ExecStart=/usr/bin/env node src/server.ts
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
