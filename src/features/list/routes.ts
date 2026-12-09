@@ -25,10 +25,10 @@ export function listRoutes(deps: AppDeps): Hono {
   routes.get('/list', (c) => c.json({ items: listItems(deps.db) }));
 
   /**
-   * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { suggestions }.
+   * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { candidates }.
    * Products added before come first (`previouslyAdded: true`).
    */
-  routes.get('/list/autocomplete', (c) => c.json({ suggestions: autocomplete(deps.db, c.req.query('q') ?? '') }));
+  routes.get('/list/autocomplete', (c) => c.json({ candidates: autocomplete(deps.db, c.req.query('q') ?? '') }));
 
   /**
    * Add a Product or Store brand item picked from search: { listingId, quantity?, kind? }.

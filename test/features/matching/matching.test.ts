@@ -128,6 +128,40 @@ describe('Matching the same Product across Stores', () => {
     expect(groups).toHaveLength(2);
   });
 
+  it.each([
+    ['Optimel Griekse Yoghurt Vanille', 'Optimel Griekse Yoghurt Vanille Stevia'],
+    ['Hero Fruitig Fruit Aardbei Jam', 'Hero Fruitig Fruit Aardbei Jam Framboos'],
+  ])('does not auto-link a name with an extra distinguishing word: %s / %s', async (ahName, jumboName) => {
+    const api = createTestApp({
+      listings: [
+        aListing({ store: 'ah', name: ahName, sizeText: '450 g' }),
+        aListing({ store: 'jumbo', name: jumboName, sizeText: '450 g' }),
+      ],
+    });
+    await api.post('/api/catalogue/import');
+
+    const groups = (await api.get(`/api/search?q=${ahName.split(" ")[0]}`)).body.products as ProductGroup[];
+    expect(storesPerProduct(groups)).toEqual([['ah'], ['jumbo']]);
+
+    // It goes to the review queue, saying that the names differ.
+    const { matches } = (await api.get('/api/matches/review')).body;
+    expect(matches).toEqual([
+      expect.objectContaining({ differences: [expect.objectContaining({ kind: 'words' })] }),
+    ]);
+  });
+
+  it('still auto-links names that differ only by filler, size or a truncated last word', async () => {
+    const groups = await productsFor(
+      [
+        aListing({ store: 'ah', name: 'Campina Langlekker Halfvolle Melk', sizeText: '1 l' }),
+        aListing({ store: 'lidl', name: 'Campina halfv. melk fles langl.', sizeText: '1 l' }),
+      ],
+      'campina',
+    );
+
+    expect(storesPerProduct(groups)).toEqual([['ah', 'lidl']]);
+  });
+
   it('links Listings with the same EAN even when their names differ', async () => {
     const groups = await productsFor(
       [

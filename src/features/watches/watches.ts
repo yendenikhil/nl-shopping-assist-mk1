@@ -7,7 +7,7 @@ import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, findListingsOfProducts, type Listing } from '../catalogue/listings.ts';
 import { productListings } from '../catalogue/products.ts';
-import { listItems } from '../list/running-list.ts';
+import { chosenListing, listItems } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { listPurchases } from '../trips/purchases.ts';
 
@@ -136,8 +136,7 @@ function productKey(listing: Listing): string {
 function itemIdsByProduct(db: Database): Map<string, number[]> {
   const byProduct = new Map<string, number[]>();
   for (const item of listItems(db)) {
-    const chosen = item.kind === 'store_brand' ? item.listing : item.product;
-    const key = productKey(existingListing(db, chosen.listingId));
+    const key = productKey(existingListing(db, chosenListing(item).listingId));
     byProduct.set(key, [...(byProduct.get(key) ?? []), item.id]);
   }
   return byProduct;

@@ -42,7 +42,7 @@ src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
   config.ts                 env settings + productionDeps()
-  deps.ts                   AppDeps: { db, clock, priceSources }
+  deps.ts                   AppDeps: { db, clock, priceSources, liveRefreshTimeoutMs?, sleep? } (the last two only let tests shorten waits)
   clock.ts                  Clock interface, systemClock, FakeClock
   stores.ts                 the Store codes in scope
   db/                       openDatabase(), transaction(), migration runner
@@ -74,11 +74,14 @@ test/
 
 Read other areas' data through their modules (for example `src/features/catalogue/listings.ts`), not with raw SQL against their tables.
 
+Known exceptions, left on purpose: Matching and the catalogue are one tight pair around `listings.product_id` and the `products` table, so they import each other (`catalogue/baseline-import.ts` runs Matching after an import; `matching/products.ts` and `review-queue.ts` read `listings` joined to `products` and `matches`, and `catalogue/products.ts` reads `products` for `good_key`). Matching only writes a Listing's Product through `setListingProduct`. Offers, Watches and Trips also form a loop (`offers` → `watches` → `trips` → `offers`) through the daily fetch, which needs the household's Listings and Watches. Splitting these needs a decision about who owns `products`.
+
 ### Migrations
 
 These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g. `202612080900_stores-and-listings.sql`). At startup, `openDatabase()` applies every file not yet recorded in `schema_migrations`, in file-name order, each in its own transaction. Files are tracked by name, so tickets built in parallel can each add one without conflict, and a file that sorts before one already applied still runs. To keep that safe:
 
 - Use the current time in the name, plus a slug specific to your ticket.
+- The name is the key. Never rename a merged migration, even though a few carry a date that was in the future when merged (`202612100015`, `202612100100`, `202612100400`) and some share a timestamp (`202612090010`, `202612091200`): a renamed file would look new and run again. `test/migrations.test.ts` checks the name format and that every applied name is recorded. A new migration is named with the real current time; if that sorts before an already merged one, that is fine as long as it only depends on tables that already exist.
 - Never edit a migration after it has been merged. Add a new one instead.
 - Only depend on tables from migrations that are already merged, not on another in-flight ticket's migration.
 
@@ -167,7 +170,7 @@ Every Listing that is not a Store brand Listing gets a Product, even when no oth
 
 Match `status`:
 - `auto`: linked by the import. The Listing's `product_id` is that Product.
-- `pending`: the Matcher's best candidate scored at least `REVIEW_THRESHOLD` (0.6) but could not be auto-linked: the score was below `AUTO_LINK_THRESHOLD` (0.9), or the Pack size or attributes differ, or one is unknown. The Listing keeps its own Product. `differences` (JSON) says why: `[{ kind: 'packSize', listing, candidate } | { kind: 'attributes', listing, candidate } | { kind: 'ean' }]`.
+- `pending`: the Matcher's best candidate scored at least `REVIEW_THRESHOLD` (0.6) but could not be auto-linked: the score was below `AUTO_LINK_THRESHOLD` (0.9), or the Pack size or attributes differ, or one is unknown, or either name has a word the other lacks (a flavour or variant: the `words` difference). The Listing keeps its own Product. `differences` (JSON) says why: `[{ kind: 'packSize', listing, candidate } | { kind: 'attributes', listing, candidate } | { kind: 'words', listing, candidate } | { kind: 'ean' }]`.
 - `confirmed` / `rejected`: the user's remembered decision. Matching never proposes a rejected (Listing, Product) pair again.
 
 ### The review queue
@@ -216,7 +219,7 @@ The score is 0.25 × same brand, plus 0.5 × name-word similarity, plus 0.25 × 
 
 Known limits:
 - Lidl own labels with no brand in the name cannot be recognised, so they are matched like branded goods. They seldom pass, because their first word is not a brand.
-- A different flavour that only adds words (`Coca-Cola Zero` / `… Zero Cherry`) scores 0.83, so it goes to review instead of being auto-linked.
+- A name with a word the other lacks, on either side (`Optimel Griekse Yoghurt Vanille` / `… Vanille Stevia`, `Coca-Cola Zero` / `… Zero Cherry`), is never auto-linked: it goes to review with a `words` difference. Filler words, sizes and a truncated last word do not count. On the 184-Listing sample this changes nothing (10 auto, 27 pending before and after).
 - Jumbo names like `… 1L Pak` with an empty size string have no Pack size, so they are never auto-linked.
 
 ## Baseline catalogue import
@@ -263,7 +266,7 @@ One shared List, no login (ADR-0003). Page: `public/list.html` (type to get auto
 |---|---|
 | `GET /api/list` | `{ items }`, oldest first |
 | `POST /api/list/items` `{ listingId, quantity?, kind? }` | adds the Listing (quantity defaults to 1); if it is already on the List its quantity goes up. `kind` defaults to `'store_brand'` when `isStoreBrand` recognises the Listing, otherwise `'product'`; pass `'store_brand'` to mark an unrecognised own label. 201 with the Item; 400 for an unknown Listing, a bad quantity or kind, or `kind: 'product'` on a recognised Store brand Listing |
-| `GET /api/list/autocomplete?q=…` | `{ suggestions }`: up to 8 candidate Products (Listings plus `previouslyAdded`) |
+| `GET /api/list/autocomplete?q=…` | `{ candidates }`: up to 8 candidate Products, one per Product. Each carries its cheapest Listing's fields, `listings` (every Store's Listing, cheapest first) and `previouslyAdded` |
 | `PATCH /api/list/items/:id` `{ quantity?, fallbackListingId? }` | at least one. Sets the quantity (whole number 1–99) and/or the fallback Product (`null` clears it). All or nothing: 400 if either part is invalid |
 | `PUT /api/list/items/:id/product` `{ listingId }` | swaps the Item's Listing for another variant, keeping its quantity. If that variant is already on the List, the two Items combine into that one. Swapping to a recognised Store brand Listing makes it a Store brand item; a Store brand item stays one only when swapped within its own Store. 400 for an unknown Product, 404 if the Item is not on the List |
 | `DELETE /api/list/items/:id/rejected-suggestions` | Item settings: forgets the suggestions rejected for the Item, so they can be made again. Returns the Item (404 if not on the List) |
@@ -280,7 +283,7 @@ Removed Items stay in the `items` table with `removed_at` set, so autocomplete c
 
 ### Autocomplete
 
-`GET /api/list/autocomplete` runs the same fuzzy search as `/api/search` (no LLM, ADR-0004), then puts every matching Product that has ever been an Item (on the List now, removed or bought) ahead of all other results, keeping search order within each group. It returns the top 8. An unbranded description such as `melk bio` gives candidate Products across brands, and the shopper picks one exact variant (brand, bio or not, Pack size) to add. The query is matched against Dutch catalogue names, so `milk` does not find `melk`. A Product that was swapped away no longer counts as added before.
+`GET /api/list/autocomplete` runs the same fuzzy search as `/api/search` (no LLM, ADR-0004), groups the Listings by Product, then puts every matching Product that has ever been an Item (on the List now, removed or bought, through any of its Listings) ahead of all others, keeping search order within each group. It returns the top 8 Products. An unbranded description such as `melk bio` gives candidate Products across brands, and the shopper picks one exact variant (brand, bio or not, Pack size) to add. The query is matched against Dutch catalogue names, so `milk` does not find `melk`. A Product that was swapped away no longer counts as added before.
 
 ## Validation and Trips
 
@@ -288,7 +291,7 @@ Page: `public/trip.html` (the List page's "Validate the List" button opens it; t
 
 | request | does |
 |---|---|
-| `POST /api/trips` | Validation: refreshes prices live (best effort), snapshots the List into a new draft Trip and returns it (201). It replaces an earlier unconfirmed draft, but never a confirmed Trip. 409 if the List is empty |
+| `POST /api/trips` | Validation: refreshes prices live (best effort), snapshots the List into a new draft Trip and returns it (201). It replaces an earlier unconfirmed draft. There is one live Trip at a time: 409 while a confirmed Trip is not closed yet (close it first; its unticked Items stay on the List), and 409 if the List is empty |
 | `GET /api/trips/:id` | the Trip (404 if there is none) |
 | `GET /api/trips/latest` | the most recently created Trip (404 before the first Validation) |
 | `POST /api/trips/:id/confirm` | freezes the plan and makes the Store lists. 409 if the Trip is not a draft |
@@ -307,8 +310,8 @@ Rejections and exclusions can only change a draft (409 once confirmed). They bel
 A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedAt, closedAt, items, notMatched, storeLists, totalCents, rejectedOptions, excludedStores }`:
 
 - `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there: `'cheapest'`, `'store_brand'`, `'move_threshold'` (a cheaper Store saves less than the move threshold) or `'store_cap'` (a cheaper Store is beyond the Store cap), and `options` are all options, best first. Each item also has `suggestions`, `{ id, kind, option, savingsCents }` per open suggestion (see Suggestions), and `acceptedSuggestions`, the ids accepted for this Trip, which `best` already reflects. Both are empty once the Trip is confirmed.
-- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale }`. `priceCents` and `unitPrice` are the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `stale` is true for a hand-entered price more than 14 days old (see Hand-entered prices). `priceStatus` and `usualPriceCents` say whether it is a real deal (see Normal or on Offer).
-- `notMatched`: `{ itemId, name, quantity }` for each Item that no Store sells now, or that only a Store beyond the Store cap sells. The page links each one to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
+- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale }`. `priceCents` and `unitPrice` are the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `stale` is true for a hand-entered price more than 14 days old (see Hand-entered prices). `priceStatus` and `usualPriceCents` say whether it is On Offer or at the Usual price (see Usual price and On Offer; the API value for the latter is `normal`).
+- `notMatched`: `{ itemId, name, quantity, reason, soldAt }` for each Item the Trip cannot buy. `reason` is `'no_listing'` (no Store sells it now), `'excluded_store'` (only Stores excluded for this Trip sell it), `'rejected'` (every option was rejected) or `'store_cap'` (it is only sold at Stores that do not fit under the Store cap, including a Store brand item whose Store the cap kept out); `soldAt` is those Stores as `{ code, name }`, empty for `no_listing`. The page says why, offers "Raise the Store cap" for `store_cap`, and links each Item to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
 - `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option, ticked, tickedAt }], totalCents }`. It is empty while the Trip is a draft.
 - `rejectedOptions`: `{ itemId, listingId, store, name }` per rejected option, in the order rejected. `excludedStores`: `[{ code, name }]` in Store order.
 
@@ -326,7 +329,7 @@ A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedA
 
 1. `compareItem`, per Item. The candidate Listings become options, each priced with that Listing's best running Offer for the quantity (`bestOffer` in `effective-price.ts`), ranked by Effective price, then by Store order (`STORE_CODES`), then by Listing id. All options for the chosen Product come before all options for the fallback Product. So the fallback is used only when no Store sells the chosen Product (or when every option for it has been rejected or is at an excluded Store). Options the Trip rejected for that Item (`EngineItem.rejectedListingIds`) and options at `PlanInput.excludedStores` are dropped before ranking, so the next best option moves up.
 2. `assignStores`, over the whole Trip (#18). It first picks the Trip's Stores, then gives each Item its best option at those Stores:
-   - Stores of Store brand items (each has only its own Listing) are in first, and count toward the Store cap.
+   - Stores of Store brand items (each has only its own Listing) are in first, in List order (the order the Items were added), and count toward the Store cap. The cap is never exceeded: a Store brand item whose Store no longer fits is not matched (`store_cap`); Store brand items at a Store already in the Trip are kept.
    - While under the cap, the Store adding the most value joins: first the one that makes the most not-yet-buyable Items buyable, then the one with the largest total saving, counting only Items that save at least the move threshold there, then the lowest cost of the newly buyable Items, then Store order. With no Stores yet this picks the main Store: the one selling the most Items, cheapest for them. A Store that adds nothing does not join.
    - Each Item then takes its first ranked option at a Trip Store. Between Stores the Trip visits anyway the threshold does not apply, since no extra stop is made. An Item with no option at a Trip Store is not matched.
    - Each assignment comes back with `suggestions: []`.
@@ -354,16 +357,16 @@ Where the remaining tickets slot in:
 
 A suggestion proposes buying an Item another way that saves money. Each has a stable `id`, `<kind>-<subject>`. Accepting one is stored on the Trip (`trip_accepted_suggestions`) and changes only that Trip. Rejecting one is remembered on the Item (`item_rejected_suggestions`, `src/features/list/rejected-suggestions.ts`): the engine never makes a suggestion with that id for that Item again, until the Item's rejections are reset. A bought Item leaves the List, and adding the same Product again makes a new Item row, so a rejection counts for every Item row, past or present, with the same chosen Listing.
 
-**Upsize suggestion** (`kind: 'upsize'`, id `upsize-<productId>`). For a compared Item whose assigned option is its chosen Product (not a fallback, not a Store brand item), with a known Pack size: a Listing of another Product with the same `good_key` and a larger Pack size in the same unit is suggested when its Unit price is at least 15% lower (`SUGGESTION_MIN_UNIT_PRICE_DROP`) and it saves at least €0.50 (`SUGGESTION_MIN_SAVINGS_CENTS`). Both are computed on Effective prices for the Item's quantity. `savingsCents` is what the same amount would cost at the assigned option's Unit price, minus the larger pack's Effective price. When several qualify, the one saving most is suggested, at any Store. Accepting it makes the larger Product the one compared across Stores for this Trip (the quantity stays the same, and rejections and Store exclusions still apply); the List keeps the Item's own Product. A rejection is per larger Product, so an even larger pack can still be suggested.
+**Upsize suggestion** (`kind: 'upsize'`, id `upsize-<productId>`). For a compared Item whose assigned option is its chosen Product (not a fallback, not a Store brand item), with a known Pack size: a Listing of another Product with the same `good_key` and a larger Pack size in the same unit is suggested when its Unit price is at least 15% lower (`SUGGESTION_MIN_UNIT_PRICE_DROP`) and it saves at least €0.50 (`SUGGESTION_MIN_SAVINGS_CENTS`). Both are computed on Effective prices for the Item's quantity. `savingsCents` is what the same amount would cost at the assigned option's Unit price, minus the larger pack's Effective price. When several qualify, the one saving most is suggested. The suggested option is what the Trip would assign if the larger Product replaced the Item's own (`atProduct` in `planTrip`, a replan of the whole Trip), so it respects the Trip's excluded Stores, rejected options and Store cap, and is not suggested when taking it would leave another Item unbuyable or the Item itself not matched. Accepting it makes the larger Product the one compared across Stores for this Trip (the quantity stays the same, and rejections and Store exclusions still apply); the List keeps the Item's own Product. A rejection is per larger Product, so an even larger pack can still be suggested.
 
 **Multi-buy Offer suggestion** (`kind: 'multibuy'`, id `multibuy-<quantity>`). For an assigned Item (Store brand items included, fallbacks not): each running multi-buy Offer (not `straight_price`) on its Product gives the next quantity above the Item's that completes a group. The engine replans the Trip with that quantity, and suggests it when the Item then gets a multi-buy Offer, costs at least 15% less per item than now and saves at least €0.50 over buying that many at today's price each. So the suggested `option` (possibly at another Store) is what accepting gives, within the Store rules, rejections and exclusions. `quantity` on a suggestion is how many it buys. Accepting raises the Trip's quantity of the Item (`trip_items.quantity`); the List is unchanged. A rejection is per quantity: it holds for later Offers and any Store, and a larger bundle can still be suggested.
 
-### Normal or on Offer
+### Usual price and On Offer
 
 Every option in Validation, suggestions and Store lists included, has `priceStatus: 'normal' | 'on_offer'` and `usualPriceCents` (#29). It is judged against Price history, which holds shelf prices without Offers (Baseline catalogue, Connectors and hand-entered prices alike):
 
 - **Usual price** (`usualPriceCents` in `price-history.ts`): the median of the Listing's points from the 56 days before today; of an even number, the lower middle one. Today's point is left out, since it is the price being judged. Without earlier points it is the current shelf price.
-- **On Offer** (`price-status.ts`): one item, at the quantity bought (Effective price / quantity), costs at least 5% (`ON_OFFER_MIN_DROP_PERCENT`) less than the usual price. Otherwise it is normal.
+- **On Offer** (`price-status.ts`): one item, at the quantity bought (Effective price / quantity), costs at least 5% (`ON_OFFER_MIN_DROP_PERCENT`) less than the usual price. Otherwise it is at the Usual price (`normal`).
 
 So the `offer` field alone does not decide it. An Offer that only brings a raised shelf price back to usual is normal, as is a multi-buy Offer the quantity does not reach (1+1 for one). A price drop with no known Offer (a Store without a Connector) is on Offer. A permanent price cut therefore also reads as on Offer until the median catches up, after about 4 weeks of daily points. A confirmed Trip judges its frozen prices as of the day it was confirmed.
 
@@ -396,7 +399,7 @@ To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with i
 
 ### Live refresh
 
-`refreshListingsLive` (`src/features/trips/live-refresh.ts`) runs before Validation plans the Trip: every Connector at once calls `refreshFromConnector` with the Listings of the List's Items (chosen and fallback Products, no hand-entered prices; not the other Pack sizes behind suggestions). A Connector that throws, or has not answered within 10 s (`LIVE_REFRESH_TIMEOUT_MS`; `deps.liveRefreshTimeoutMs` in tests), writes nothing: Validation carries on with the last known prices and never fails because of a Store. Failed Stores are marked "Connector broken" (see Connectors).
+`refreshListingsLive` (`src/features/trips/live-refresh.ts`) runs before Validation plans the Trip: every Connector at once calls `refreshFromConnector` with the Listings of the List's Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with; no hand-entered prices). A Connector that throws, or has not answered within 10 s (`LIVE_REFRESH_TIMEOUT_MS`; `deps.liveRefreshTimeoutMs` in tests), writes nothing: Validation carries on with the last known prices and never fails because of a Store. Failed Stores are marked "Connector broken" (see Connectors).
 
 ## Offers
 
@@ -502,14 +505,14 @@ One status per Store, in `src/features/connector-status/connector-status.ts` (ta
 `refreshFromConnector` sets it on failure and clears it on success, so the daily Offer fetch and live refresh both do; a refresh with no Listings at that Store changes nothing. The daily health check uses the same two functions (below).
 
 - `GET /api/connectors`: `{ broken: [...] }`.
-- Every Trip carries `brokenConnectors`, shown as a warning on the Trip page. The other pages that load `banner.js` (all but Watch) warn from `GET /api/connectors`.
+- Every Trip carries `brokenConnectors`, shown as a warning on the Trip page. Every other page loads `banner.js`, which warns from `GET /api/connectors`.
 - Every option of a Trip carries `priceFrom`: while its Store is broken, the household day (`YYYY-MM-DD`) its price was last seen, shown as "price from <date>"; otherwise `null`. Confirming the Trip freezes it with the price.
 
 ### Daily health check
 
 `checkConnectorHealth(deps)` (`src/features/connector-status/health-check.ts`) calls each Connector's `healthCheck()` in turn, 30 s apart (`HEALTH_CHECK_STAGGER_MS`; `deps.sleep` in tests). A failed check, or one that throws, sets "Connector broken" and a successful one clears it. Every Connector in `deps.priceSources.connectors` is included. Run it with `POST /api/connectors/health-check` (`{ connectors: [{ store, ok: true } | { store, ok: false, error }] }`) or `npm run check:connectors` (exit code 1 if any failed). The tests never run the live check.
 
-On the Pi it runs as a systemd timer at 07:00 Amsterdam time; a failed run is retried every 20 minutes, up to 3 times. Install it as for the import:
+On the Pi it runs as a systemd timer at 07:00 Amsterdam time; a failed check is not retried (a Store that is down would be asked again and again); tomorrow's run, the daily Offer fetch and any live refresh clear "Connector broken" once the Store answers. Install it as for the import:
 
 ```sh
 sudo cp deploy/systemd/nl-shopping-assist-health.{service,timer} /etc/systemd/system/
@@ -555,3 +558,14 @@ journalctl -u nl-shopping-assist-health.service -n 20     # e.g. "ah: ok"
 - **Health check**: the offers page answers with at least one product card. A page without cards also fails a fetch, so a changed format never wipes the stored Offers.
 - Recording: `test/recordings/lidl-aanbiedingen.html`, 7 of the page's cards, each verbatim.
 
+
+## Known limits
+
+Behaviour that is understood and left as it is, until the owner decides otherwise.
+
+- **Move threshold (#18).** The threshold decides which Stores join the Trip. Between the Trip's own Stores an Item always goes to its cheapest option, however small the saving: a 10 cent saving can move an Item from one Trip Store to the other. The spec reads as if the threshold applies to every move; the engine treats a Store the Trip visits anyway as free to use.
+- **Hand-entered Vomar price (#21).** A hand-entered price is a Listing of the Product at Vomar, so it fills the Product's one Vomar slot. If Checkjebon later gets a real Vomar Listing of that good, Matching cannot put it on the same Product (a Product has at most one Listing per Store); it founds a separate Product, and the hand price and the real one are never compared.
+- **Lidl Pack size (#28).** On 11 of the 49 recorded Lidl cards, the Pack size differs from the catalogue's. The Connector's size replaces the catalogue's, but Matches made on a wrong catalogue size are not revisited, and each Baseline catalogue import brings the catalogue size back until the next Offer fetch.
+- **Lidl "price of the week" with no struck-through price (#29).** Such a price is recorded as the Listing's price, so it also enters Price history, and a week of it can pull the Usual price down. The page gives no field that tells it from a normal shelf price (`Actie`, `4-pack` and `1 kilo` labels are not reliable enough to act on), so this is not filtered. An Offer with no history is judged against the shelf price and is On Offer only when the Effective price is at least 5% below it.
+- **Offers on the shelf, not only on the List.** Daily Offer fetch and live refresh ask about the chosen and fallback Products and, for Upsize suggestions, other Pack sizes of the same good; any other Listing keeps yesterday's price.
+- **Dirk and Home branch (#27).** Dirk prices are national, not for the Home branch.

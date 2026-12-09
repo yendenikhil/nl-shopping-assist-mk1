@@ -80,6 +80,9 @@ function describe(difference) {
   if (difference.kind === 'attributes') {
     return `Attributes: ${difference.listing.join(', ') || 'none'} vs ${difference.candidate.join(', ') || 'none'}`;
   }
+  if (difference.kind === 'words') {
+    return `Name: ${difference.listing.join(' ') || 'nothing extra'} vs ${difference.candidate.join(' ') || 'nothing extra'}`;
+  }
   return 'Different barcodes';
 }
 

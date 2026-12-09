@@ -76,7 +76,7 @@ describe('Validation', () => {
     await api.post('/api/catalogue/import');
     const res = await api.post('/api/trips');
 
-    expect(res.body.notMatched).toEqual([{ itemId: boterId, name: 'Campina Botergoud gezouten', quantity: 2 }]);
+    expect(res.body.notMatched).toEqual([{ itemId: boterId, name: 'Campina Botergoud gezouten', quantity: 2, reason: 'no_listing', soldAt: [] }]);
     expect(res.body.items.map((i: { name: string }) => i.name)).toEqual(['Campina Halfvolle melk']);
   });
 
@@ -177,7 +177,7 @@ describe('Validation of Store brand items and fallback Products', () => {
     await api.post('/api/catalogue/import');
     const res = await api.post('/api/trips');
 
-    expect(res.body.notMatched).toEqual([{ itemId, name: 'Campina Botergoud gezouten', quantity: 1 }]);
+    expect(res.body.notMatched).toEqual([{ itemId, name: 'Campina Botergoud gezouten', quantity: 1, reason: 'no_listing', soldAt: [] }]);
   });
 });
 
@@ -199,6 +199,25 @@ describe('Validation across Stores', () => {
       ['dirk', 710],
       ['jumbo', 798],
     ]);
+  });
+});
+
+describe('One live Trip at a time', () => {
+  it('replaces an unconfirmed draft, but refuses a new Validation while a confirmed Trip is open', async () => {
+    const api = await aShopper();
+    await addToList(api, 'botergoud');
+    const first = (await api.post('/api/trips')).body;
+    const second = (await api.post('/api/trips')).body;
+    expect((await api.get(`/api/trips/${first.id}`)).status).toBe(404);
+
+    await api.post(`/api/trips/${second.id}/confirm`);
+    const refused = await api.post('/api/trips');
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain('close');
+    expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: second.id, status: 'confirmed' });
+
+    await api.post(`/api/trips/${second.id}/close`);
+    expect((await api.post('/api/trips')).status).toBe(201);
   });
 });
 
@@ -291,7 +310,7 @@ describe('Confirming a Trip', () => {
     expect((await api.get(`/api/trips/${confirmed.body.id}`)).body.status).toBe('confirmed');
   });
 
-  it('is the latest Trip until the List is validated again', async () => {
+  it('is the latest Trip until the List is validated again after closing it', async () => {
     const api = await aShopper();
     expect((await api.get('/api/trips/latest')).status).toBe(404);
 
@@ -300,6 +319,8 @@ describe('Confirming a Trip', () => {
     await api.post(`/api/trips/${confirmed.body.id}/confirm`);
     expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: confirmed.body.id, status: 'confirmed' });
 
+    // A confirmed Trip stays the live one until it is closed; then a new Validation makes the latest.
+    await api.post(`/api/trips/${confirmed.body.id}/close`);
     const draft = await api.post('/api/trips');
     expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: draft.body.id, status: 'draft' });
   });

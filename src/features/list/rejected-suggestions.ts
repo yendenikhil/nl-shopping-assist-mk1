@@ -31,3 +31,12 @@ export function rejectedSuggestions(db: Database, itemId: number): Set<string> {
 export function resetRejectedSuggestions(db: Database, itemId: number): void {
   db.prepare(`DELETE FROM item_rejected_suggestions WHERE item_id IN (${SAME_ITEM_ROWS})`).run(itemId);
 }
+
+/**
+ * Moves what was rejected for the Item's current chosen Listing onto the Item, before its chosen
+ * Listing changes (a swap to another variant). Rejections name the suggested Product, so they
+ * still mean what they said; without this they would be lost with the old Listing.
+ */
+export function carryRejectedSuggestions(db: Database, clock: Clock, fromItemId: number, toItemId: number): void {
+  for (const suggestionId of rejectedSuggestions(db, fromItemId)) rememberRejectedSuggestion(db, clock, toItemId, suggestionId);
+}

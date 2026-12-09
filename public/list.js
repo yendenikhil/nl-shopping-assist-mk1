@@ -1,4 +1,4 @@
-// List page: the shared running List. Type to get autocomplete suggestions (Products added before
+// List page: the shared running List. Type to get autocomplete candidates (Products added before
 // first) and tap one to add it (tick "Store brand" for an own label); tap an Item's name to swap its
 // variant; "+ fallback" picks a fallback Product the same way; change quantities or remove.
 const form = document.querySelector('#add-form');
@@ -67,18 +67,19 @@ async function search(query) {
   }
   addStatus.textContent = 'Searching…';
   try {
-    const { suggestions } = await api('GET', `/api/list/autocomplete?q=${encodeURIComponent(query)}`);
+    const { candidates } = await api('GET', `/api/list/autocomplete?q=${encodeURIComponent(query)}`);
     if (query !== latestQuery) return;
     const name = picking && itemListing(picking.item).name;
     const action = !picking ? 'add it' : picking.mode === 'swap' ? `swap ${name} for it` : `make it the fallback for ${name}`;
-    addStatus.textContent = suggestions.length ? `Tap a product to ${action}` : 'No products found';
-    addResults.replaceChildren(...suggestions.map(renderSuggestion));
+    addStatus.textContent = candidates.length ? `Tap a product to ${action}` : 'No products found';
+    addResults.replaceChildren(...candidates.map(renderCandidate));
   } catch (error) {
     addStatus.textContent = `Search failed: ${error.message}`;
   }
 }
 
-function renderSuggestion(listing) {
+/** A candidate Product: its name, and the price at each Store that sells it. */
+function renderCandidate(listing) {
   const li = document.createElement('li');
   const button = document.createElement('button');
   button.type = 'button';
@@ -89,6 +90,13 @@ function renderSuggestion(listing) {
     badge.className = 'previously-added';
     badge.textContent = 'added before';
     name.append(badge);
+  }
+  if (listing.listings.length > 1) {
+    const prices = listing.listings.map((l) => `${l.store.name} ${euro.format(l.priceCents / 100)}`).join(' · ');
+    const size = document.createElement('span');
+    size.className = 'size';
+    size.textContent = prices;
+    name.append(size);
   }
   button.append(storeBadge(listing.store), name, priceEl(listing.priceCents));
   button.addEventListener('click', () => {

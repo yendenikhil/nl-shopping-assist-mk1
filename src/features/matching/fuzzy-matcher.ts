@@ -118,11 +118,12 @@ export const fuzzyMatcher: Matcher = {
     const b = readName(candidate);
     if (!a || !b) return { score: 0, differences: [] };
 
+    const similarity = wordSimilarity(a.words, b.words);
     const samePackSize = a.packSize !== null && b.packSize !== null &&
       a.packSize.unit === b.packSize.unit && a.packSize.amount === b.packSize.amount;
     const score =
       WEIGHTS.brand * (a.brand === b.brand ? 1 : 0) +
-      WEIGHTS.name * wordSimilarity(a.words, b.words) +
+      WEIGHTS.name * similarity.dice +
       WEIGHTS.packSize * (samePackSize ? 1 : 0);
 
     const differences: MatchDifference[] = [];
@@ -132,6 +133,10 @@ export const fuzzyMatcher: Matcher = {
     if (a.attributes.join(' ') !== b.attributes.join(' ')) {
       differences.push({ kind: 'attributes', listing: a.attributes, candidate: b.attributes });
     }
+    // A name word the other name has no counterpart for is a flavour or variant until a person says otherwise.
+    if (similarity.unpairedA.length > 0 || similarity.unpairedB.length > 0) {
+      differences.push({ kind: 'words', listing: similarity.unpairedA, candidate: similarity.unpairedB });
+    }
     if (eanDiffers) differences.push({ kind: 'ean' });
     return { score: Math.round(score * 1000) / 1000, differences };
   },
@@ -139,13 +144,16 @@ export const fuzzyMatcher: Matcher = {
 
 /**
  * Order-free Dice similarity of two word lists, where each word pairs with its most alike unused
- * word. Only a name's last word may be a truncated form of the other's (Lidl cuts names short).
- * One name having extra words is common (Jumbo's long names); both having words the other lacks
- * usually means another flavour or variant (`latte caramel` / `latte macchiato`), so it costs more.
+ * word, plus the words that found no partner on each side. Only a name's last word may be a
+ * truncated form of the other's (Lidl cuts names short). Unpaired words cost score (both sides
+ * having some usually means another flavour or variant: `latte caramel` / `latte macchiato`),
+ * and any of them, even on one side only, stops an auto-link (the `words` difference): a long
+ * Jumbo name and a short AH name may be the same good, but a person decides (ADR-0002).
  */
-function wordSimilarity(a: readonly string[], b: readonly string[]): number {
-  if (a.length === 0 && b.length === 0) return 1;
+function wordSimilarity(a: readonly string[], b: readonly string[]) {
+  if (a.length === 0 && b.length === 0) return { dice: 1, unpairedA: [], unpairedB: [] };
   const unused = b.map((word, index) => ({ word, last: index === b.length - 1 }));
+  const unpairedA: string[] = [];
   let total = 0;
   let pairs = 0;
   for (const [i, word] of a.entries()) {
@@ -159,10 +167,16 @@ function wordSimilarity(a: readonly string[], b: readonly string[]): number {
       total += best;
       pairs++;
       unused.splice(bestIndex, 1);
+    } else {
+      unpairedA.push(word);
     }
   }
   const dice = (2 * total) / (a.length + b.length);
-  return pairs < a.length && pairs < b.length ? dice * SUBSTITUTION_PENALTY : dice;
+  return {
+    dice: pairs < a.length && pairs < b.length ? dice * SUBSTITUTION_PENALTY : dice,
+    unpairedA,
+    unpairedB: unused.map((u) => u.word),
+  };
 }
 
 /** 1 for the same word; less for a truncated last word (`langlekker` / `langl`) or a one-letter typo. */

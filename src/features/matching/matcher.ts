@@ -31,6 +31,8 @@ export type MatchDifference =
   | { kind: 'packSize'; listing: string | null; candidate: string | null }
   /** Attributes differ (bio vs not, gezouten vs ongezouten, …). */
   | { kind: 'attributes'; listing: string[]; candidate: string[] }
+  /** Name words one side has no counterpart for on the other: probably a flavour or variant. */
+  | { kind: 'words'; listing: string[]; candidate: string[] }
   /** Both have an EAN and they differ. */
   | { kind: 'ean' };
 

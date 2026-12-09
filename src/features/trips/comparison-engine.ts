@@ -77,6 +77,23 @@ export interface ItemComparison {
   item: EngineItem;
   /** Best first. The chosen Product's options all rank before the fallback Product's. */
   options: Option[];
+  /** Why there are no options, when there are none (see `NotMatchedReason`). */
+  unavailable: Unavailable;
+}
+
+/**
+ * Why an Item is not matched:
+ *   - 'no_listing'      no Store sells it now (or its Product and fallback are both gone);
+ *   - 'excluded_store'  every Store that sells it is excluded for this Trip;
+ *   - 'rejected'        every option was rejected for this Trip;
+ *   - 'store_cap'       a Store that sells it is not one of the Trip's Stores, and the Trip is at the Store cap.
+ */
+export type NotMatchedReason = 'no_listing' | 'excluded_store' | 'rejected' | 'store_cap';
+
+/** Why a compared Item has no options, and the Stores that do sell it despite that. */
+export interface Unavailable {
+  reason: Exclude<NotMatchedReason, 'store_cap'>;
+  soldAt: StoreCode[];
 }
 
 /**
@@ -98,7 +115,7 @@ export type Assignment =
       /** Ways to save on this Item; filled by the `suggest` stage. */
       suggestions: Suggestion[];
     }
-  | { itemId: number; status: 'not_matched' };
+  | { itemId: number; status: 'not_matched'; reason: NotMatchedReason; soldAt: StoreCode[] };
 
 export interface TripPlan {
   /** One per Item, in input order. */
@@ -119,14 +136,36 @@ export function planTrip(input: PlanInput): TripPlan {
     return assignment.status === 'assigned' ? assignment.option : undefined;
   };
 
+  /**
+   * The option the Item would be assigned if its Product were swapped for the one with these
+   * Listings (an accepted Upsize suggestion). Replans the whole Trip with the Trip's exclusions,
+   * rejections and Store cap, so it never proposes a Store the Trip cannot use, and gives up when
+   * the swap would leave another Item that is bought now unbuyable.
+   */
+  const atProduct = (index: number, listings: readonly Listing[]): Option | undefined => {
+    const changed = comparisons.with(index, compare({ ...input.items[index]!, productListings: listings }));
+    const replanned = assignStores(changed, input.rules).assignments;
+    const strands = replanned.some(
+      (a, i) => i !== index && a.status === 'not_matched' && plan.assignments[i]!.status === 'assigned',
+    );
+    const assignment = replanned[index]!;
+    return !strands && assignment.status === 'assigned' && assignment.option.product === 'chosen'
+      ? assignment.option
+      : undefined;
+  };
+
   // Stage 3: each assigned Item's suggestions.
   return {
     assignments: plan.assignments.map((assignment, index) =>
       assignment.status === 'assigned'
         ? {
             ...assignment,
-            suggestions: suggestionsFor(input.items[index]!, assignment.option, offers, (quantity) =>
-              atQuantity(index, quantity),
+            suggestions: suggestionsFor(
+              input.items[index]!,
+              assignment.option,
+              offers,
+              (quantity) => atQuantity(index, quantity),
+              (listings) => atProduct(index, listings),
             ),
           }
         : assignment,
@@ -146,19 +185,35 @@ export function compareItem(
   const rejected = item.rejectedListingIds ?? [];
   const allowed = (listing: Listing) =>
     !rejected.includes(listing.id) && !excludedStores.includes(listing.store.code);
+  const all = [...item.productListings, ...item.fallbackListings];
+  const excluded = all.filter((l) => !rejected.includes(l.id) && excludedStores.includes(l.store.code));
+  const rejectedHere = all.filter((l) => rejected.includes(l.id));
+  const unavailable: Unavailable = excluded.length
+    ? { reason: 'excluded_store', soldAt: storesOf(excluded) }
+    : rejectedHere.length
+      ? { reason: 'rejected', soldAt: storesOf(rejectedHere) }
+      : { reason: 'no_listing', soldAt: [] };
   return {
     item,
     options: [
       ...rank(item, item.productListings.filter(allowed), 'chosen', offers),
       ...rank(item, item.fallbackListings.filter(allowed), 'fallback', offers),
     ],
+    unavailable,
   };
+}
+
+/** The distinct Stores of these Listings, in Store order. */
+function storesOf(listings: readonly Listing[]): StoreCode[] {
+  return STORE_CODES.filter((code) => listings.some((l) => l.store.code === code));
 }
 
 /**
  * Picks the Trip's Stores, then assigns each Item within them (#18).
  *
- * 1. Stores forced by Store brand items are in the Trip first; they count toward the Store cap.
+ * 1. Stores forced by Store brand items are in the Trip first, in List order (the order the Items
+ *    were added), and count toward the Store cap. A Store brand item whose Store no longer fits
+ *    under the cap is not matched (reason 'store_cap'): the cap is never exceeded.
  * 2. While the Trip has fewer Stores than the cap, the Store that adds the most value joins it:
  *    first the one that lets the most still-unbuyable Items be bought, then the one with the
  *    largest total saving, counting only Items whose saving there is at least the move threshold.
@@ -171,7 +226,8 @@ export function compareItem(
 export function assignStores(comparisons: readonly ItemComparison[], rules: StoreRules): TripPlan {
   const tripStores = new Set<StoreCode>();
   for (const { item, options } of comparisons) {
-    if (item.kind === 'store_brand' && options[0]) tripStores.add(options[0].listing.store.code);
+    const store = item.kind === 'store_brand' ? options[0]?.listing.store.code : undefined;
+    if (store && tripStores.size < rules.storeCap) tripStores.add(store);
   }
 
   while (tripStores.size < rules.storeCap) {
@@ -181,9 +237,13 @@ export function assignStores(comparisons: readonly ItemComparison[], rules: Stor
   }
 
   return {
-    assignments: comparisons.map(({ item, options }): Assignment => {
+    assignments: comparisons.map(({ item, options, unavailable }): Assignment => {
       const option = bestAt(options, tripStores);
-      if (!option) return { itemId: item.itemId, status: 'not_matched' };
+      if (!option) {
+        return options.length > 0
+          ? { itemId: item.itemId, status: 'not_matched', reason: 'store_cap', soldAt: storesOf(options.map((o) => o.listing)) }
+          : { itemId: item.itemId, status: 'not_matched', ...unavailable };
+      }
       return {
         itemId: item.itemId,
         status: 'assigned',

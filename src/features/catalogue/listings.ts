@@ -1,7 +1,7 @@
 /** Persistence for Listings. Other features read Listings through this module, not raw SQL. */
 import type { Database } from '../../db/database.ts';
 import type { SourceListing } from '../../price-sources/price-source.ts';
-import type { StoreCode } from '../../stores.ts';
+import { STORE_CODES, type StoreCode } from '../../stores.ts';
 import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
 
@@ -69,6 +69,19 @@ export function upsertListing(db: Database, source: SourceListing, seenAt: Date)
   );
 }
 
+/** Puts the Listing on a Product (Matching, #14: a Listing belongs to exactly one Product). */
+export function setListingProduct(db: Database, listingId: number, productId: number): void {
+  db.prepare('UPDATE listings SET product_id = ? WHERE id = ?').run(productId, listingId);
+}
+
+/** The id of the Listing a Store knows by this id, or undefined when the catalogue lacks it. */
+export function findListingIdByStoreId(db: Database, store: StoreCode, storeListingId: string): number | undefined {
+  const row = db.prepare('SELECT id FROM listings WHERE store = ? AND store_listing_id = ?').get(store, storeListingId) as
+    | { id: number }
+    | undefined;
+  return row?.id;
+}
+
 export function countListings(db: Database): number {
   return Number(db.prepare('SELECT COUNT(*) AS n FROM listings').get()?.n);
 }
@@ -125,6 +138,12 @@ export function toListing(row: ListingRow): Listing {
 
 function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/** The Stores in scope with their display names, in Store order. The `stores` table belongs to this module. */
+export function allStores(db: Database): Array<{ code: StoreCode; name: string }> {
+  const rows = db.prepare('SELECT code, name FROM stores').all() as Array<{ code: StoreCode; name: string }>;
+  return STORE_CODES.flatMap((code) => rows.filter((row) => row.code === code));
 }
 
 /** The Listing with this id, or undefined if there is none. */

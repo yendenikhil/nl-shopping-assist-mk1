@@ -105,7 +105,7 @@ describe('Rejecting an option', () => {
       res = (await api.post(`/api/trips/${trip.id}/items/${pindakaasId}/rejections`, { listingId: option.listingId }))
         .body;
     }
-    expect(res.notMatched).toEqual([expect.objectContaining({ itemId: pindakaasId })]);
+    expect(res.notMatched).toEqual([expect.objectContaining({ itemId: pindakaasId, reason: 'rejected' })]);
   });
 
   it('is kept when the Trip is confirmed', async () => {
@@ -137,6 +137,19 @@ describe('Rejecting an option', () => {
 });
 
 describe('Excluding a Store', () => {
+  it('says an Item is not matched because its only Store is excluded', async () => {
+    const api = createTestApp({ listings: [hagel('dirk', 289)] });
+    await api.post('/api/catalogue/import');
+    const itemId = await addToList(api, 'hagelslag');
+    const trip = (await api.post('/api/trips')).body;
+
+    const res = await api.post(`/api/trips/${trip.id}/excluded-stores`, { store: 'dirk' });
+
+    expect(res.body.notMatched).toEqual([
+      expect.objectContaining({ itemId, reason: 'excluded_store', soldAt: [{ code: 'dirk', name: 'Dirk' }] }),
+    ]);
+  });
+
   it('recalculates every Item without it', async () => {
     const { api, pindakaasId, hagelId } = await aShopperWithList();
     const trip = (await api.post('/api/trips')).body;
@@ -190,6 +203,7 @@ describe('Rejections and exclusions belong to one Trip', () => {
     });
     await api.post(`/api/trips/${first.id}/excluded-stores`, { store: 'dirk' });
     await api.post(`/api/trips/${first.id}/confirm`);
+    await api.post(`/api/trips/${first.id}/close`);
 
     const next = (await api.post('/api/trips')).body;
 

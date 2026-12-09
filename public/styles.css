@@ -147,7 +147,7 @@ main {
   font-style: italic;
 }
 
-/* Validation: normal or on Offer, judged against Price history (#29). */
+/* Validation: Usual price or On Offer, judged against Price history (#29). */
 .price-status {
   display: block;
   color: var(--muted);

@@ -5,6 +5,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import type { ListingRef, LoyaltyCard, OfferMechanism, SourceOffer } from '../../price-sources/price-source.ts';
+import { findListingIdByStoreId } from '../catalogue/listings.ts';
 import { householdDay } from '../catalogue/price-history.ts';
 
 /** An Offer on a Listing we know. */
@@ -27,29 +28,32 @@ export function replaceOffers(
   offers: readonly SourceOffer[],
   fetchedAt: Date,
 ): number {
-  const remove = db.prepare(
-    'DELETE FROM offers WHERE listing_id = (SELECT id FROM listings WHERE store = ? AND store_listing_id = ?)',
-  );
-  for (const ref of refreshed) remove.run(ref.store, ref.storeListingId);
-  for (const offer of offers) remove.run(offer.listing.store, offer.listing.storeListingId);
+  const remove = db.prepare('DELETE FROM offers WHERE listing_id = ?');
+  const forget = (ref: ListingRef) => {
+    const listingId = findListingIdByStoreId(db, ref.store, ref.storeListingId);
+    if (listingId !== undefined) remove.run(listingId);
+  };
+  for (const ref of refreshed) forget(ref);
+  for (const offer of offers) forget(offer.listing);
 
   const insert = db.prepare(
     `INSERT INTO offers (listing_id, mechanism, description, valid_from, valid_until, loyalty_card, fetched_at)
-     SELECT id, ?, ?, ?, ?, ?, ? FROM listings WHERE store = ? AND store_listing_id = ?`,
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   let stored = 0;
   for (const offer of offers) {
-    const { changes } = insert.run(
+    const listingId = findListingIdByStoreId(db, offer.listing.store, offer.listing.storeListingId);
+    if (listingId === undefined) continue;
+    insert.run(
+      listingId,
       JSON.stringify(offer.mechanism),
       offer.description,
       offer.validFrom,
       offer.validUntil,
       offer.loyaltyCard,
       fetchedAt.toISOString(),
-      offer.listing.store,
-      offer.listing.storeListingId,
     );
-    stored += Number(changes);
+    stored += 1;
   }
   return stored;
 }

@@ -6,11 +6,12 @@ import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
-import { rejectedSuggestions } from './rejected-suggestions.ts';
+import { carryRejectedSuggestions, rejectedSuggestions } from './rejected-suggestions.ts';
 
 /**
- * A Product as an Item refers to it. Until Matching introduces Products, the Listing the
- * shopper picked stands in for its Product, so `listingId` identifies it.
+ * A Product as an Item refers to it: the Listing the shopper picked, which `listingId`
+ * identifies. Its Product (GLOSSARY) is that Listing's `productId` (Matching links Listings into
+ * Products), so other Stores' Listings of it are found through that.
  */
 export interface ProductRef {
   listingId: number;
@@ -56,6 +57,11 @@ export interface StoreBrandItem {
 /** Discriminated on `kind`. */
 export type Item = ProductItem | StoreBrandItem;
 export type ItemKind = Item['kind'];
+
+/** The Listing the Item was picked as: a Product item's chosen Listing, or a Store brand item's own. */
+export function chosenListing(item: Item): ProductRef {
+  return item.kind === 'store_brand' ? item.listing : item.product;
+}
 
 export const MAX_QUANTITY = 99;
 
@@ -181,6 +187,7 @@ export function swapProduct(db: Database, clock: Clock, itemId: number, listingI
     const twin = db
       .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND listing_id = ? AND id != ?')
       .get(listingId, itemId) as { id: number; quantity: number } | undefined;
+    carryRejectedSuggestions(db, clock, itemId, twin?.id ?? itemId);
     if (twin) {
       removeItem(db, clock, itemId);
       return setQuantity(db, twin.id, Math.min(twin.quantity + item.quantity, MAX_QUANTITY));
@@ -271,4 +278,10 @@ export function householdListingIds(db: Database): number[] {
     )
     .all() as unknown as Array<{ id: number }>;
   return rows.map((row) => row.id);
+}
+
+/** The id of every Listing that has ever been an Item's Product, including removed and bought Items. */
+export function everAddedListingIds(db: Database): Set<number> {
+  const rows = db.prepare('SELECT DISTINCT listing_id FROM items').all() as unknown as Array<{ listing_id: number }>;
+  return new Set(rows.map((r) => r.listing_id));
 }
