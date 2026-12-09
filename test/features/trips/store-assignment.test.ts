@@ -85,3 +85,88 @@ describe('Store assignment: the move threshold', () => {
     expect(storesOf(trip)).toEqual({ 'Old Amsterdam plakken': 'ah', 'Campina Halfvolle melk': 'jumbo' });
   });
 });
+
+describe('Store assignment: the Store cap', () => {
+  // Each is cheapest at a different Store, by well over the move threshold.
+  const koffie = aProductAt('Douwe Egberts Aroma rood', '500 g', { ah: 500, jumbo: 300, lidl: 600 });
+  const thee = aProductAt('Pickwick Engelse melange', '20 stuks', { ah: 300, jumbo: 300, lidl: 100 });
+  const pasta = aProductAt('Barilla Spaghetti n5', '500 g', { ah: 100, jumbo: 200, lidl: 200 });
+  const hagelslagOnlyAtVomar = aListing({ store: 'vomar', name: 'De Ruijter Hagelslag puur', priceCents: 299, sizeText: '390 g' });
+
+  async function shopperWithThreeItems(): Promise<Api> {
+    const api = await aShopper([...koffie, ...thee, ...pasta]);
+    await addToList(api, 'aroma rood');
+    await addToList(api, 'engelse melange');
+    await addToList(api, 'spaghetti');
+    return api;
+  }
+
+  it('never uses a 3rd Store with a cap of 2, even when it would save more', async () => {
+    const api = await shopperWithThreeItems();
+
+    const trip = (await api.post('/api/trips')).body;
+
+    expect(storesOf(trip)).toEqual({
+      'Douwe Egberts Aroma rood': 'jumbo',
+      'Pickwick Engelse melange': 'lidl',
+      'Barilla Spaghetti n5': 'jumbo',
+    });
+    expect(itemNamed(trip, 'Barilla Spaghetti n5')).toMatchObject({ reason: 'store_cap', best: { effectivePriceCents: 200 } });
+  });
+
+  it('uses the Store cap from the settings', async () => {
+    const api = await shopperWithThreeItems();
+
+    await api.patch('/api/settings', { storeCap: 3 });
+    const threeStores = (await api.post('/api/trips')).body;
+    expect(new Set(Object.values(storesOf(threeStores)))).toEqual(new Set(['ah', 'jumbo', 'lidl']));
+
+    await api.patch('/api/settings', { storeCap: 1 });
+    const oneStore = (await api.post('/api/trips')).body;
+    expect(new Set(Object.values(storesOf(oneStore)))).toEqual(new Set(['jumbo']));
+  });
+
+  it("counts a Store brand item's Store toward the cap", async () => {
+    const pindakaas = aListing({ store: 'ah', name: 'AH Pindakaas', priceCents: 189, sizeText: '600 g' });
+    const api = await aShopper([pindakaas, ...koffie, ...thee]);
+    await addToList(api, 'pindakaas');
+    await addToList(api, 'aroma rood');
+    await addToList(api, 'engelse melange');
+
+    const trip = (await api.post('/api/trips')).body;
+
+    expect(storesOf(trip)).toEqual({
+      'AH Pindakaas': 'ah',
+      'Douwe Egberts Aroma rood': 'jumbo',
+      'Pickwick Engelse melange': 'ah',
+    });
+    expect(itemNamed(trip, 'AH Pindakaas').reason).toBe('store_brand');
+    expect(itemNamed(trip, 'Pickwick Engelse melange').reason).toBe('store_cap');
+  });
+
+  it('picks Stores so every Item can still be bought, when the cap allows', async () => {
+    const api = await aShopper([hagelslagOnlyAtVomar, ...koffie, ...thee]);
+    await addToList(api, 'hagelslag');
+    await addToList(api, 'aroma rood');
+    await addToList(api, 'engelse melange');
+
+    const trip = (await api.post('/api/trips')).body;
+
+    expect(trip.notMatched).toEqual([]);
+    expect(storesOf(trip)['De Ruijter Hagelslag puur']).toBe('vomar');
+    expect(new Set(Object.values(storesOf(trip))).size).toBe(2);
+  });
+
+  it('leaves an Item not matched when only a Store beyond the cap sells it', async () => {
+    const api = await aShopper([hagelslagOnlyAtVomar, ...koffie, ...thee]);
+    await addToList(api, 'hagelslag');
+    await addToList(api, 'aroma rood');
+    await addToList(api, 'engelse melange');
+    await api.patch('/api/settings', { storeCap: 1 });
+
+    const trip = (await api.post('/api/trips')).body;
+
+    expect(new Set(Object.values(storesOf(trip)))).toEqual(new Set(['jumbo']));
+    expect(trip.notMatched.map((i: { name: string }) => i.name)).toEqual(['De Ruijter Hagelslag puur']);
+  });
+});
