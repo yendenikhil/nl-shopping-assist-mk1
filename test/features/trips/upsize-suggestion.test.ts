@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import type { SourceListing } from '../../../src/price-sources/price-source.ts';
+import { aListing } from '../../support/fake-price-source.ts';
+import { createTestApp } from '../../support/test-app.ts';
+
+/** 250 g at €3.55: €14.20 per kg. */
+const boter250 = aListing({ store: 'dirk', storeListingId: 'boter-250', name: 'Campina Botergoud gezouten', priceCents: 355, sizeText: '250 g' });
+/** The same good in a 500 g pack, at a price per kg that `cents` sets. */
+const boter500 = (priceCents: number, store: SourceListing['store'] = 'dirk') =>
+  aListing({ store, storeListingId: 'boter-500', name: 'Campina Botergoud gezouten', priceCents, sizeText: '500 g' });
+
+type Api = ReturnType<typeof createTestApp>;
+
+async function aShopper(listings: SourceListing[]): Promise<Api> {
+  const api = createTestApp({ listings });
+  await api.post('/api/catalogue/import');
+  return api;
+}
+
+/** Puts the 250 g pack on the List and validates it. */
+async function validateBoter(api: Api, quantity = 1) {
+  const res = await api.get('/api/search?q=botergoud');
+  const small = (res.body.results as Array<{ id: number; sizeText: string }>).find((r) => r.sizeText === '250 g')!;
+  const added = await api.post('/api/list/items', { listingId: small.id, quantity });
+  const trip = await api.post('/api/trips');
+  return { itemId: added.body.id as number, trip: trip.body };
+}
+
+describe('Upsize suggestion', () => {
+  it('proposes a 500 g pack that is 20% cheaper per kg', async () => {
+    // €5.68 for 500 g is €11.36 per kg: 20% lower, and €1.42 less than two 250 g packs' worth.
+    const api = await aShopper([boter250, boter500(568)]);
+    const { itemId, trip } = await validateBoter(api);
+
+    const [item] = trip.items;
+    expect(item).toMatchObject({ itemId, best: { name: 'Campina Botergoud gezouten', priceCents: 355 } });
+    expect(item.suggestions).toEqual([
+      expect.objectContaining({
+        kind: 'upsize',
+        option: expect.objectContaining({
+          store: { code: 'dirk', name: 'Dirk' },
+          packSize: expect.objectContaining({ amount: 500, unit: 'g' }),
+          unitPrice: { cents: 1136, per: 'kg' },
+          priceCents: 568,
+        }),
+        savingsCents: 142,
+      }),
+    ]);
+  });
+
+  it('does not propose a larger pack only 10% cheaper per kg', async () => {
+    // €6.39 for 500 g is €12.78 per kg: 10% lower (it would still save €0.71).
+    const api = await aShopper([boter250, boter500(639)]);
+    const { trip } = await validateBoter(api);
+    expect(trip.items[0].suggestions).toEqual([]);
+  });
+
+  it('does not propose a larger pack that saves less than €0.50', async () => {
+    const small = aListing({ store: 'ah', storeListingId: 'pesto-100', name: 'Grand Italia Pesto', priceCents: 100, sizeText: '100 g' });
+    const large = aListing({ store: 'ah', storeListingId: 'pesto-200', name: 'Grand Italia Pesto', priceCents: 160, sizeText: '200 g' });
+    const api = await aShopper([small, large]);
+    const res = await api.get('/api/search?q=pesto');
+    const smallId = res.body.results.find((r: { sizeText: string }) => r.sizeText === '100 g').id;
+    await api.post('/api/list/items', { listingId: smallId });
+
+    const trip = await api.post('/api/trips');
+    // 20% cheaper per kg, but only €0.40 less than two 100 g jars.
+    expect(trip.body.items[0].suggestions).toEqual([]);
+  });
+
+  it('does not propose a different good in a larger pack', async () => {
+    const ongezouten = aListing({ store: 'dirk', storeListingId: 'ongezouten-500', name: 'Campina Botergoud ongezouten', priceCents: 450, sizeText: '500 g' });
+    const api = await aShopper([boter250, ongezouten]);
+    const { trip } = await validateBoter(api);
+    expect(trip.items[0].suggestions).toEqual([]);
+  });
+});

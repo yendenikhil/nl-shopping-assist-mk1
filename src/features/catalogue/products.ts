@@ -28,3 +28,23 @@ export function isSoldNow(db: Database, listing: Listing): boolean {
   const latestImport = latestBaselineImportAt(db);
   return latestImport === undefined || listing.updatedAt >= latestImport;
 }
+
+/** The Listings of this Product at every Store that sells it now. */
+export function listingsOfProduct(db: Database, productId: number): Listing[] {
+  return findListingsOfProducts(db, [productId]).filter((l) => isSoldNow(db, l));
+}
+
+/**
+ * Listings, sold now, of the other Products that are the same good as this one in another Pack
+ * size: Products sharing its `good_key` (brand, name words and attributes, without the Pack size).
+ * Upsize suggestions (#20) look for a larger Pack size among them.
+ */
+export function otherPackSizeListings(db: Database, productId: number): Listing[] {
+  const others = db
+    .prepare(
+      `SELECT other.id FROM products p JOIN products other ON other.good_key = p.good_key AND other.id != p.id
+       WHERE p.id = ? ORDER BY other.id`,
+    )
+    .all(productId) as Array<{ id: number }>;
+  return findListingsOfProducts(db, others.map((p) => p.id)).filter((l) => isSoldNow(db, l));
+}
