@@ -40,5 +40,5 @@ Remove `new JumboConnector()` from `connectors` in `productionDeps()` (`src/conf
 ## Consequences
 
 - Jumbo Offers and live prices depend on an undocumented web API, and on the `master` client version header staying accepted. It may break at any time; the health check is how we find out.
-- Promotions marked "Alleen online" are not Offers (they do not apply in the shop), nor are delivery deals.
+- Promotions marked "Alleen online" are not Offers (they do not apply in the shop), nor are delivery deals. Folder promotions marked "Alleen in de slijterij" are left out too: they apply in a separate liquor shop, as AH's Gall & Gall does (#59).
 - ADR-0001's no-bot-protection rule still holds for every other Store.

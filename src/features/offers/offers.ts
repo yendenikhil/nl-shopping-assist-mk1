@@ -5,7 +5,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import type { ListingRef, LoyaltyCard, OfferMechanism, SourceOffer } from '../../price-sources/price-source.ts';
-import { findListingIdByStoreId } from '../catalogue/listings.ts';
+import { findListingById, findListingIdByStoreId } from '../catalogue/listings.ts';
 import { householdDay } from '../catalogue/price-history.ts';
 
 /** An Offer on a Listing we know. */
@@ -79,14 +79,15 @@ export function runningOffers(db: Database, now: Date): Offer[] {
   const today = householdDay(now);
   const rows = db
     .prepare(
-      `SELECT o.listing_id, o.source, o.mechanism, o.description, o.valid_from, o.valid_until, o.loyalty_card, l.price_cents
-       FROM offers o JOIN listings l ON l.id = o.listing_id
-       WHERE o.valid_from <= ? AND o.valid_until >= ?
-       ORDER BY o.listing_id, o.id`,
+      `SELECT listing_id, source, mechanism, description, valid_from, valid_until, loyalty_card
+       FROM offers
+       WHERE listing_id IS NOT NULL AND valid_from <= ? AND valid_until >= ?
+       ORDER BY listing_id, id`,
     )
     .all(today, today) as unknown as OfferRow[];
   const offers = rows.flatMap((row) => {
-    const mechanism = row.mechanism === null ? mechanismFromText(row.description, row.price_cents) : (JSON.parse(row.mechanism) as OfferMechanism);
+    const mechanism =
+      row.mechanism !== null ? (JSON.parse(row.mechanism) as OfferMechanism) : mechanismFromListingPrice(db, row.listing_id, row.description);
     if (!mechanism) return [];
     const offer: Offer = {
       listingId: row.listing_id,
@@ -107,6 +108,12 @@ export function runningOffers(db: Database, now: Date): Offer[] {
   return offers.filter((o) => o.source === 'listing' || !ofListing.some((l) => sameTerms(l, o.offer))).map((o) => o.offer);
 }
 
+/** A folder text with no mechanism, read against the Listing's current price (see `mechanismFromText`). */
+function mechanismFromListingPrice(db: Database, listingId: number, text: string): OfferMechanism | undefined {
+  const listing = findListingById(db, listingId);
+  return listing ? mechanismFromText(text, listing.priceCents) : undefined;
+}
+
 /** "25% korting" or "4,00 korting" on a Listing priced `priceCents`: one item then costs the reduced price. */
 function mechanismFromText(text: string, priceCents: number): OfferMechanism | undefined {
   const percent = /^(\d+)\s*%\s*korting$/i.exec(text.trim());
@@ -119,13 +126,15 @@ function mechanismFromText(text: string, priceCents: number): OfferMechanism | u
   return reduced !== undefined && reduced > 0 && reduced < priceCents ? { kind: 'straight_price', priceCents: reduced } : undefined;
 }
 
+/** Where an `offers` row came from: a Listing's own refresh, or a Store's Offer folder. */
+export type OfferSource = 'listing' | 'folder';
+
 interface OfferRow {
   listing_id: number;
-  source: 'listing' | 'folder';
+  source: OfferSource;
   mechanism: string | null;
   description: string;
   valid_from: string;
   valid_until: string;
   loyalty_card: LoyaltyCard | null;
-  price_cents: number;
 }

@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './live-refresh.ts';
 import { listPurchases } from './purchases.ts';
+import { openTripId } from './open-trip.ts';
 import { backToDraft, closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError } from './shopping.ts';
 import {
   acceptSuggestion,
@@ -12,7 +13,6 @@ import {
   includeStore,
   InvalidTripChoiceError,
   latestTrip,
-  openTripId,
   validateList,
   NothingPickedError,
   recheckTrip,

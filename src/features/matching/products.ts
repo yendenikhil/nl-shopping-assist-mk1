@@ -34,6 +34,13 @@ interface ProductInMemory {
   stores: Set<StoreCode>;
 }
 
+/** A new, empty Product; Matching is the only area that creates Products. Returns its id. */
+export function createProduct(db: Database, brand: string, goodKey: string, createdAt: string): number {
+  return Number(
+    db.prepare('INSERT INTO products (brand, good_key, created_at) VALUES (?, ?, ?)').run(brand, goodKey, createdAt).lastInsertRowid,
+  );
+}
+
 export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher = fuzzyMatcher): MatchingResult {
   const createdAt = now.toISOString();
   const result: MatchingResult = { linked: 0, products: 0, pending: 0 };
@@ -73,7 +80,6 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
   const unmatched = db
     .prepare('SELECT id, store, name, size_text, ean FROM listings WHERE product_id IS NULL ORDER BY id')
     .all() as unknown as ListingRow[];
-  const insertProduct = db.prepare('INSERT INTO products (brand, good_key, created_at) VALUES (?, ?, ?)');
   const insertMatch = db.prepare(
     `INSERT INTO matches (listing_id, product_id, status, score, differences, created_at)
      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (listing_id, product_id) DO NOTHING`,
@@ -106,7 +112,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
       continue;
     }
 
-    const productId = Number(insertProduct.run(features.brand, features.goodKey, createdAt).lastInsertRowid);
+    const productId = createProduct(db, features.brand, features.goodKey, createdAt);
     setListingProduct(db, listing.id, productId);
     remember({ id: productId, listings: [], stores: new Set() }, listing, features.brand);
     result.products++;

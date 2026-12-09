@@ -164,7 +164,7 @@ describe('Closing a Trip', () => {
     expect(listItemIds(await api.get('/api/list'))).toEqual([]);
   });
 
-  it('keeps the quantity of a ticked Item, and what more was put on the List during the Trip', async () => {
+  it('keeps the quantity of a ticked Item, and Picks what more was put on the List during the Trip', async () => {
     const api = await aShopper();
     const boterId = await addToList(api, 'botergoud', 2);
     const melkId = await addToList(api, 'halfvolle', 3);
@@ -176,7 +176,7 @@ describe('Closing a Trip', () => {
     await api.post(`/api/trips/${tripId}/close`);
 
     expect((await api.get('/api/list')).body.items).toEqual([
-      expect.objectContaining({ id: boterId, quantity: 1, picked: false }),
+      expect.objectContaining({ id: boterId, quantity: 1, picked: true }),
       expect.objectContaining({ id: melkId, quantity: 3, picked: false }),
     ]);
   });

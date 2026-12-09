@@ -7,6 +7,7 @@
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
 import { listItems } from '../list/running-list.ts';
+import { listPurchases } from '../trips/purchases.ts';
 import type { MatchDifference } from './matcher.ts';
 
 export interface PendingMatch {
@@ -233,18 +234,15 @@ interface MatchRow {
 }
 
 /**
- * The Products the shopper uses: on the List, or ever bought (a ticked Item of a Trip). Read straight
- * from `trip_items`: Matching must not depend on Trips.
+ * The Products the shopper uses: on the List, or bought (a purchase of a closed Trip). A Product
+ * ticked on the open Trip is still on the List, since the List keeps its Items.
  */
 function productIdsInUse(db: Database): number[] {
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT l.product_id FROM listings l
-       WHERE l.product_id IS NOT NULL AND l.id IN (
-         SELECT listing_id FROM trip_items WHERE ticked_at IS NOT NULL AND listing_id IS NOT NULL)`,
-    )
-    .all() as Array<{ product_id: number }>;
-  return [...new Set([...productIdsOnList(db), ...rows.map((r) => r.product_id)])];
+  const bought = listPurchases(db).flatMap((purchase) => {
+    const productId = findListingById(db, purchase.listingId)?.productId;
+    return productId === null || productId === undefined ? [] : [productId];
+  });
+  return [...new Set([...productIdsOnList(db), ...bought])];
 }
 
 /** Products of the Items on the List, chosen and fallback. */

@@ -102,7 +102,7 @@ export class JumboConnector implements Connector {
   }
 
   private searchProducts(searchTerms: string): Promise<JumboParsed> {
-    return this.post(SEARCH_QUERY, { input: { searchType: 'keyword', searchTerms, offSet: 0 } });
+    return this.post(SEARCH_QUERY, { input: { searchType: 'keyword', searchTerms, offSet: 0 } }, parseJumboProducts);
   }
 
   /** Listings and Offers for these skus, keeping only the ones asked for. */
@@ -114,18 +114,15 @@ export class JumboConnector implements Connector {
       const declarations = batch.map((_, n) => `$s${n}: String!`).join(', ');
       const fields = batch.map((_, n) => `p${n}: product(sku: $s${n}) { ${PRODUCT_FIELDS} }`).join('\n  ');
       const variables = Object.fromEntries(batch.map((sku, n) => [`s${n}`, sku]));
-      const parsed = await this.post(`query Products(${declarations}) {\n  ${fields}\n}`, variables);
+      const parsed = await this.post(`query Products(${declarations}) {\n  ${fields}\n}`, variables, parseJumboProducts);
       result.listings.push(...parsed.listings.filter((l) => wanted.has(l.storeListingId)));
       result.offers.push(...parsed.offers.filter((o) => wanted.has(o.listing.storeListingId)));
     }
     return result;
   }
 
-  private async post<T = JumboParsed>(
-    query: string,
-    variables: Record<string, unknown>,
-    parse: (json: string) => T = parseJumboProducts as unknown as (json: string) => T,
-  ): Promise<T> {
+  /** One GraphQL request; `parse` reads the answer (products or the folder). */
+  private async post<T>(query: string, variables: Record<string, unknown>, parse: (json: string) => T): Promise<T> {
     const res = await this.http.request(ENDPOINT, {
       method: 'POST',
       headers: JUMBO_HEADERS,

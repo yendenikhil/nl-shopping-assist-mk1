@@ -25,21 +25,6 @@ export function offerRoutes(deps: AppDeps): Hono {
   });
 
   /**
-   * The Offer folders' Offers running today, whatever the household buys: GET /api/offers/folder.
-   * `listingId` is the Listing the Offer is on; null for a product the catalogue lacks (it attaches
-   * once the catalogue has it) and for a group Offer (browsing only). `mechanism` is null when the
-   * Store's text is not one.
-   */
-  routes.get('/offers/folder', (c) => {
-    const stores = new Map(allStores(deps.db).map((store) => [store.code, store]));
-    const offers = runningFolder(deps.db, deps.clock.now()).flatMap(({ store, ...offer }) => {
-      const known = stores.get(store);
-      return known ? [{ store: { code: known.code, name: known.name }, ...offer }] : [];
-    });
-    return c.json({ offers });
-  });
-
-  /**
    * This week's Offers, the Offers tab: GET /api/offers/this-week?q= -> { stores: [{ store: { code,
    * name, url }, offers }] }. The folder Offers running today by Store (Stores without a match are
    * left out), searched by name (the Offer's, or its Listing's; case and accents ignored).

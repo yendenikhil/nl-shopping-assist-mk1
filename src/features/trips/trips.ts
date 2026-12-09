@@ -29,6 +29,7 @@ import {
   planTrip,
 } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
+import { openTripId } from './open-trip.ts';
 import { type PriceStatus, priceStatus } from './price-status.ts';
 import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
 
@@ -752,13 +753,6 @@ function sum(values: readonly number[]): number {
 }
 
 /** The id of the open Trip (draft or confirmed, not closed), if there is one: there is at most one. */
-export function openTripId(db: Database): number | undefined {
-  const row = db.prepare("SELECT id FROM trips WHERE status IN ('draft', 'confirmed') ORDER BY id DESC LIMIT 1").get() as
-    | { id: number }
-    | undefined;
-  return row?.id;
-}
-
 /** How the List now differs from an open confirmed Trip, for extending it (#34). */
 interface TripChanges {
   /** Unticked Trip Items whose List quantity is not the one the Trip took. */

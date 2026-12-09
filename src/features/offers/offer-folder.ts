@@ -51,16 +51,18 @@ export function replaceFolder(db: Database, store: StoreCode, offers: readonly F
 
 /** Gives every folder Offer without a Listing the Listing its Store id now names, if the catalogue has it. */
 export function attachFolderOffers(db: Database): number {
-  const pending = db
-    .prepare(
-      `SELECT o.id, l.id AS listing_id
-       FROM offers o JOIN listings l ON l.store = o.store AND l.store_listing_id = o.store_listing_id
-       WHERE o.listing_id IS NULL`,
-    )
-    .all() as unknown as Array<{ id: number; listing_id: number }>;
+  const unattached = db
+    .prepare('SELECT id, store, store_listing_id FROM offers WHERE listing_id IS NULL AND store_listing_id IS NOT NULL')
+    .all() as unknown as Array<{ id: number; store: StoreCode; store_listing_id: string }>;
   const attach = db.prepare('UPDATE offers SET listing_id = ? WHERE id = ?');
-  for (const row of pending) attach.run(row.listing_id, row.id);
-  return pending.length;
+  let attached = 0;
+  for (const row of unattached) {
+    const listingId = findListingIdByStoreId(db, row.store, row.store_listing_id);
+    if (listingId === undefined) continue;
+    attach.run(listingId, row.id);
+    attached += 1;
+  }
+  return attached;
 }
 
 /** An Offer of a Store's folder, with its Listing when the catalogue has the product. */

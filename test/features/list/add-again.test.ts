@@ -114,4 +114,18 @@ describe('Adding a Product already on the List', () => {
     expect(onStoreList?.quantity).toBe(3);
     expect((await listItems(api)).find((item) => item.id === id)).toMatchObject({ picked: false, quantity: 3 });
   });
+
+  it('already ticked on the Trip: the one more is Picked for the next Trip when the Trip closes', async () => {
+    const api = await aShopper();
+    const melk = await listingId(api, 'ah', 'Campina Halfvolle melk');
+    const { id } = (await api.post('/api/list/items', { listingId: melk })).body;
+    const trip = (await api.post('/api/trips')).body as { id: number };
+    await api.post(`/api/trips/${trip.id}/confirm`);
+    expect((await api.patch(`/api/trips/${trip.id}/items/${id}`, { ticked: true })).status).toBe(200);
+
+    await api.post('/api/list/items', { listingId: melk });
+    expect((await api.post(`/api/trips/${trip.id}/close`)).status).toBe(200);
+
+    expect(await listItems(api)).toEqual([expect.objectContaining({ id, picked: true, quantity: 1 })]);
+  });
 });

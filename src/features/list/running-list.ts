@@ -5,6 +5,8 @@
 import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
+import { listingsOfProduct } from '../catalogue/products.ts';
+import { itemIdsOnOpenTrip } from '../trips/open-trip.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { carryRejectedSuggestions, rejectedSuggestions } from './rejected-suggestions.ts';
 
@@ -80,9 +82,6 @@ export class UnknownItemError extends Error {}
 /** The Item is on the open Trip, so it cannot be Picked until it is off the Trip. */
 export class ItemOnTripError extends Error {}
 
-const ON_OPEN_TRIP = `EXISTS (SELECT 1 FROM trip_items ti JOIN trips t ON t.id = ti.trip_id
-  WHERE ti.item_id = items.id AND t.status IN ('draft', 'confirmed'))`;
-
 interface ItemRow {
   id: number;
   kind: ItemKind;
@@ -90,11 +89,10 @@ interface ItemRow {
   fallback_listing_id: number | null;
   quantity: number;
   picked: number;
-  on_trip: number;
   added_at: string;
 }
 
-const ITEM_COLUMNS = `id, kind, listing_id, fallback_listing_id, quantity, picked, added_at, ${ON_OPEN_TRIP} AS on_trip`;
+const ITEM_COLUMNS = 'id, kind, listing_id, fallback_listing_id, quantity, picked, added_at';
 
 /** The Items on the List, oldest first. */
 export function listItems(db: Database): Item[] {
@@ -146,15 +144,17 @@ export function addItem(
  * whose chosen Product is `productId` (another Store's Listing of it).
  */
 function itemOnListFor(db: Database, listingId: number, productId: number | null): Item | undefined {
-  const row = db
-    .prepare(
-      `SELECT i.id FROM items i JOIN listings l ON l.id = i.listing_id
-       WHERE i.removed_at IS NULL
-         AND (i.listing_id = ? OR (i.kind = 'product' AND ? IS NOT NULL AND l.product_id = ?))
-       ORDER BY i.listing_id = ? DESC, i.id
-       LIMIT 1`,
-    )
-    .get(listingId, productId, productId, listingId) as { id: number } | undefined;
+  const sameProduct = productId === null ? [] : listingsOfProduct(db, productId).map((l) => l.id).filter((id) => id !== listingId);
+  const onList = (ids: readonly number[], kind?: ItemKind) =>
+    ids.length === 0
+      ? undefined
+      : (db
+          .prepare(
+            `SELECT id FROM items WHERE removed_at IS NULL AND listing_id IN (${ids.map(() => '?').join(', ')})
+             ${kind ? 'AND kind = ?' : ''} ORDER BY id LIMIT 1`,
+          )
+          .get(...ids, ...(kind ? [kind] : [])) as { id: number } | undefined);
+  const row = onList([listingId]) ?? onList(sameProduct, 'product');
   return row ? getItem(db, row.id) : undefined;
 }
 
@@ -251,8 +251,10 @@ export function setPicked(db: Database, itemId: number, picked: boolean): Item {
 
 /** Check all / none: picks or unpicks every Item on the List; Items on the open Trip are never picked. */
 export function setAllPicked(db: Database, picked: boolean): void {
-  db.prepare(`UPDATE items SET picked = ? WHERE removed_at IS NULL${picked ? ` AND NOT ${ON_OPEN_TRIP}` : ''}`).run(
+  const onTrip = picked ? [...itemIdsOnOpenTrip(db)] : [];
+  db.prepare(`UPDATE items SET picked = ? WHERE removed_at IS NULL AND id NOT IN (${onTrip.map(() => '?').join(', ')})`).run(
     picked ? 1 : 0,
+    ...onTrip,
   );
 }
 
@@ -266,16 +268,18 @@ export function removeItem(db: Database, clock: Clock, itemId: number): void {
 
 /**
  * Records that `quantity` of the Item was bought (a ticked Item of a closed Trip). The Item stays
- * on the List, unpicked, with its last quantity; if more was put on the List since the Trip, only
- * that extra is left as its quantity, so it is not lost. An Item no longer on the List is left as it is.
+ * on the List, unpicked, with its last quantity. If more was put on the List after it was ticked
+ * (a quantity raised, or the Product added again), that extra is still to buy: it is left as the
+ * Item's quantity and Picked, so the next Validation takes it. An Item no longer on the List is left as it is.
  */
 export function markBought(db: Database, itemId: number, quantity: number): void {
   const row = db.prepare('SELECT quantity FROM items WHERE id = ? AND removed_at IS NULL').get(itemId) as
     | { quantity: number }
     | undefined;
   if (!row) return;
-  if (row.quantity > quantity) setQuantity(db, itemId, row.quantity - quantity);
-  db.prepare('UPDATE items SET picked = 0 WHERE id = ?').run(itemId);
+  const extra = row.quantity - quantity;
+  if (extra > 0) setQuantity(db, itemId, extra);
+  db.prepare('UPDATE items SET picked = ? WHERE id = ?').run(extra > 0 ? 1 : 0, itemId);
 }
 
 /** Picks the Item again, if it is still on the List: it was not bought, so it comes back on the next Trip. */
@@ -305,7 +309,7 @@ function toItem(db: Database, row: ItemRow): Item {
   const listing = productRef(db, row.listing_id);
   const { id, quantity, added_at: addedAt } = row;
   const picked = row.picked === 1;
-  const onTrip = row.on_trip === 1;
+  const onTrip = itemIdsOnOpenTrip(db).has(id);
   const rejected = rejectedSuggestions(db, id).size;
   if (row.kind === 'store_brand') {
     return { id, kind: 'store_brand', store: listing.store, listing, quantity, picked, onTrip, addedAt, rejectedSuggestions: rejected };

@@ -7,6 +7,7 @@
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
 import { listPurchases } from '../trips/purchases.ts';
+import { createProduct } from './products.ts';
 import { CannotLinkError, productIdsOnList, UnknownMatchError } from './review-queue.ts';
 
 export interface LinkedProduct {
@@ -49,9 +50,7 @@ export function unlinkListing(db: Database, listingId: number, now: Date): { pro
 
     const old = db.prepare('SELECT brand, good_key FROM products WHERE id = ?').get(oldProductId) as { brand: string; good_key: string };
     const stamp = now.toISOString();
-    const productId = Number(
-      db.prepare('INSERT INTO products (brand, good_key, created_at) VALUES (?, ?, ?)').run(old.brand, old.good_key, stamp).lastInsertRowid,
-    );
+    const productId = createProduct(db, old.brand, old.good_key, stamp);
     setListingProduct(db, listingId, productId);
     db.prepare(
       `INSERT INTO matches (listing_id, product_id, status, score, differences, created_at, decided_at)

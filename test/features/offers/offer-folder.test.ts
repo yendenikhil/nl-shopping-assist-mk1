@@ -31,7 +31,14 @@ function aShopper(ah: FakeConnector, listings = [witlof]): Api {
   return createTestApp({ now: NOW, listings, connectors: [ah] });
 }
 
-const folderOf = async (api: Api): Promise<Folder> => (await api.get('/api/offers/folder')).body.offers;
+/** Every folder Offer running today, read from the Offers tab's This week's Offers, with its Store. */
+async function folderOf(api: Api): Promise<Folder> {
+  type ThisWeek = { stores: Array<{ store: { code: string; name: string }; offers: Array<{ inCatalogue: boolean }> }> };
+  const { stores } = (await api.get('/api/offers/this-week')).body as ThisWeek;
+  return stores.flatMap(({ store, offers }) =>
+    offers.map(({ inCatalogue: _, ...offer }) => ({ store: { code: store.code, name: store.name }, ...offer })),
+  ) as unknown as Folder;
+}
 const brokenOf = async (api: Api) => (await api.get('/api/connectors')).body.broken;
 
 describe('Offer folder, daily fetch', () => {
@@ -68,7 +75,8 @@ describe('Offer folder, daily fetch', () => {
         loyaltyCard: 'bonuskaart',
       },
       expect.objectContaining({ name: 'AH Kaki fruit', listingId: null, url: 'https://example.test/ah/wi197314' }),
-      expect.objectContaining({ name: 'Alle AH Roomboter 250 gram', listingId: null, url: null }),
+      // A group Offer has no product link: it links to the Store's Offers page.
+      expect.objectContaining({ name: 'Alle AH Roomboter 250 gram', listingId: null, url: 'https://www.ah.nl/bonus' }),
     ]);
   });
 
