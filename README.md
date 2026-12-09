@@ -167,7 +167,7 @@ Every Listing that is not a Store brand Listing gets a Product, even when no oth
 
 Match `status`:
 - `auto`: linked by the import. The Listing's `product_id` is that Product.
-- `pending`: the Matcher's best candidate scored at least `REVIEW_THRESHOLD` (0.6) but could not be auto-linked: the score was below `AUTO_LINK_THRESHOLD` (0.9), or the Pack size or attributes differ, or one is unknown. The Listing keeps its own Product. `differences` (JSON) says why: `[{ kind: 'packSize', listing, candidate } | { kind: 'attributes', listing, candidate } | { kind: 'ean' }]`.
+- `pending`: the Matcher's best candidate scored at least `REVIEW_THRESHOLD` (0.6) but could not be auto-linked: the score was below `AUTO_LINK_THRESHOLD` (0.9), or the Pack size or attributes differ, or one is unknown, or either name has a word the other lacks (a flavour or variant: the `words` difference). The Listing keeps its own Product. `differences` (JSON) says why: `[{ kind: 'packSize', listing, candidate } | { kind: 'attributes', listing, candidate } | { kind: 'words', listing, candidate } | { kind: 'ean' }]`.
 - `confirmed` / `rejected`: the user's remembered decision. Matching never proposes a rejected (Listing, Product) pair again.
 
 ### The review queue
@@ -216,7 +216,7 @@ The score is 0.25 × same brand, plus 0.5 × name-word similarity, plus 0.25 × 
 
 Known limits:
 - Lidl own labels with no brand in the name cannot be recognised, so they are matched like branded goods. They seldom pass, because their first word is not a brand.
-- A different flavour that only adds words (`Coca-Cola Zero` / `… Zero Cherry`) scores 0.83, so it goes to review instead of being auto-linked.
+- A name with a word the other lacks, on either side (`Optimel Griekse Yoghurt Vanille` / `… Vanille Stevia`, `Coca-Cola Zero` / `… Zero Cherry`), is never auto-linked: it goes to review with a `words` difference. Filler words, sizes and a truncated last word do not count. On the 184-Listing sample this changes nothing (10 auto, 27 pending before and after).
 - Jumbo names like `… 1L Pak` with an empty size string have no Pack size, so they are never auto-linked.
 
 ## Baseline catalogue import
