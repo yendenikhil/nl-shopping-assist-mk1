@@ -34,8 +34,17 @@ export interface Listing {
  */
 export const HAND_ENTERED_ID_PREFIX = 'hand:';
 
-/** Inserts the Listing, or updates the existing one for the same Store and store listing id. */
-export function upsertListing(db: Database, listing: SourceListing, seenAt: Date): void {
+/**
+ * Inserts the Listing, or updates the existing one for the same Store and store listing id. A source
+ * that sets `keepsCatalogueDetails` leaves the known name, and the known size if it has none.
+ */
+export function upsertListing(db: Database, source: SourceListing, seenAt: Date): void {
+  const known = source.keepsCatalogueDetails
+    ? (db
+        .prepare('SELECT name, size_text FROM listings WHERE store = ? AND store_listing_id = ?')
+        .get(source.store, source.storeListingId) as { name: string; size_text: string } | undefined)
+    : undefined;
+  const listing = known ? { ...source, name: known.name, sizeText: source.sizeText || known.size_text } : source;
   db.prepare(
     `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

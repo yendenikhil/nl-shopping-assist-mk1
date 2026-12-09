@@ -52,6 +52,7 @@ src/
     checkjebon/             Baseline catalogue: parser + PriceSource implementation
     ah/                     AH Connector: ah-parser.ts (pure) + ah-connector.ts (HTTP)
     dirk/                   Dirk Connector: dirk-parser.ts (pure) + dirk-connector.ts (HTTP)
+    lidl/                   Lidl Connector: lidl-parser.ts (pure) + lidl-connector.ts (HTTP)
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
@@ -471,7 +472,7 @@ A Watched Product is `{ listingId, productId, name, sizeText, source: 'manual' |
 
 A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<store>/`. #26 Jumbo, #27 Dirk and #28 Lidl follow the AH Connector:
 
-1. **`<store>-parser.ts`, pure.** Raw response text in, `{ listings: SourceListing[], offers: SourceOffer[] }` out. Map the Store's promotions onto the four mechanisms here, and nowhere else. Use the Store's structured fields where it has them, not display text. Use the same `storeListingId` the Baseline catalogue derives for that Store (see the price source interface), so the Connector updates the Listing already there instead of adding a second one. Tested on recordings (Seam 2), including one with an Offer.
+1. **`<store>-parser.ts`, pure.** Raw response text in, `{ listings: SourceListing[], offers: SourceOffer[] }` out. Map the Store's promotions onto the four mechanisms here, and nowhere else. Use the Store's structured fields where it has them, not display text. Use the same `storeListingId` the Baseline catalogue derives for that Store (see the price source interface), so the Connector updates the Listing already there instead of adding a second one. If the Store describes goods less precisely than the catalogue, set `keepsCatalogueDetails`. Tested on recordings (Seam 2), including one with an Offer.
 2. **`<store>-connector.ts`, HTTP.** `class XConnector implements Connector`, with `store`. Every request goes through one `PoliteHttp` per Connector, passed in through the constructor (default `new PoliteHttp()`). It sends one request at a time, at least 1 s apart, over a plain connection: no proxies, nothing that gets around bot protection. Tested with a fake `fetch` answering recordings.
 3. **`fetchListings(refs)` then `fetchOffers(refs)`** are called back to back for the same refs by `refreshFromConnector`. If one response carries both (as at AH; likely at Dirk, Jumbo and Lidl too), keep it in `fetchListings` and use it up in the next `fetchOffers` for the same refs, so a refresh costs one request per batch. Ignore refs of other Stores and ids that aren't yours. Return only what was asked for.
 4. **`healthCheck()`**: one cheap real request (#25).
@@ -533,4 +534,15 @@ journalctl -u nl-shopping-assist-health.service -n 20     # e.g. "ah: ok"
 - **Search**: `searchProducts`, without products that have no `productAssortment`.
 - **Health check**: product 93179; ok if it has a price.
 - Recordings: `test/recordings/dirk-*.json` (`dirk-branch-prices.json`: week of 2026-12-02, store 66).
+
+### Lidl Connector
+
+`src/price-sources/lidl/`. Lidl sells no groceries online and publishes no price list, so the Connector is the weekly offers page (`https://www.lidl.nl/c/store/aanbiedingen/a10008785`, needs a Dutch IP) and nothing more. One request gets the whole page; each product card carries its data as JSON in a `data-grid-data` attribute. A Lidl Listing that is not on the page keeps its Baseline catalogue price and has no Offer: that is not a failure.
+
+- **Attaching to Listings**: by article number only. A card's `ians` are Lidl's article numbers, and the Baseline catalogue's Lidl ids (via boodschaapje.nl) are those same numbers. Nothing is attached by name, so ADR-0002 is untouched. A card whose number the catalogue lacks attaches to nothing. Of the 59 cards recorded on 2026-12-09, 49 attach to the 2026-12-08 catalogue, and 27 of the 32 cards with an Offer (21 Lidl Plus, 6 for everyone).
+- **Names and sizes**: the card's title can drop the variant (`Gerardus bier` for the Tripel), so the catalogue's name is kept (`SourceListing.keepsCatalogueDetails`). Lidl's Pack size replaces the catalogue's, which is often wrong (a 6-pack listed as `0.33 L`); when the card has no readable size the known one stays. The next Baseline catalogue import brings its own size back until the Offer fetch runs again, and Matches made on a wrong catalogue size are not revisited.
+- **Offers** (all `straight_price`): `currentLidlPlusPrice` and announced `futureLidlPlusPrices`, tagged `lidl_plus`; and a `currentPrice` with a struck-through price and an end date, untagged. A price of the week without a struck-through price (`Actie`, `4-pack`) updates the Listing's price but is not an Offer. An Offer's window is the days both the price and the card's time in the shops (`storeStartDate`/`storeEndDate`) cover.
+- **Search**: none. Lidl's `robots.txt` disallows `*search?q=*`. Product pages (which carry an EAN) are not fetched.
+- **Health check**: the offers page answers with at least one product card. A page without cards also fails a fetch, so a changed format never wipes the stored Offers.
+- Recording: `test/recordings/lidl-aanbiedingen.html`, 7 of the page's cards, each verbatim.
 
