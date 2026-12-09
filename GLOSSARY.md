@@ -61,8 +61,8 @@ A temporary price reduction on a Listing, such as a straight discount, "1+1 grat
 _Avoid_: Deal, promotion, bonus, aanbieding
 
 **Offer folder**:
-A Store's published set of all Offers running this week (AH Bonus, Dirk and Jumbo aanbiedingen), whatever the household buys.
-_Avoid_: Bonus folder, flyer, leaflet
+A Store's published set of all Offers running this week (AH's Bonus folder, Dirk's and Jumbo's weekly folders: the Stores' own names), whatever the household buys.
+_Avoid_: flyer, leaflet
 
 **Effective price**:
 What the household would actually pay for an Item's quantity at a Store, with any Offer applied.

@@ -9,10 +9,11 @@
  */
 import type { Connector, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
+import { STORE_OFFERS_PAGE } from '../../stores.ts';
 import { type LidlParsed, parseLidlOffersPage } from './lidl-parser.ts';
 
 /** `/c/aanbiedingen/a10008785` redirects here; asking here directly keeps it to one request. */
-const OFFERS_PAGE = 'https://www.lidl.nl/c/store/aanbiedingen/a10008785';
+const OFFERS_PAGE = STORE_OFFERS_PAGE.lidl;
 
 const HEADERS = { 'user-agent': 'nl-shopping-assist (personal, low-volume)', accept: 'text/html' };
 

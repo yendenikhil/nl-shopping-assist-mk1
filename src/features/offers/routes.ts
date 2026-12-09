@@ -5,16 +5,7 @@ import { fetchOffersDaily } from './offer-fetch.ts';
 import { runningFolder } from './offer-folder.ts';
 import { runningOffers } from './offers.ts';
 import { normaliseForSearch } from '../catalogue/search-text.ts';
-import type { StoreCode } from '../../stores.ts';
-
-/** Where a Store shows its Offers: the link for an Offer with none of its own (a group Offer). */
-const OFFERS_PAGE: Record<StoreCode, string> = {
-  ah: 'https://www.ah.nl/bonus',
-  jumbo: 'https://www.jumbo.com/aanbiedingen',
-  dirk: 'https://www.dirk.nl/aanbiedingen',
-  lidl: 'https://www.lidl.nl/c/aanbiedingen/a10006065',
-  vomar: 'https://www.vomar.nl/aanbiedingen',
-};
+import { STORE_OFFERS_PAGE } from '../../stores.ts';
 
 export function offerRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
@@ -70,10 +61,10 @@ export function offerRoutes(deps: AppDeps): Hono {
         })
         .map(({ store: _store, ...offer }) => ({
           ...offer,
-          url: offer.url ?? OFFERS_PAGE[store.code],
+          url: offer.url ?? STORE_OFFERS_PAGE[store.code],
           inCatalogue: offer.listingId !== null,
         }));
-      return offers.length ? [{ store: { code: store.code, name: store.name, url: OFFERS_PAGE[store.code] }, offers }] : [];
+      return offers.length ? [{ store: { code: store.code, name: store.name, url: STORE_OFFERS_PAGE[store.code] }, offers }] : [];
     });
     return c.json({ stores });
   });

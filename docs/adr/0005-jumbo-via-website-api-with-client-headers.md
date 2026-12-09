@@ -18,7 +18,7 @@ apollographql-client-version: master
 user-agent: nl-shopping-assist/0.1 (personal household use)
 ```
 
-The first four are what the endpoint needs. The User-Agent is ours and says so: we do not present a browser's. Cookies the site sets are not stored or sent back. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, 8 s timeout. Volume is low: the daily Offer fetch and live refresh ask about the Listings already on the List and Watches (up to 20 products per request), the daily health check is one search, and the daily Offer folder fetch (#59) is one `promotions` query (the one the website's own aanbiedingen page is built from; no price, category or page walk).
+The first four are what the endpoint needs. The User-Agent is ours and says so: we do not present a browser's. Cookies the site sets are not stored or sent back. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, 8 s timeout. Volume is low: the daily Offer fetch and live refresh ask about the Listings of the Products on the List (its Watches; up to 20 products per request), the daily health check is one search, and the daily Offer folder fetch (#59) is one `promotions` query (the one the website's own aanbiedingen page is built from; no price, category or page walk).
 
 ## What we still refuse
 

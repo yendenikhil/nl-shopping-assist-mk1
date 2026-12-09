@@ -129,7 +129,9 @@ function mechanism(
   regularCents: number,
 ): { mechanism: OfferMechanism; description: string } | undefined {
   const fromText = mechanismFromTags(texts);
-  if (fromText) return fromText;
+  // A single "voor" price that is not below the shelf price is no reduction: never let it set a price.
+  const raisesPrice = fromText?.mechanism.kind === 'straight_price' && fromText.mechanism.priceCents >= regularCents;
+  if (fromText && !raisesPrice) return fromText;
   if (promoPrice && promoPrice > 0 && promoPrice < regularCents) {
     return { mechanism: { kind: 'straight_price', priceCents: promoPrice }, description: texts[0] ?? 'aanbieding' };
   }
