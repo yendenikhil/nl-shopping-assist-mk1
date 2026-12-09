@@ -192,6 +192,8 @@ The response is `{ results, products }`. `results` is the ranked Listings. `prod
 
 **Same item (#40).** Tick two results from different Stores and tap "Same item": `POST /api/matches/link { listingId, otherListingId }` merges the other Listing's Product into this one's (all its Listings, and a hand-entered price unless the kept Product has one at that Store), records a confirmed Match, and returns `{ productId, listings }`. 409 when both Products already sell at one Store or either is a Store brand item; 404 for an unknown Listing.
 
+**One linking tool (#61).** The List page's add-search has the same tool as the Search tab: every Store's result under a candidate Product has a tick box and a link to its Store page, and ticking two at different Stores shows the "Same item" bar. Linking changes only Products' Listings; Items refer to Listings, so other Items on the List are untouched. `GET /api/list/items/:id/same-item-candidates?q=…` feeds "+ same item at another Store": `{ candidates }`, Listings (with `url`) of Products that sell at none of the Stores the Item's Product sells at, so not linked yet, not its own Store, and linking cannot clash; never Store brand or hand-entered Listings; 404 for an unknown Item, 400 for a Store brand Item.
+
 ## Pack size and Unit price
 
 Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 'piece', text }`, the total with multipacks multiplied out), `unitPrice` (`{ cents, per: 'kg' | 'l' | 'piece' }`) and `comparable`. Both are computed when a Listing is read (`src/features/catalogue/pack-size.ts`, `listingPackSize`), not stored, so improving the parser needs no migration.
@@ -483,7 +485,7 @@ To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with i
 
 Validate today, shop tomorrow (#39): "Re-check prices" on the Trip page calls `POST /api/trips/:id/recheck`. On a confirmed Trip it refreshes live prices and Offers for the unticked Items and plans them again, exactly like Extend with every unticked Item replanned (`extendTrip(deps, id, { repriceAll: true })`): the Trip's Stores and main Store stand, ticked Items keep what they were ticked as. On a draft it refreshes live and returns the replanned draft. A closed Trip answers 409.
 
-The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37). The List page's "+ same item at another Store" picks a Listing from search and links it to the Item's Product (`POST /api/matches/link`, #45).
+The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37). The List page's "+ same item at another Store" chooses a Listing from that picker and links it to the Item's Product (`POST /api/matches/link`, #45).
 
 Every page's nav shows the List's size, the open Trip's state (draft / shopping) and the Matches to review in scope `mine` (`public/banner.js`, #44); the Trip page shows a state line ("Shopping · 3 of 8 ticked · 2 Stores"). Pages and scripts are served with `Cache-Control: no-cache` (`src/server.ts`), so the browser always revalidates them.
 
