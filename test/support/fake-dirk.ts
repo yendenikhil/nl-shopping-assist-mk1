@@ -12,12 +12,16 @@ export interface SentDirkRequest {
   at: number;
 }
 
-export function fakeDirk() {
+/** The Offer folder: the website's `offersBySection` over the recording of 2026-12-09 (a trimmed copy). */
+const recordedFolder = () => new Response(readRecording('dirk-offers-by-section.json'));
+
+export function fakeDirk(folderAnswer: () => Response = recordedFolder) {
   const clock = new FakeClock('2026-12-08T07:30:00Z');
   const sent: SentDirkRequest[] = [];
   const fetch = async (url: string, init?: RequestInit): Promise<Response> => {
     const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: Record<string, unknown> };
     sent.push({ method: init?.method ?? 'GET', url, variables, at: clock.now().getTime() });
+    if (query.includes('offersBySection')) return folderAnswer();
     return new Response(readRecording(query.includes('searchProducts') ? 'dirk-search.json' : 'dirk-branch-prices.json'));
   };
   const sleep = async (ms: number) => clock.set(new Date(clock.now().getTime() + ms));
