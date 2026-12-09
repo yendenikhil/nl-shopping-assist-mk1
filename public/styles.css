@@ -408,6 +408,19 @@ main {
   text-decoration: line-through;
 }
 
+/* A suggestion (e.g. a bigger pack) under its Item on the Trip page (#20). */
+.suggestion {
+  grid-template-columns: 1fr auto;
+  background: #f1f8f4;
+  border-left: 3px solid var(--accent);
+}
+
+.suggestion-actions {
+  display: flex;
+  gap: 0.75rem;
+  white-space: nowrap;
+}
+
 /* Settings page */
 .settings-form {
   display: grid;

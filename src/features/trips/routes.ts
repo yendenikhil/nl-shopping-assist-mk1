@@ -3,6 +3,7 @@ import type { AppDeps } from '../../deps.ts';
 import { listPurchases } from './purchases.ts';
 import { closeTrip, NotOnStoreListError, setTicked, TripNotConfirmedError } from './shopping.ts';
 import {
+  acceptSuggestion,
   confirmTrip,
   EmptyListError,
   excludeStore,
@@ -11,9 +12,11 @@ import {
   InvalidTripChoiceError,
   latestTrip,
   rejectOption,
+  rejectSuggestion,
   restoreOption,
   TripNotDraftError,
   UnknownTripError,
+  UnknownSuggestionError,
   UnknownTripItemError,
   validateList,
 } from './trips.ts';
@@ -96,6 +99,26 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** Accept a suggestion (e.g. an Upsize suggestion) for this Trip only. */
+  routes.post('/trips/:id/items/:itemId/suggestions/:suggestionId/accept', (c) => {
+    try {
+      const { id, itemId, suggestionId } = c.req.param();
+      return c.json(acceptSuggestion(deps.db, tripId(id), Number(itemId), suggestionId, deps.clock.now()));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Reject a suggestion: remembered on the Item, so it is not made again. */
+  routes.post('/trips/:id/items/:itemId/suggestions/:suggestionId/reject', (c) => {
+    try {
+      const { id, itemId, suggestionId } = c.req.param();
+      return c.json(rejectSuggestion(deps.db, deps.clock, tripId(id), Number(itemId), suggestionId));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
   /** Exclude a Store for this Trip: every Item is recalculated without it. */
   routes.post('/trips/:id/excluded-stores', async (c) => {
     try {
@@ -141,7 +164,8 @@ function tripId(param: string): number {
 
 function errorResponse(error: unknown): Response {
   if (error instanceof InvalidTripChoiceError) return Response.json({ error: error.message }, { status: 400 });
-  if (error instanceof UnknownTripError || error instanceof UnknownTripItemError || error instanceof NotOnStoreListError) {
+  if (error instanceof UnknownTripError || error instanceof UnknownTripItemError || error instanceof NotOnStoreListError ||
+    error instanceof UnknownSuggestionError) {
     return Response.json({ error: error.message }, { status: 404 });
   }
   if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {

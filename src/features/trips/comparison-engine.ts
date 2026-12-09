@@ -4,9 +4,10 @@
  * load everything it needs (src/features/trips/trips.ts) and pass it in, so the same input always
  * gives the same plan. Tested through the API, not as its own seam (spec, Testing Decisions).
  *
- * Two stages, each replaceable on its own:
+ * Three stages, each replaceable on its own:
  *   1. compareItem   per Item: candidate Listings → options ranked best first.
  *   2. assignStores  whole Trip: ranked options → one assignment per Item.
+ *   3. suggest       per assignment: suggestions that would save money (suggestions.ts).
  *
  * Where later tickets slot in:
  *   - #18 Store assignment rules (done): `PlanInput.rules` carries the move threshold and the
@@ -14,14 +15,16 @@
  *   - #19 rejections and Store exclusions (done): `PlanInput.excludedStores` and
  *     `EngineItem.rejectedListingIds`; `compareItem` drops those options before ranking, so the
  *     next best option simply moves to the front.
- *   - #20/#23 suggestions: a third stage over the ranked options, adding `suggestions` to an
- *     assignment. Larger Pack sizes arrive as extra candidate Listings on `EngineItem`.
+ *   - #20 Upsize suggestions (done): the `suggest` stage, from `EngineItem.otherPackSizeListings`.
+ *   - #23 multi-buy Offer suggestions: another `kind` in suggestions.ts, reusing its ids and
+ *     the remembered rejections (`EngineItem.rejectedSuggestions`).
  *   - #21 hand-entered prices: arrive as ordinary candidate Listings (with a staleness flag).
  *   - #22 Offers: `PlanInput` gets the running Offers; `rank` passes them to `effectivePriceCents`.
  */
 import type { Listing } from '../catalogue/listings.ts';
 import { STORE_CODES, type StoreCode } from '../../stores.ts';
 import { effectivePriceCents } from './effective-price.ts';
+import { type Suggestion, suggestionsFor } from './suggestions.ts';
 
 export interface EngineItem {
   itemId: number;
@@ -34,6 +37,10 @@ export interface EngineItem {
   fallbackListings: readonly Listing[];
   /** Listings the shopper rejected for this Item on this Trip: never offered for it. */
   rejectedListingIds?: readonly number[];
+  /** Listings of the same good in other Pack sizes (other Products, same `good_key`), for Upsize suggestions. */
+  otherPackSizeListings?: readonly Listing[];
+  /** Ids of the suggestions the shopper rejected for this Item: never suggested again. */
+  rejectedSuggestions?: ReadonlySet<string>;
 }
 
 /** The Store assignment rules, from the settings (#18). */
@@ -75,7 +82,15 @@ export interface ItemComparison {
 export type AssignmentReason = 'cheapest' | 'store_brand' | 'move_threshold' | 'store_cap';
 
 export type Assignment =
-  | { itemId: number; status: 'assigned'; option: Option; reason: AssignmentReason; options: Option[] }
+  | {
+      itemId: number;
+      status: 'assigned';
+      option: Option;
+      reason: AssignmentReason;
+      options: Option[];
+      /** Ways to save on this Item; filled by the `suggest` stage. */
+      suggestions: Suggestion[];
+    }
   | { itemId: number; status: 'not_matched' };
 
 export interface TripPlan {
@@ -85,10 +100,24 @@ export interface TripPlan {
 
 export function planTrip(input: PlanInput): TripPlan {
   const excludedStores = input.excludedStores ?? [];
-  return assignStores(
-    input.items.map((item) => compareItem(item, excludedStores)),
-    input.rules,
+  return suggest(
+    input.items,
+    assignStores(
+      input.items.map((item) => compareItem(item, excludedStores)),
+      input.rules,
+    ),
   );
+}
+
+/** Attaches each assigned Item's suggestions (Upsize; #23 adds multi-buy Offers). */
+export function suggest(items: readonly EngineItem[], plan: TripPlan): TripPlan {
+  return {
+    assignments: plan.assignments.map((assignment, index) =>
+      assignment.status === 'assigned'
+        ? { ...assignment, suggestions: suggestionsFor(items[index]!, assignment.option) }
+        : assignment,
+    ),
+  };
 }
 
 /**
@@ -137,7 +166,14 @@ export function assignStores(comparisons: readonly ItemComparison[], rules: Stor
     assignments: comparisons.map(({ item, options }): Assignment => {
       const option = bestAt(options, tripStores);
       if (!option) return { itemId: item.itemId, status: 'not_matched' };
-      return { itemId: item.itemId, status: 'assigned', option, reason: reasonFor(item, option, options, rules), options };
+      return {
+        itemId: item.itemId,
+        status: 'assigned',
+        option,
+        reason: reasonFor(item, option, options, rules),
+        options,
+        suggestions: [],
+      };
     }),
   };
 }

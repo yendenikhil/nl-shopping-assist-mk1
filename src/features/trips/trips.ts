@@ -9,14 +9,16 @@ import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
-import { productListings } from '../catalogue/products.ts';
+import { listingsOfProduct, otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { isStale } from '../hand-entered-prices/hand-entered-prices.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
+import { rejectedSuggestions, rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
 import { findItem, type Item, listItems } from '../list/running-list.ts';
 import { getSettings } from '../settings/settings.ts';
 import { type Assignment, type AssignmentReason, type EngineItem, type Option, planTrip } from './comparison-engine.ts';
 import { refreshListingsLive } from './live-refresh.ts';
+import { type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
 
 /** 'draft' while validated, 'confirmed' once it has Store lists, 'closed' after shopping (#17). */
 export type TripStatus = 'draft' | 'confirmed' | 'closed';
@@ -50,6 +52,20 @@ export interface TripItemView {
   reason: AssignmentReason;
   /** Every option, best first (just the frozen one once the Trip is confirmed). */
   options: OptionView[];
+  /** Ways to save on this Item, to accept or reject (none once the Trip is confirmed). */
+  suggestions: SuggestionView[];
+  /** Ids of the suggestions accepted for this Trip; `best` already reflects them. */
+  acceptedSuggestions: string[];
+}
+
+/** A suggestion as the API shows it, e.g. an Upsize suggestion to a larger Pack size. */
+export interface SuggestionView {
+  /** Stable id, e.g. `upsize-42`: accept or reject it by this id. */
+  id: string;
+  kind: SuggestionKind;
+  /** The option the Item would take instead of `best`. */
+  option: OptionView;
+  savingsCents: number;
 }
 
 /** An Item no Store sells now: the shopper is asked for a substitute. */
@@ -108,6 +124,8 @@ export class TripNotDraftError extends Error {}
 export class UnknownTripItemError extends Error {}
 /** A rejection or exclusion that makes no sense for this Trip, e.g. a Listing that is not an option. */
 export class InvalidTripChoiceError extends Error {}
+/** The suggestion is not being made for this Item on this Trip. */
+export class UnknownSuggestionError extends Error {}
 
 /**
  * Validation: refreshes the List's prices live (best effort), then snapshots the List into a new
@@ -168,7 +186,8 @@ export function confirmTrip(db: Database, clock: Clock, tripId: number): TripVie
  */
 export function rejectOption(db: Database, tripId: number, itemId: number, listingId: unknown, now: Date): TripView {
   const row = draftTripItemRow(db, tripId, itemId);
-  const candidates = toEngineItem(db, itemOf(db, itemId), row.quantity);
+  const accepted = tripChoices(db, tripId).accepted.get(itemId) ?? [];
+  const candidates = withSuggestionInputs(db, toEngineItem(db, itemOf(db, itemId), row.quantity), accepted);
   const isCandidate = [...candidates.productListings, ...candidates.fallbackListings].some((l) => l.id === listingId);
   if (typeof listingId !== 'number' || !isCandidate) {
     throw new InvalidTripChoiceError(`Listing ${String(listingId)} is not an option for Item ${itemId}`);
@@ -207,6 +226,45 @@ export function includeStore(db: Database, tripId: number, store: string, now: D
   return getTrip(db, tripId, now);
 }
 
+/** Accepts a suggestion for this Trip only: e.g. an Upsize suggestion swaps the Item's option. */
+export function acceptSuggestion(
+  db: Database,
+  tripId: number,
+  itemId: number,
+  suggestionId: string,
+  now: Date,
+): TripView {
+  offeredSuggestion(db, tripId, itemId, suggestionId, now);
+  db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
+    tripId,
+    itemId,
+    suggestionId,
+  );
+  return getTrip(db, tripId, now);
+}
+
+/** Rejects a suggestion: remembered on the Item, so it is not made again on any later Trip. */
+export function rejectSuggestion(
+  db: Database,
+  clock: Clock,
+  tripId: number,
+  itemId: number,
+  suggestionId: string,
+): TripView {
+  offeredSuggestion(db, tripId, itemId, suggestionId, clock.now());
+  rememberRejectedSuggestion(db, clock, itemId, suggestionId);
+  return getTrip(db, tripId, clock.now());
+}
+
+/** Checks that the draft Trip is making this suggestion for this Item right now. */
+function offeredSuggestion(db: Database, tripId: number, itemId: number, suggestionId: string, now: Date): void {
+  draftTripItemRow(db, tripId, itemId);
+  const item = getTrip(db, tripId, now).items.find((i) => i.itemId === itemId);
+  if (!item?.suggestions.some((s) => s.id === suggestionId)) {
+    throw new UnknownSuggestionError(`No suggestion ${suggestionId} for Item ${itemId} on Trip ${tripId}`);
+  }
+}
+
 function draftTrip(db: Database, tripId: number): TripRow {
   const trip = db.prepare('SELECT id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?').get(tripId) as
     | TripRow
@@ -241,7 +299,7 @@ export function getTrip(db: Database, tripId: number, now: Date): TripView {
   const rows = tripItemRows(db, tripId);
   const choices = tripChoices(db, tripId);
   const assignments = trip.status === 'draft' ? planDraft(db, rows, choices) : frozenAssignments(db, rows);
-  return { ...toTripView(db, trip, rows, assignments, now), ...choices.view };
+  return { ...toTripView(db, trip, rows, assignments, choices.accepted, now), ...choices.view };
 }
 
 interface TripRow {
@@ -272,9 +330,25 @@ function tripItemRows(db: Database, tripId: number): TripItemRow[] {
     .all(tripId) as unknown as TripItemRow[];
 }
 
-/** The Trip-scoped choices made during Validation (#19): rejected options and excluded Stores. */
+/**
+ * The Trip-scoped choices made during Validation: rejected options and excluded Stores (#19),
+ * and accepted suggestions (#20).
+ */
 interface TripChoices {
   view: Pick<TripView, 'rejectedOptions' | 'excludedStores'>;
+  /** Suggestion ids accepted on the Trip, by Item id. */
+  accepted: AcceptedSuggestions;
+}
+
+type AcceptedSuggestions = Map<number, string[]>;
+
+function acceptedSuggestions(db: Database, tripId: number): AcceptedSuggestions {
+  const rows = db
+    .prepare('SELECT item_id, suggestion_id FROM trip_accepted_suggestions WHERE trip_id = ? ORDER BY rowid')
+    .all(tripId) as Array<{ item_id: number; suggestion_id: string }>;
+  const byItem: AcceptedSuggestions = new Map();
+  for (const row of rows) byItem.set(row.item_id, [...(byItem.get(row.item_id) ?? []), row.suggestion_id]);
+  return byItem;
 }
 
 function tripChoices(db: Database, tripId: number): TripChoices {
@@ -295,7 +369,7 @@ function tripChoices(db: Database, tripId: number): TripChoices {
     )
     .all(tripId) as Array<{ code: StoreCode; name: string }>;
   const excludedStores = STORE_CODES.flatMap((code) => excluded.filter((s) => s.code === code));
-  return { view: { rejectedOptions, excludedStores } };
+  return { view: { rejectedOptions, excludedStores }, accepted: acceptedSuggestions(db, tripId) };
 }
 
 /**
@@ -305,7 +379,11 @@ function tripChoices(db: Database, tripId: number): TripChoices {
 function planDraft(db: Database, rows: readonly TripItemRow[], choices: TripChoices): Assignment[] {
   const { rejectedOptions, excludedStores } = choices.view;
   const items = rows.map((row) => ({
-    ...toEngineItem(db, itemOf(db, row.item_id), row.quantity),
+    ...withSuggestionInputs(
+      db,
+      toEngineItem(db, itemOf(db, row.item_id), row.quantity),
+      choices.accepted.get(row.item_id) ?? [],
+    ),
     rejectedListingIds: rejectedOptions.filter((r) => r.itemId === row.item_id).map((r) => r.listingId),
   }));
   const { moveThresholdCents, storeCap } = getSettings(db);
@@ -314,6 +392,28 @@ function planDraft(db: Database, rows: readonly TripItemRow[], choices: TripChoi
     rules: { moveThresholdCents, storeCap },
     excludedStores: excludedStores.map((s) => s.code),
   }).assignments;
+}
+
+/**
+ * Adds what the suggestion stage needs: the Item's remembered rejections and its Product's other
+ * Pack sizes. An accepted Upsize suggestion makes the larger Product the one compared for this
+ * Trip (the latest one accepted, while some Store still sells it).
+ */
+function withSuggestionInputs(db: Database, item: EngineItem, accepted: readonly string[]): EngineItem {
+  if (item.kind !== 'product') return item;
+  let { productListings } = item;
+  for (const id of accepted) {
+    const productId = upsizedProductId(id);
+    const upsized = productId === undefined ? [] : listingsOfProduct(db, productId);
+    if (upsized.length > 0) productListings = upsized;
+  }
+  const productId = productListings[0]?.productId ?? null;
+  return {
+    ...item,
+    productListings,
+    otherPackSizeListings: productId === null ? [] : otherPackSizeListings(db, productId),
+    rejectedSuggestions: rejectedSuggestions(db, item.itemId),
+  };
 }
 
 /**
@@ -363,7 +463,14 @@ function frozenAssignments(db: Database, rows: readonly TripItemRow[]): Assignme
       product: row.product,
       effectivePriceCents: row.effective_price_cents,
     };
-    return { itemId: row.item_id, status: 'assigned', option, reason: row.reason ?? 'cheapest', options: [option] };
+    return {
+      itemId: row.item_id,
+      status: 'assigned',
+      option,
+      reason: row.reason ?? 'cheapest',
+      options: [option],
+      suggestions: [],
+    };
   });
 }
 
@@ -381,6 +488,7 @@ function toTripView(
   trip: TripRow,
   rows: readonly TripItemRow[],
   assignments: readonly Assignment[],
+  accepted: AcceptedSuggestions,
   now: Date,
 ): Omit<TripView, 'rejectedOptions' | 'excludedStores'> {
   const items: TripItemView[] = [];
@@ -395,6 +503,8 @@ function toTripView(
         best: toOptionView(assignment.option, now),
         reason: assignment.reason,
         options: assignment.options.map((option) => toOptionView(option, now)),
+        suggestions: assignment.suggestions.map((suggestion) => toSuggestionView(suggestion, now)),
+        acceptedSuggestions: accepted.get(row.item_id) ?? [],
       });
     }
   });
@@ -432,6 +542,11 @@ function toStoreLists(items: readonly TripItemView[], tickedAt: ReadonlyMap<numb
     byStore.set(store.code, list);
   }
   return STORE_CODES.flatMap((code) => byStore.get(code) ?? []);
+}
+
+function toSuggestionView(suggestion: Suggestion, now: Date): SuggestionView {
+  const { id, kind, option, savingsCents } = suggestion;
+  return { id, kind, option: toOptionView(option, now), savingsCents };
 }
 
 function toOptionView(option: Option, now: Date): OptionView {
