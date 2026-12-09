@@ -110,7 +110,7 @@ function toPendingMatches(db: Database, rows: readonly MatchRow[]): PendingMatch
 
 /**
  * The whole queue; only Matches touching a Product on the List; or touching a Product the shopper
- * uses ('mine', the Review page's): on the List, bought, or Watched (#43).
+ * uses ('mine', the Review page's): on the List or bought (#43).
  */
 export type ReviewScope = 'all' | 'list' | 'mine';
 
@@ -233,16 +233,15 @@ interface MatchRow {
 }
 
 /**
- * The Products the shopper uses: on the List, ever bought (a ticked Item of a Trip), or Watched by
- * hand. Read straight from `trip_items` and `watches`: Matching must not depend on Trips or Watches.
+ * The Products the shopper uses: on the List, or ever bought (a ticked Item of a Trip). Read straight
+ * from `trip_items`: Matching must not depend on Trips.
  */
 function productIdsInUse(db: Database): number[] {
   const rows = db
     .prepare(
       `SELECT DISTINCT l.product_id FROM listings l
        WHERE l.product_id IS NOT NULL AND l.id IN (
-         SELECT listing_id FROM trip_items WHERE ticked_at IS NOT NULL AND listing_id IS NOT NULL
-         UNION SELECT listing_id FROM watches WHERE watched = 1)`,
+         SELECT listing_id FROM trip_items WHERE ticked_at IS NOT NULL AND listing_id IS NOT NULL)`,
     )
     .all() as Array<{ product_id: number }>;
   return [...new Set([...productIdsOnList(db), ...rows.map((r) => r.product_id)])];
