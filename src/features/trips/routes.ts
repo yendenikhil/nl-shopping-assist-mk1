@@ -1,6 +1,22 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { confirmTrip, EmptyListError, getTrip, latestTrip, TripNotDraftError, UnknownTripError, validateList } from './trips.ts';
+import { listPurchases } from './purchases.ts';
+import { closeTrip, NotOnStoreListError, setTicked, TripNotConfirmedError } from './shopping.ts';
+import {
+  confirmTrip,
+  EmptyListError,
+  excludeStore,
+  getTrip,
+  includeStore,
+  InvalidTripChoiceError,
+  latestTrip,
+  rejectOption,
+  restoreOption,
+  TripNotDraftError,
+  UnknownTripError,
+  UnknownTripItemError,
+  validateList,
+} from './trips.ts';
 
 export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
@@ -40,7 +56,81 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** Reject one option for an Item, for this Trip only: the Trip comes back with the next best one. */
+  routes.post('/trips/:id/items/:itemId/rejections', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      return c.json(rejectOption(deps.db, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.listingId, deps.clock.now()));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Tick an Item off its Store list in the shop, or untick it: `{ ticked: boolean }`. */
+  routes.patch('/trips/:id/items/:itemId', async (c) => {
+    const body = (await c.req.json().catch(() => undefined)) as { ticked?: unknown } | undefined;
+    if (typeof body?.ticked !== 'boolean') return c.json({ error: 'Send { ticked: true | false }' }, 400);
+    try {
+      return c.json(setTicked(deps.db, deps.clock, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.ticked));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Take back a rejection. */
+  routes.delete('/trips/:id/items/:itemId/rejections/:listingId', (c) => {
+    try {
+      const { id, itemId, listingId } = c.req.param();
+      return c.json(restoreOption(deps.db, tripId(id), Number(itemId), Number(listingId), deps.clock.now()));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Close a confirmed Trip after shopping: ticked Items leave the List, unticked ones stay on it. */
+  routes.post('/trips/:id/close', (c) => {
+    try {
+      return c.json(closeTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Exclude a Store for this Trip: every Item is recalculated without it. */
+  routes.post('/trips/:id/excluded-stores', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      return c.json(excludeStore(deps.db, tripId(c.req.param('id')), body.store, deps.clock.now()));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Take back a Store exclusion. */
+  routes.delete('/trips/:id/excluded-stores/:store', (c) => {
+    try {
+      return c.json(includeStore(deps.db, tripId(c.req.param('id')), c.req.param('store'), deps.clock.now()));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** The purchase record: ticked Items of closed Trips, newest first; `?since=<ISO 8601>` limits it. */
+  routes.get('/purchases', (c) => {
+    const since = c.req.query('since');
+    if (since === undefined) return c.json({ purchases: listPurchases(deps.db) });
+    const time = Date.parse(since);
+    if (Number.isNaN(time)) return c.json({ error: 'since must be an ISO 8601 time' }, 400);
+    return c.json({ purchases: listPurchases(deps.db, { since: new Date(time).toISOString() }) });
+  });
+
   return routes;
+}
+
+async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+  const body: unknown = await request.json().catch(() => undefined);
+  if (typeof body !== 'object' || body === null) throw new InvalidTripChoiceError('Expected a JSON object');
+  return body as Record<string, unknown>;
 }
 
 function tripId(param: string): number {
@@ -50,8 +140,11 @@ function tripId(param: string): number {
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof UnknownTripError) return Response.json({ error: error.message }, { status: 404 });
-  if (error instanceof EmptyListError || error instanceof TripNotDraftError) {
+  if (error instanceof InvalidTripChoiceError) return Response.json({ error: error.message }, { status: 400 });
+  if (error instanceof UnknownTripError || error instanceof UnknownTripItemError || error instanceof NotOnStoreListError) {
+    return Response.json({ error: error.message }, { status: 404 });
+  }
+  if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError) {
     return Response.json({ error: error.message }, { status: 409 });
   }
   throw error;

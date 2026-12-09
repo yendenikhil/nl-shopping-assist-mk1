@@ -1,4 +1,5 @@
-// Trip page: a draft Trip's best option per Item (confirm it), or a confirmed Trip's Store lists.
+// Trip page: a draft Trip's best option per Item (confirm it), a confirmed Trip's Store lists
+// (tick Items off, then close the Trip), or a closed Trip's record.
 // Shows /trip.html?id=N, or the latest Trip without an id.
 const title = document.querySelector('#trip-title');
 const status = document.querySelector('#trip-status');
@@ -9,6 +10,10 @@ const optionsEl = document.querySelector('#options');
 const storeListsEl = document.querySelector('#store-lists');
 const totalEl = document.querySelector('#total');
 const confirmButton = document.querySelector('#confirm');
+const choicesSection = document.querySelector('#choices-section');
+const storesEl = document.querySelector('#stores');
+const rejectedEl = document.querySelector('#rejected');
+const closeButton = document.querySelector('#close');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
@@ -37,6 +42,30 @@ confirmButton.addEventListener('click', async () => {
   confirmButton.disabled = false;
 });
 
+/** Rejections and Store exclusions change this Trip only; the page shows the replanned Trip. */
+async function change(method, path, body) {
+  try {
+    render(await api(method, path, body));
+  } catch (error) {
+    status.textContent = `Could not change the Trip: ${error.message}`;
+  }
+}
+
+closeButton.addEventListener('click', async () => {
+  const unticked = trip.storeLists.flatMap((list) => list.items).filter((item) => !item.ticked).length;
+  const question = unticked
+    ? `Close the Trip? ${unticked} unticked Item${unticked === 1 ? '' : 's'} will stay on the List.`
+    : 'Close the Trip? Everything was ticked off.';
+  if (!confirm(question)) return;
+  closeButton.disabled = true;
+  try {
+    render(await api('POST', `/api/trips/${trip.id}/close`));
+  } catch (error) {
+    status.textContent = `Could not close: ${error.message}`;
+  }
+  closeButton.disabled = false;
+});
+
 async function load() {
   const id = new URLSearchParams(location.search).get('id');
   try {
@@ -49,8 +78,13 @@ async function load() {
 function render(next) {
   trip = next;
   const draft = trip.status === 'draft';
-  title.textContent = draft ? 'Validate the Trip' : 'Store lists';
-  status.textContent = draft ? 'Each Item at its cheapest Store. Confirm to make the Store lists.' : '';
+  const shopping = trip.status === 'confirmed';
+  title.textContent = draft ? 'Validate the Trip' : shopping ? 'Store lists' : 'Closed Trip';
+  status.textContent = draft
+    ? 'Each Item at its cheapest Store. Confirm to make the Store lists.'
+    : shopping
+      ? 'Tick Items off as you shop. Close the Trip when done: unticked Items stay on the List.'
+      : `Closed ${new Date(trip.closedAt).toLocaleString('nl-NL')}. Ticked Items were bought.`;
 
   notMatchedSection.hidden = trip.notMatched.length === 0;
   notMatchedEl.replaceChildren(...trip.notMatched.map(renderNotMatched));
@@ -58,9 +92,14 @@ function render(next) {
   optionsSection.hidden = !draft || trip.items.length === 0;
   optionsEl.replaceChildren(...(draft ? trip.items.map(renderOption) : []));
 
+  choicesSection.hidden = !draft;
+  storesEl.replaceChildren(...(draft ? renderStoreToggles() : []));
+  rejectedEl.replaceChildren(...(draft ? trip.rejectedOptions.map(renderRejected) : []));
+
   storeListsEl.replaceChildren(...trip.storeLists.map(renderStoreList));
   totalEl.textContent = `Total ${euro.format(trip.totalCents / 100)}`;
   confirmButton.hidden = !draft || trip.items.length === 0;
+  closeButton.hidden = !shopping;
 }
 
 /** A not matched Item links to the List in swap mode, to pick a substitute. */
@@ -78,6 +117,11 @@ function renderOption(item) {
   const li = document.createElement('li');
   li.className = 'result';
   const name = optionName(item.quantity, item.best);
+  const reject = linkButton('Reject', `Reject ${item.best.store.name} for ${item.name}`, () =>
+    change('POST', `/api/trips/${trip.id}/items/${item.itemId}/rejections`, { listingId: item.best.listingId }),
+  );
+  const next = item.options[1];
+  name.append(textEl('span', 'note', next ? `next: ${next.store.name} ${euro.format(next.effectivePriceCents / 100)}` : 'no other option'), reject);
   const vomarButton = handPriceButton(item);
   if (vomarButton) name.append(vomarButton);
   li.append(storeBadge(item.best.store), name, optionPrice(item.best));
@@ -89,6 +133,7 @@ function renderOption(item) {
 function handPriceButton(item) {
   const vomar = item.options.find((option) => option.store.code === 'vomar' && option.product === 'chosen');
   if (vomar && !vomar.handEntered) return null;
+  if (trip.excludedStores.some((store) => store.code === 'vomar')) return null;
   const chosen = item.options.find((option) => option.product === 'chosen');
   if (!chosen || item.reason === 'store_brand') return null;
   const button = textEl('button', 'link note', vomar ? `Update Vomar price (${euro.format(vomar.priceCents / 100)})` : 'Enter Vomar price');
@@ -107,6 +152,55 @@ function handPriceButton(item) {
   return button;
 }
 
+/** One toggle per Store that has an option, or is excluded: tap to exclude it, or include it again. */
+function renderStoreToggles() {
+  const excluded = new Set(trip.excludedStores.map((store) => store.code));
+  const stores = new Map(trip.excludedStores.map((store) => [store.code, store]));
+  for (const item of trip.items) for (const option of item.options) stores.set(option.store.code, option.store);
+  const order = ['ah', 'jumbo', 'lidl', 'dirk', 'vomar'];
+  return [...stores.values()]
+    .sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code))
+    .map((store) => {
+      const isExcluded = excluded.has(store.code);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `store store-${store.code} store-toggle${isExcluded ? ' excluded' : ''}`;
+      button.textContent = store.name;
+      button.setAttribute('aria-pressed', String(!isExcluded));
+      button.setAttribute('aria-label', `${isExcluded ? 'Include' : 'Exclude'} ${store.name} for this Trip`);
+      button.addEventListener('click', () =>
+        isExcluded
+          ? change('DELETE', `/api/trips/${trip.id}/excluded-stores/${store.code}`)
+          : change('POST', `/api/trips/${trip.id}/excluded-stores`, { store: store.code }),
+      );
+      return button;
+    });
+}
+
+/** A rejected option, with a button to offer it again. */
+function renderRejected(rejected) {
+  const li = document.createElement('li');
+  li.className = 'result result-link';
+  const name = textEl('span', 'name', `Rejected: ${rejected.store.name} ${rejected.name}`);
+  li.append(
+    name,
+    linkButton('undo', `Offer ${rejected.store.name} ${rejected.name} again`, () =>
+      change('DELETE', `/api/trips/${trip.id}/items/${rejected.itemId}/rejections/${rejected.listingId}`),
+    ),
+  );
+  return li;
+}
+
+function linkButton(text, label, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link';
+  button.textContent = text;
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', onClick);
+  return button;
+}
+
 function renderStoreList(list) {
   const section = document.createElement('section');
   const heading = document.createElement('h2');
@@ -116,12 +210,36 @@ function renderStoreList(list) {
   ul.className = 'results';
   for (const item of list.items) {
     const li = document.createElement('li');
-    li.className = 'result store-list-item';
-    li.append(optionName(item.quantity, item.option), optionPrice(item.option));
+    li.append(renderStoreListItem(item));
     ul.append(li);
   }
   section.append(heading, ul);
   return section;
+}
+
+/** While shopping, the whole row is a checkbox label: tap to tick the Item off, tap again to untick. */
+function renderStoreListItem(item) {
+  const row = document.createElement(trip.status === 'confirmed' ? 'label' : 'div');
+  row.className = `result store-list-item${item.ticked ? ' ticked' : ''}`;
+  if (trip.status === 'confirmed') {
+    row.classList.add('tickable');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = item.ticked;
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      try {
+        render(await api('PATCH', `/api/trips/${trip.id}/items/${item.itemId}`, { ticked: box.checked }));
+      } catch (error) {
+        box.checked = !box.checked;
+        box.disabled = false;
+        status.textContent = `Could not tick: ${error.message}`;
+      }
+    });
+    row.append(box);
+  }
+  row.append(optionName(item.quantity, item.option), optionPrice(item.option));
+  return row;
 }
 
 function optionName(quantity, option) {
