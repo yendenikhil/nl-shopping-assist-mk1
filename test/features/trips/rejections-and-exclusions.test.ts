@@ -24,6 +24,9 @@ type Api = ReturnType<typeof createTestApp>;
 async function aShopperWithList(): Promise<{ api: Api; pindakaasId: number; hagelId: number }> {
   const api = createTestApp({ listings: catalogue });
   await api.post('/api/catalogue/import');
+  // These prices differ by less than the move threshold. Without it every Item goes to its cheapest
+  // Store, so these tests see rejections alone (the threshold: store-assignment.test.ts).
+  await api.patch('/api/settings', { moveThresholdCents: 0 });
   const pindakaasId = await addToList(api, 'pindakaas');
   const hagelId = await addToList(api, 'hagelslag');
   return { api, pindakaasId, hagelId };

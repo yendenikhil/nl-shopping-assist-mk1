@@ -81,7 +81,7 @@ function render(next) {
   const shopping = trip.status === 'confirmed';
   title.textContent = draft ? 'Validate the Trip' : shopping ? 'Store lists' : 'Closed Trip';
   status.textContent = draft
-    ? 'Each Item at its cheapest Store. Confirm to make the Store lists.'
+    ? 'Each Item at its best Store within your settings. Confirm to make the Store lists.'
     : shopping
       ? 'Tick Items off as you shop. Close the Trip when done: unticked Items stay on the List.'
       : `Closed ${new Date(trip.closedAt).toLocaleString('nl-NL')}. Ticked Items were bought.`;
@@ -117,11 +117,15 @@ function renderOption(item) {
   const li = document.createElement('li');
   li.className = 'result';
   const name = optionName(item.quantity, item.best);
+  const why = REASONS[item.reason];
+  if (why) name.append(textEl('span', 'size', why));
   const reject = linkButton('Reject', `Reject ${item.best.store.name} for ${item.name}`, () =>
     change('POST', `/api/trips/${trip.id}/items/${item.itemId}/rejections`, { listingId: item.best.listingId }),
   );
   const next = item.options[1];
   name.append(textEl('span', 'note', next ? `next: ${next.store.name} ${euro.format(next.effectivePriceCents / 100)}` : 'no other option'), reject);
+  const vomarButton = handPriceButton(item);
+  if (vomarButton) name.append(vomarButton);
   li.append(storeBadge(item.best.store), name, optionPrice(item.best));
   const suggestions = item.suggestions.map((suggestion) => renderSuggestion(item, suggestion));
   return suggestions.length ? [li, ...suggestions] : li;
@@ -144,6 +148,36 @@ function renderSuggestion(item, suggestion) {
   );
   li.append(text, actions);
   return li;
+}
+
+// Why an Item is not at its cheapest Store (Store assignment rules, see /settings.html).
+const REASONS = {
+  move_threshold: 'Kept here: elsewhere saves less than the move threshold',
+  store_cap: 'Kept here: cheaper at a Store beyond the Store cap',
+};
+
+// Vomar has no Connector and the catalogue misses most of its range, so its price can be typed in.
+// Offered when Vomar has no catalogue price for the Item; then the Trip is replanned.
+function handPriceButton(item) {
+  const vomar = item.options.find((option) => option.store.code === 'vomar' && option.product === 'chosen');
+  if (vomar && !vomar.handEntered) return null;
+  if (trip.excludedStores.some((store) => store.code === 'vomar')) return null;
+  const chosen = item.options.find((option) => option.product === 'chosen');
+  if (!chosen || item.reason === 'store_brand') return null;
+  const button = textEl('button', 'link note', vomar ? `Update Vomar price (${euro.format(vomar.priceCents / 100)})` : 'Enter Vomar price');
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    const typed = prompt(`Vomar price for one ${chosen.name}, in euros`, vomar ? (vomar.priceCents / 100).toFixed(2) : '');
+    if (typed === null) return;
+    const priceCents = Math.round(Number(typed.replace(',', '.')) * 100);
+    try {
+      await api('POST', '/api/hand-entered-prices', { listingId: chosen.listingId, store: 'vomar', priceCents });
+      render(await api('GET', `/api/trips/${trip.id}`));
+    } catch (error) {
+      status.textContent = `Could not save the Vomar price: ${error.message}`;
+    }
+  });
+  return button;
 }
 
 /** One toggle per Store that has an option, or is excluded: tap to exclude it, or include it again. */
@@ -238,8 +272,13 @@ function renderStoreListItem(item) {
 
 function optionName(quantity, option) {
   const el = textEl('span', 'name', `${quantity} × ${option.name}`);
-  const details = [option.packSize?.text, option.product === 'fallback' ? 'fallback' : ''].filter(Boolean);
+  const details = [
+    option.packSize?.text,
+    option.product === 'fallback' ? 'fallback' : '',
+    option.handEntered ? 'price entered by hand' : '',
+  ].filter(Boolean);
   if (details.length) el.append(textEl('span', 'size', details.join(' · ')));
+  if (option.stale) el.append(textEl('span', 'stale', 'Stale: entered over 14 days ago'));
   return el;
 }
 

@@ -36,7 +36,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** The most recent Trip (404 before the first Validation). */
   routes.get('/trips/latest', (c) => {
     try {
-      return c.json(latestTrip(deps.db));
+      return c.json(latestTrip(deps.db, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -44,7 +44,7 @@ export function tripRoutes(deps: AppDeps): Hono {
 
   routes.get('/trips/:id', (c) => {
     try {
-      return c.json(getTrip(deps.db, tripId(c.req.param('id'))));
+      return c.json(getTrip(deps.db, tripId(c.req.param('id')), deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -63,7 +63,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/items/:itemId/rejections', async (c) => {
     try {
       const body = await jsonBody(c.req.raw);
-      return c.json(rejectOption(deps.db, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.listingId));
+      return c.json(rejectOption(deps.db, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.listingId, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -84,7 +84,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.delete('/trips/:id/items/:itemId/rejections/:listingId', (c) => {
     try {
       const { id, itemId, listingId } = c.req.param();
-      return c.json(restoreOption(deps.db, tripId(id), Number(itemId), Number(listingId)));
+      return c.json(restoreOption(deps.db, tripId(id), Number(itemId), Number(listingId), deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -103,7 +103,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/items/:itemId/suggestions/:suggestionId/accept', (c) => {
     try {
       const { id, itemId, suggestionId } = c.req.param();
-      return c.json(acceptSuggestion(deps.db, tripId(id), Number(itemId), suggestionId));
+      return c.json(acceptSuggestion(deps.db, tripId(id), Number(itemId), suggestionId, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -123,7 +123,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/excluded-stores', async (c) => {
     try {
       const body = await jsonBody(c.req.raw);
-      return c.json(excludeStore(deps.db, tripId(c.req.param('id')), body.store));
+      return c.json(excludeStore(deps.db, tripId(c.req.param('id')), body.store, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -132,7 +132,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** Take back a Store exclusion. */
   routes.delete('/trips/:id/excluded-stores/:store', (c) => {
     try {
-      return c.json(includeStore(deps.db, tripId(c.req.param('id')), c.req.param('store')));
+      return c.json(includeStore(deps.db, tripId(c.req.param('id')), c.req.param('store'), deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
