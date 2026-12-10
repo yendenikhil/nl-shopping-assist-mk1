@@ -1,10 +1,10 @@
-// Nav badges on every page (#44): Items on the List, the open Trip's state, Matches to review.
+// Nav badges on every page (#44): Items on the List, the open Trip's state, Matches to review (on Review and More).
 async function navBadges() {
   const nav = (href) => document.querySelector(`.topbar nav a[href="${href}"]`);
-  const badge = (link, text, alert = false) => {
+  const badge = (link, text, alert = false, extraClass = '') => {
     if (!link || !text) return;
     const el = document.createElement('span');
-    el.className = `nav-badge${alert ? ' alert' : ''}`;
+    el.className = `nav-badge${alert ? ' alert' : ''}${extraClass ? ` ${extraClass}` : ''}`;
     el.textContent = text;
     link.append(' ', el);
   };
@@ -15,8 +15,16 @@ async function navBadges() {
     get('/api/matches/review?limit=1&scope=mine'),
   ]);
   if (list) badge(nav('/list.html'), String(list.items.length));
-  if (trip && trip.status !== 'closed') badge(nav('/trip.html'), trip.status === 'draft' ? 'draft' : 'shopping');
-  if (review?.total) badge(nav('/review.html'), String(review.total), true);
+  if (trip && trip.status !== 'closed') {
+    const state = trip.status === 'draft' ? 'draft' : 'shopping';
+    badge(nav('/trip.html'), state, false, `nav-state ${state}`); // a dot on a phone, the word on wider screens
+  }
+  if (review?.total) {
+    badge(nav('/review.html'), String(review.total), true);
+    // On a phone Review sits under More: the More tab and the More page's Review row carry the count too.
+    badge(nav('/more.html'), String(review.total), true);
+    badge(document.querySelector('.more-links a[href="/review.html"]'), String(review.total), true);
+  }
 }
 navBadges();
 
