@@ -1,6 +1,6 @@
 # NL Shopping Assist
 
-A household grocery List with cross-Store price comparison, for one household, running on a Raspberry Pi and reached over Tailscale (ADR-0003). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`. Spec: issue #1.
+A household grocery List with cross-Store price comparison, for one household, running on a Raspberry Pi and reached over Tailscale (ADR-0003). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`. Coding standards: `CODING_STANDARDS.md`. Spec: issue #1.
 
 ## Run it
 
@@ -65,21 +65,12 @@ The scheduler checks once a minute and runs each due job as its own process, one
 
 - **Backend**: TypeScript on Node, [Hono](https://hono.dev) for HTTP (`@hono/node-server`).
 - **Database**: SQLite through `node:sqlite` (`DatabaseSync`, synchronous).
-- **Frontend**: static HTML, CSS and plain ES modules in `public/`, with no framework and no build. It is mobile first (see Frontend: mobile first). There are no frontend tests in mk1.
+- **Frontend**: static HTML, CSS and plain ES modules in `public/`, with no framework and no build. It is mobile first (`CODING_STANDARDS.md`). There are no frontend tests in mk1.
 - **Tests**: Vitest.
 
 ### Frontend: mobile first
 
-The app is used on a phone in the shop, so the phone layout is the base and wider screens are the enhancement. Every page and every change to `public/` follows these rules:
-
-1. **Base styles are the phone.** Rules outside a media query are for a narrow screen (from 320 px). Wider layouts are added only with `@media (min-width: 40rem)` (the one breakpoint, in `rem`, at the end of `styles.css`). Never `max-width` queries. ([MDN: mobile first](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Responsive/Mobile_first), [web.dev: responsive basics](https://web.dev/responsive-web-design-basics))
-2. **The name gets the width.** A row never puts more than three things side by side on a phone: Store badge, name, price. A row with more controls (List Items, Linked rows, Search rows with link marks) puts the controls on one line and the name on its own full-width line under them (`grid-area` in `styles.css`), and goes back to one line from 40rem.
-3. **Tap targets.** At least 24 × 24 CSS px for anything tappable ([WCAG 2.2 SC 2.5.8, AA](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)); 44 px (`--tap`) for the controls used most: quantity, remove, nav tabs, Store toggles ([Apple: 44 × 44 pt](https://developer.apple.com/design/tips)).
-4. **Navigation in thumb reach.** On a phone the nav is a bottom bar of five tabs, List, Trip, Search, Offers, More ([Android: navigation bar, 3 to 5 destinations](https://developer.android.com/design/ui/mobile/guides/layout-and-content/layout-and-nav-patterns)). Review, Linked and Settings are under More (`public/more.html`), and the Review count shows on More. From 40rem the nav is the top bar with every page. A page's nav marks its Review, Linked and Settings links `class="nav-secondary"` and ends with `<a class="nav-more" href="/more.html">More</a>` (`aria-current="true"` on a page under More). Tab icons are in `styles.css` (`--icon` per link), not in the HTML.
-5. **No sideways scroll.** Long names wrap (`overflow-wrap: anywhere` on `.name`); nothing has a fixed width wider than the phone. Check a page at 390 px: `document.documentElement.scrollWidth` must equal the viewport width.
-6. **Text fields are 16 px or larger** (`1.05rem`), so iOS does not zoom in on focus; `text-size-adjust: 100%` stops landscape text inflation.
-7. **Safe areas.** The viewport meta has `viewport-fit=cover`; the top bar, the bottom bar and the body padding use `env(safe-area-inset-*)`, so nothing sits under the notch or the home indicator. Anything sticky at the bottom (the Same item bar) sits above the bottom bar.
-8. **An empty status line takes no room** (`.status:empty`), but stays in the page for screen reader announcements.
+The phone layout is the base and wider screens are the enhancement; the rules every page follows are in `CODING_STANDARDS.md` (Frontend: mobile first).
 
 TypeScript runs through Node's type stripping, so source files must only use erasable syntax: no `enum`, no `namespace`, no constructor parameter properties. Import local files with their `.ts` extension. `tsconfig.json` enforces both rules.
 
@@ -123,7 +114,7 @@ test/
 1. Create `src/features/<area>/routes.ts` exporting `<area>Routes(deps: AppDeps): Hono`, and keep its logic in sibling files.
 2. Mount it with one line in `src/app.ts`: `app.route('/api', <area>Routes(deps));`.
 3. If it needs tables, add a migration file.
-4. If it needs a page, add `public/<page>.html` and `public/<page>.js`, and add a link to the `<nav>` in each page: a daily page is a bottom-bar tab (at most five), anything else is `nav-secondary` and also a row on `more.html` (see Frontend: mobile first).
+4. If it needs a page, add `public/<page>.html` and `public/<page>.js`, and add a link to the `<nav>` in each page: a daily page is a bottom-bar tab (at most five), anything else is `nav-secondary` and also a row on `more.html` (see `CODING_STANDARDS.md`, Frontend: mobile first).
 5. Put its tests in `test/features/<area>/`.
 
 Read other areas' data through their modules (for example `src/features/catalogue/listings.ts`), not with raw SQL against their tables.
