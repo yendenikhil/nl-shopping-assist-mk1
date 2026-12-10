@@ -722,7 +722,8 @@ function toOptionView(
     store: listing.store,
     name: listing.name,
     packSize: listing.packSize,
-    unitPrice: listing.unitPrice,
+    // What one kg (L, piece) costs on this Trip: the Effective price, so an Offer the quantity takes counts.
+    unitPrice: listing.packSize ? unitPrice(option.effectivePriceCents / quantity, listing.packSize) : null,
     comparable: listing.comparable,
     priceCents: listing.priceCents,
     effectivePriceCents: option.effectivePriceCents,

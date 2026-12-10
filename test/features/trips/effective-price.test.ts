@@ -97,6 +97,21 @@ describe('Validation shows the Offer', () => {
     expect(trip.body.totalCents).toBe(199);
   });
 
+  describe('the Unit price', () => {
+    const twoFor379: OfferMechanism = { kind: 'n_for_price', count: 2, priceCents: 379 };
+    const philadelphia = aListing({ store: 'ah', storeListingId: 'wi384175', name: 'Philadelphia original', priceCents: 299, sizeText: '200 g' });
+
+    it('is per kg at the Offer price when the quantity takes the Offer', async () => {
+      const trip = await (await withOffer(twoFor379, 2, philadelphia, '2 voor 3.79')).post('/api/trips');
+      expect(trip.body.items[0].best.unitPrice).toEqual({ cents: 948, per: 'kg' }); // 3.79 for 400 g
+    });
+
+    it('is per kg at the shelf price when the quantity is below the Offer', async () => {
+      const trip = await (await withOffer(twoFor379, 1, philadelphia, '2 voor 3.79')).post('/api/trips');
+      expect(trip.body.items[0].best.unitPrice).toEqual({ cents: 1495, per: 'kg' }); // 2.99 for 200 g
+    });
+  });
+
   it('shows no Offer when there is none', async () => {
     const trip = await (await withOffer(null, 1)).post('/api/trips');
     expect(trip.body.items[0].best.offer).toBeNull();
