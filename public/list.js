@@ -293,9 +293,10 @@ async function loadList() {
     pickAllLabel.hidden = items.length === 0;
     clearAllButton.hidden = items.length === 0;
     if (items.length === 0) clearAllConfirm.hidden = true;
-    const pickedCount = items.filter((item) => item.picked).length;
-    pickAll.checked = items.length > 0 && pickedCount === items.length;
-    pickAll.indeterminate = pickedCount > 0 && pickedCount < items.length;
+    const pickable = items.filter((item) => !item.onTrip); // Check all skips the Items on the Trip
+    const pickedCount = pickable.filter((item) => item.picked).length;
+    pickAll.checked = pickable.length > 0 && pickedCount === pickable.length;
+    pickAll.indeterminate = pickedCount > 0 && pickedCount < pickable.length;
     itemCount.textContent = items.length ? `(${items.length})` : '';
     listStatus.textContent = items.length ? '' : 'The List is empty. Search above to add something.';
     itemsEl.replaceChildren(...items.map(renderItem));
@@ -309,27 +310,15 @@ function renderItem(item) {
   li.className = 'result item';
 
   const product = itemListing(item);
-  const picked = document.createElement('input');
-  picked.type = 'checkbox';
-  picked.className = 'picked';
-  picked.checked = item.picked;
-  picked.disabled = item.onTrip; // an Item on the open Trip cannot be Picked
-  picked.setAttribute('aria-label', `Picked: ${product.name}`);
-  picked.addEventListener('change', async () => {
-    try {
-      await api('PATCH', `/api/list/items/${item.id}`, { picked: picked.checked });
-    } catch (error) {
-      listStatus.textContent = `Could not change ${product.name}: ${error.message}`;
-    }
-    await loadList();
-  });
+  const picked = item.onTrip ? onTripMark(product) : pickedBox(item, product);
   const quantity = document.createElement('div');
   quantity.className = 'stepper';
-  const minus = stepButton('−', `One less ${product.name}`, item.quantity <= 1, () => setQuantity(item, item.quantity - 1));
+  const where = item.onTrip ? ' on the Trip' : '';
+  const minus = stepButton('−', `One less ${product.name}${where}`, item.quantity <= 1, () => setQuantity(item, item.quantity - 1));
   const count = document.createElement('span');
   count.className = 'count';
   count.textContent = item.quantity;
-  const plus = stepButton('+', `One more ${product.name}`, item.quantity >= MAX_QUANTITY, () => setQuantity(item, item.quantity + 1));
+  const plus = stepButton('+', `One more ${product.name}${where}`, item.quantity >= MAX_QUANTITY, () => setQuantity(item, item.quantity + 1));
   quantity.append(minus, count, plus);
 
   const remove = document.createElement('button');
@@ -353,8 +342,37 @@ function renderItem(item) {
   const onTrip = tripOptions.get(item.id);
   name.append(priceNote(item, product, onTrip));
   if (item.onTrip && !onTrip) name.append(note('on the Trip'));
+  if (item.onTrip) name.append(note('− and + change it on the Trip'));
   li.append(picked, storeBadge(onTrip ? onTrip.store : product.store), name, quantity, remove);
   return li;
+}
+
+/** The Picked checkbox of an Item that is not on the open Trip. */
+function pickedBox(item, product) {
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.className = 'picked';
+  box.checked = item.picked;
+  box.setAttribute('aria-label', `Picked: ${product.name}`);
+  box.addEventListener('change', async () => {
+    try {
+      await api('PATCH', `/api/list/items/${item.id}`, { picked: box.checked });
+    } catch (error) {
+      listStatus.textContent = `Could not change ${product.name}: ${error.message}`;
+    }
+    await loadList();
+  });
+  return box;
+}
+
+/** In place of the checkbox: an Item on the open Trip cannot be Picked, so it shows a cart that opens the Trip. */
+function onTripMark(product) {
+  const mark = document.createElement('a');
+  mark.className = 'picked on-trip';
+  mark.href = '/trip.html';
+  mark.title = 'On the Trip';
+  mark.setAttribute('aria-label', `${product.name} is on the Trip: open the Trip`);
+  return mark;
 }
 
 /** Item id -> the option the latest Trip assigned it, while that Trip is open. */

@@ -1,6 +1,6 @@
 # NL Shopping Assist
 
-A household grocery List with cross-Store price comparison, for one household, running on a Raspberry Pi and reached over Tailscale (ADR-0003). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`. Spec: issue #1.
+A household grocery List with cross-Store price comparison, for one household, running on a Raspberry Pi and reached over Tailscale (ADR-0003). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`. Coding standards: `CODING_STANDARDS.md`. Spec: issue #1.
 
 ## Run it
 
@@ -65,8 +65,12 @@ The scheduler checks once a minute and runs each due job as its own process, one
 
 - **Backend**: TypeScript on Node, [Hono](https://hono.dev) for HTTP (`@hono/node-server`).
 - **Database**: SQLite through `node:sqlite` (`DatabaseSync`, synchronous).
-- **Frontend**: static HTML, CSS and plain ES modules in `public/`, with no framework and no build. It is phone first. There are no frontend tests in mk1.
+- **Frontend**: static HTML, CSS and plain ES modules in `public/`, with no framework and no build. It is mobile first (`CODING_STANDARDS.md`). There are no frontend tests in mk1.
 - **Tests**: Vitest.
+
+### Frontend: mobile first
+
+The phone layout is the base and wider screens are the enhancement; the rules every page follows are in `CODING_STANDARDS.md` (Frontend: mobile first).
 
 TypeScript runs through Node's type stripping, so source files must only use erasable syntax: no `enum`, no `namespace`, no constructor parameter properties. Import local files with their `.ts` extension. `tsconfig.json` enforces both rules.
 
@@ -76,7 +80,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 deploy/install.sh           install or update under systemd; deploy/docker-install.sh: under Docker (Dockerfile, compose.yaml)
 deploy/systemd/             units: the server and the scheduler of the daily jobs
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
+public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, more.html (phone: Review, Linked, Settings), styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -110,7 +114,7 @@ test/
 1. Create `src/features/<area>/routes.ts` exporting `<area>Routes(deps: AppDeps): Hono`, and keep its logic in sibling files.
 2. Mount it with one line in `src/app.ts`: `app.route('/api', <area>Routes(deps));`.
 3. If it needs tables, add a migration file.
-4. If it needs a page, add `public/<page>.html` and `public/<page>.js`, and add a link to the `<nav>` in each page.
+4. If it needs a page, add `public/<page>.html` and `public/<page>.js`, and add a link to the `<nav>` in each page: a daily page is a bottom-bar tab (at most five), anything else is `nav-secondary` and also a row on `more.html` (see `CODING_STANDARDS.md`, Frontend: mobile first).
 5. Put its tests in `test/features/<area>/`.
 
 Read other areas' data through their modules (for example `src/features/catalogue/listings.ts`), not with raw SQL against their tables.
@@ -336,7 +340,7 @@ An Item is discriminated on `kind`. Both kinds also carry `rejectedSuggestions`:
 
 Removed Items stay in the `items` table with `removed_at` set, so autocomplete can rank earlier Items first (#12). Other features should read the List through `listItems()` in `src/features/list/running-list.ts`, and switch on `kind` (a Store brand item has no `product`).
 
-**Picked (#51).** Every Item has `picked` (`items.picked`, default true, so a new Item is Picked). The List page shows a checkbox per Item and a Check all / none box. Validation takes only the Picked Items and unpicks them as it puts them on the Trip, so what was just validated is not validated again. An Item on the open Trip (draft or confirmed) has `onTrip: true`: the List shows "on the Trip", its checkbox is disabled, `PATCH` with `picked: true` answers 409, and Check all skips it. It can be Picked again once it is off the Trip. In the UI "pick" means only Picked; choosing a variant or a fallback is worded "choose", and the Search tab's boxes for linking are "ticks".
+**Picked (#51).** Every Item has `picked` (`items.picked`, default true, so a new Item is Picked). The List page shows a checkbox per Item and a Check all / none box. Validation takes only the Picked Items and unpicks them as it puts them on the Trip, so what was just validated is not validated again. An Item on the open Trip (draft or confirmed) has `onTrip: true`: the List shows a cart (a link to the Trip) in place of its checkbox and notes that − and + change it on the Trip, `PATCH` with `picked: true` answers 409, and Check all skips it. It can be Picked again once it is off the Trip. In the UI "pick" means only Picked; choosing a variant or a fallback is worded "choose", and the Search tab's boxes for linking are "ticks".
 
 ### Autocomplete
 
@@ -368,7 +372,7 @@ Rejections and exclusions can only change a draft (409 once confirmed). They bel
 A Trip is `{ id, status: 'draft' | 'confirmed' | 'closed', createdAt, confirmedAt, closedAt, items, notMatched, storeLists, totalCents, rejectedOptions, excludedStores }`:
 
 - `items`: one per Item that can be bought, `{ itemId, name, quantity, best, reason, options }`. `best` is the assigned option, `reason` is why it went there: `'cheapest'`, `'store_brand'`, `'move_threshold'` (kept at the main Store: a cheaper Trip Store saves less than the move threshold), `'store_cap'` (kept at the main Store: a cheaper Store is beyond the Store cap), `'not_at_main_store'` (at another Trip Store because the main Store does not sell it) or `'cheaper_elsewhere'` (moved to another Trip Store because that saves at least the move threshold), and `options` are all options, best first. Each item also has `suggestions`, `{ id, kind, option, savingsCents }` per open suggestion (see Suggestions), and `acceptedSuggestions`, the ids accepted for this Trip, which `best` already reflects. Both are empty once the Trip is confirmed.
-- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale, prices }`. `priceCents` and `unitPrice` are the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `handEntered` and `stale` say whether the price compared is the hand-entered one, and whether it is more than 14 days old; `prices` shows both of the Listing's prices, `{ fetched, handEntered }`, each `{ priceCents, at, stale }` or null (see Hand-entered prices). `priceStatus` and `usualPriceCents` say whether it is On Offer or at the Usual price (see Usual price and On Offer; the API value for the latter is `normal`).
+- An option is `{ listingId, store, name, packSize, unitPrice, comparable, priceCents, effectivePriceCents, product: 'chosen' | 'fallback', offer, url, handEntered, stale, prices }`. `priceCents` is the shelf price; `effectivePriceCents` is what the quantity costs with `offer` applied, and `unitPrice` is worked out from it (the Effective price per item over the Pack size), so an Offer the quantity takes lowers it too. `offer` is `{ description, mechanism, validFrom, validUntil, loyaltyCard }` or `null` (see Offers). `handEntered` and `stale` say whether the price compared is the hand-entered one, and whether it is more than 14 days old; `prices` shows both of the Listing's prices, `{ fetched, handEntered }`, each `{ priceCents, at, stale }` or null (see Hand-entered prices). `priceStatus` and `usualPriceCents` say whether it is On Offer or at the Usual price (see Usual price and On Offer; the API value for the latter is `normal`).
 - `notMatched`: `{ itemId, name, quantity, reason, soldAt }` for each Item the Trip cannot buy. `reason` is `'no_listing'` (no Store sells it now), `'excluded_store'` (only Stores excluded for this Trip sell it), `'rejected'` (every option was rejected) or `'store_cap'` (it is only sold at Stores that do not fit under the Store cap, including a Store brand item whose Store the cap kept out); `soldAt` is those Stores as `{ code, name }`, empty for `no_listing`. The page says why, offers "Raise the Store cap" for `store_cap`, and links each Item to the List in swap mode (`/list.html?swap=<itemId>`) to pick a substitute.
 - `storeLists`: one per Store with something to buy, in Store order, as `{ store, items: [{ itemId, name, quantity, option, ticked, tickedAt }], totalCents }`. It is empty while the Trip is a draft.
 - `rejectedOptions`: `{ itemId, listingId, store, name }` per rejected option, in the order rejected. `excludedStores`: `[{ code, name }]` in Store order.
