@@ -5,19 +5,23 @@ A household grocery assistant for the Netherlands: it keeps a running shopping l
 ## List
 
 **List**:
-The household's single running shopping list; Items stay on it until bought.
+The household's single, lasting list of the things it buys: Items stay on it after they are bought, ready to be Picked again.
 _Avoid_: Basket, cart
 
 **Item**:
-One entry on the List: a chosen Product (with an optional fallback Product) or a Store brand item, plus a quantity.
+One entry on the List: the household's preferred Product for something it buys (with an optional fallback Product) or a Store brand item, plus a quantity.
 _Avoid_: Entry, line
+
+**Picked**:
+An Item marked to go onto the Trip at the next Validation; Validation adds it to the open Trip and the mark clears. A newly added Item is Picked.
+_Avoid_: Needed, selected, checked
 
 **Store brand item**:
 An Item for a chain's own-label product; it is tied to that Store and never compared.
 _Avoid_: Private label item, house brand
 
 **Watch**:
-A marker that an Item's Product should trigger Offer alerts; set by hand or implied by buying it regularly.
+Every Product of an Item on the List (chosen or fallback), Picked or not, is watched: an Offer on it triggers an alert. There is no separate marker.
 _Avoid_: Favourite, subscription
 
 ## Catalogue
@@ -56,6 +60,10 @@ _Avoid_: Kilo price, base price
 A temporary price reduction on a Listing, such as a straight discount, "1+1 gratis", or "2e halve prijs".
 _Avoid_: Deal, promotion, bonus, aanbieding
 
+**Offer folder**:
+A Store's published set of all Offers running this week (AH's Bonus folder, Dirk's and Jumbo's weekly folders: the Stores' own names), whatever the household buys.
+_Avoid_: flyer, leaflet
+
 **Effective price**:
 What the household would actually pay for an Item's quantity at a Store, with any Offer applied.
 _Avoid_: Net price, final price
@@ -74,11 +82,11 @@ _Avoid_: Deal, on sale
 ## Shopping
 
 **Trip**:
-One validated shopping run: the List at a moment in time, with each Item assigned to a Store.
+One shopping run: the Items Validation added to it, each assigned to a Store. Only one Trip is open at a time; a new one starts once it is closed.
 _Avoid_: Run, order
 
 **Validation**:
-Reviewing each Item's best option before a Trip, accepting or rejecting it.
+Adding the Picked Items to the open Trip (starting one if none is open) and reviewing each one's best option, accepting or rejecting it.
 _Avoid_: Checkout, confirmation
 
 **Store list**:

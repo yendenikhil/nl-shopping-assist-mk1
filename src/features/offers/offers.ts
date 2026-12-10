@@ -5,7 +5,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import type { ListingRef, LoyaltyCard, OfferMechanism, SourceOffer } from '../../price-sources/price-source.ts';
-import { findListingIdByStoreId } from '../catalogue/listings.ts';
+import { findListingById, findListingIdByStoreId } from '../catalogue/listings.ts';
 import { householdDay } from '../catalogue/price-history.ts';
 
 /** An Offer on a Listing we know. */
@@ -28,7 +28,8 @@ export function replaceOffers(
   offers: readonly SourceOffer[],
   fetchedAt: Date,
 ): number {
-  const remove = db.prepare('DELETE FROM offers WHERE listing_id = ?');
+  // Folder Offers (offer-folder.ts) are the folder's, replaced only by the next folder fetch.
+  const remove = db.prepare("DELETE FROM offers WHERE listing_id = ? AND source = 'listing'");
   const forget = (ref: ListingRef) => {
     const listingId = findListingIdByStoreId(db, ref.store, ref.storeListingId);
     if (listingId !== undefined) remove.run(listingId);
@@ -67,28 +68,71 @@ export function runningOffersByListing(db: Database, now: Date): Map<number, Off
   return byListing;
 }
 
-/** Every Offer running on the household's day of `now` (from the injected clock), by Listing id. */
+/**
+ * Every Offer running on the household's day of `now` (from the injected clock), by Listing id.
+ * A folder Offer the Listing's own refresh also reports (same terms) counts once. A folder Offer
+ * whose text is no mechanism (Jumbo's folder has no shelf price) is a "N% korting" or "N,NN
+ * korting" applied to the Listing's current price, or, when it is neither, not an Offer on the
+ * Listing (it stays in the folder for browsing).
+ */
 export function runningOffers(db: Database, now: Date): Offer[] {
   const today = householdDay(now);
   const rows = db
     .prepare(
-      `SELECT listing_id, mechanism, description, valid_from, valid_until, loyalty_card FROM offers
-       WHERE valid_from <= ? AND valid_until >= ? ORDER BY listing_id, id`,
+      `SELECT listing_id, source, mechanism, description, valid_from, valid_until, loyalty_card
+       FROM offers
+       WHERE listing_id IS NOT NULL AND valid_from <= ? AND valid_until >= ?
+       ORDER BY listing_id, id`,
     )
     .all(today, today) as unknown as OfferRow[];
-  return rows.map((row) => ({
-    listingId: row.listing_id,
-    mechanism: JSON.parse(row.mechanism) as OfferMechanism,
-    description: row.description,
-    validFrom: row.valid_from,
-    validUntil: row.valid_until,
-    loyaltyCard: row.loyalty_card,
-  }));
+  const offers = rows.flatMap((row) => {
+    const mechanism =
+      row.mechanism !== null ? (JSON.parse(row.mechanism) as OfferMechanism) : mechanismFromListingPrice(db, row.listing_id, row.description);
+    if (!mechanism) return [];
+    const offer: Offer = {
+      listingId: row.listing_id,
+      mechanism,
+      description: row.description,
+      validFrom: row.valid_from,
+      validUntil: row.valid_until,
+      loyaltyCard: row.loyalty_card,
+    };
+    return [{ offer, source: row.source }];
+  });
+  const sameTerms = (a: Offer, b: Offer) =>
+    a.listingId === b.listingId &&
+    a.validFrom === b.validFrom &&
+    a.validUntil === b.validUntil &&
+    JSON.stringify(a.mechanism) === JSON.stringify(b.mechanism);
+  const ofListing = offers.filter((o) => o.source === 'listing').map((o) => o.offer);
+  return offers.filter((o) => o.source === 'listing' || !ofListing.some((l) => sameTerms(l, o.offer))).map((o) => o.offer);
 }
+
+/** A folder text with no mechanism, read against the Listing's current price (see `mechanismFromText`). */
+function mechanismFromListingPrice(db: Database, listingId: number, text: string): OfferMechanism | undefined {
+  const listing = findListingById(db, listingId);
+  return listing ? mechanismFromText(text, listing.priceCents) : undefined;
+}
+
+/** "25% korting" or "4,00 korting" on a Listing priced `priceCents`: one item then costs the reduced price. */
+function mechanismFromText(text: string, priceCents: number): OfferMechanism | undefined {
+  const percent = /^(\d+)\s*%\s*korting$/i.exec(text.trim());
+  const amount = /^(?:€\s*)?(\d+)[,.](\d{2})\s*korting$/i.exec(text.trim());
+  const reduced = percent
+    ? Math.round((priceCents * (100 - Number(percent[1]))) / 100)
+    : amount
+      ? priceCents - (Number(amount[1]) * 100 + Number(amount[2]))
+      : undefined;
+  return reduced !== undefined && reduced > 0 && reduced < priceCents ? { kind: 'straight_price', priceCents: reduced } : undefined;
+}
+
+/** Where an `offers` row came from: a Listing's own refresh, or a Store's Offer folder. */
+type OfferSource = 'listing' | 'folder';
 
 interface OfferRow {
   listing_id: number;
-  mechanism: string;
+  source: OfferSource;
+  mechanism: string | null;
   description: string;
   valid_from: string;
   valid_until: string;

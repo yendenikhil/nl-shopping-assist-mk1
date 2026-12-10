@@ -35,6 +35,7 @@ export function fakeJumbo(answer: (query: string) => Response = defaultAnswer) {
 }
 
 function defaultAnswer(query: string): Response {
+  if (query.includes('OfferFolder')) return new Response(readRecording('jumbo-promotions.json'));
   return new Response(readRecording(query.includes('searchProducts') ? 'jumbo-search.json' : 'jumbo-products.json'));
 }
 

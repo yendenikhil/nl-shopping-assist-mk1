@@ -9,7 +9,9 @@ const melk = aListing({ store: 'ah', name: 'Campina Halfvolle melk', priceCents:
 type Api = ReturnType<typeof createTestApp>;
 
 /** A fresh app with the catalogue imported. */
-async function aShopper(listings: SourceListing[] = [boter, melk]): Promise<Api> {
+const hagel = aListing({ store: 'ah', name: 'De Ruijter Hagelslag puur', priceCents: 289, sizeText: '390 g' });
+
+async function aShopper(listings: SourceListing[] = [boter, melk, hagel]): Promise<Api> {
   const api = createTestApp({ listings });
   await api.post('/api/catalogue/import');
   return api;
@@ -90,14 +92,15 @@ describe('Validation', () => {
     expect(res.body.items[0].best).toMatchObject({ priceCents: 355 });
   });
 
-  it('replaces an earlier draft when the List is validated again', async () => {
+  it('adds to an earlier draft when the List is validated again, it does not replace it', async () => {
     const api = await aShopper();
     await addToList(api, 'botergoud');
     const first = await api.post('/api/trips');
+    await addToList(api, 'halfvolle');
     const second = await api.post('/api/trips');
 
-    expect(second.body.id).not.toBe(first.body.id);
-    expect((await api.get(`/api/trips/${first.body.id}`)).status).toBe(404);
+    expect(second.body.id).toBe(first.body.id);
+    expect(second.body.items).toHaveLength(2);
   });
 });
 
@@ -152,7 +155,7 @@ describe('Validation of Store brand items and fallback Products', () => {
     api.clock.advanceDays(1);
     api.baseline.listings = [boterLiter];
     await api.post('/api/catalogue/import');
-    const res = await api.post('/api/trips');
+    const res = await api.get('/api/trips/latest'); // the open draft follows the catalogue
 
     expect(res.body.notMatched).toEqual([]);
     expect(res.body.items).toEqual([
@@ -203,22 +206,28 @@ describe('Validation across Stores', () => {
 });
 
 describe('One live Trip at a time', () => {
-  it('replaces an unconfirmed draft, and an open confirmed Trip never blocks a new Validation', async () => {
+  it('adds to the open draft and to the open confirmed Trip, never asking and never starting a second one', async () => {
     const api = await aShopper();
     await addToList(api, 'botergoud');
-    const first = (await api.post('/api/trips')).body;
-    const second = (await api.post('/api/trips')).body;
-    expect((await api.get(`/api/trips/${first.id}`)).status).toBe(404);
+    const draft = (await api.post('/api/trips')).body;
+    await addToList(api, 'halfvolle');
+    const added = await api.post('/api/trips');
+    expect(added.body.id).toBe(draft.id);
 
-    await api.post(`/api/trips/${second.id}/confirm`);
-    const asked = await api.post('/api/trips');
-    expect(asked.status).toBe(200);
-    expect(asked.body.choice).toBe('extend_or_replace');
-    expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: second.id, status: 'confirmed' });
+    await api.post(`/api/trips/${draft.id}/confirm`);
+    await addToList(api, 'hagelslag');
+    const confirmed = await api.post('/api/trips');
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body).not.toHaveProperty('choice');
+    expect(confirmed.body).toMatchObject({ id: draft.id, status: 'confirmed' });
+    expect(confirmed.body.storeLists.flatMap((l: { items: unknown[] }) => l.items)).toHaveLength(3);
+    expect((await api.get('/api/trips/latest')).body).toMatchObject({ id: draft.id, status: 'confirmed' });
 
-    await api.post(`/api/trips/${second.id}/close`);
+    await api.post(`/api/trips/${draft.id}/close`);
     await addToList(api, 'botergoud');
-    expect((await api.post('/api/trips')).status).toBe(201);
+    const next = await api.post('/api/trips');
+    expect(next.status).toBe(201);
+    expect(next.body.id).not.toBe(draft.id);
   });
 });
 
@@ -306,8 +315,10 @@ describe('Confirming a Trip', () => {
     await addToList(api, 'botergoud');
     const confirmed = await api.post('/api/trips');
     await api.post(`/api/trips/${confirmed.body.id}/confirm`);
-    await api.post('/api/trips');
+    await addToList(api, 'halfvolle');
+    const again = await api.post('/api/trips');
 
+    expect(again.body).toMatchObject({ id: confirmed.body.id, status: 'confirmed' });
     expect((await api.get(`/api/trips/${confirmed.body.id}`)).body.status).toBe('confirmed');
   });
 

@@ -1,8 +1,11 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { findListingById } from '../catalogue/listings.ts';
+import { allStores, findListingById } from '../catalogue/listings.ts';
 import { fetchOffersDaily } from './offer-fetch.ts';
+import { runningFolder } from './offer-folder.ts';
 import { runningOffers } from './offers.ts';
+import { normaliseForSearch } from '../catalogue/search-text.ts';
+import { STORE_OFFERS_PAGE } from '../../stores.ts';
 
 export function offerRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
@@ -19,6 +22,36 @@ export function offerRoutes(deps: AppDeps): Hono {
       return [{ listingId, store: listing.store, name: listing.name, priceCents: listing.priceCents, ...terms }];
     });
     return c.json({ offers });
+  });
+
+  /**
+   * This week's Offers, the Offers tab: GET /api/offers/this-week?q= -> { stores: [{ store: { code,
+   * name, url }, offers }] }. The folder Offers running today by Store (Stores without a match are
+   * left out), searched by name (the Offer's, or its Listing's; case and accents ignored).
+   * `inCatalogue` is true when the Offer is on a Listing, which "+ add to List" adds with
+   * POST /api/list/items { listingId }. Not in the catalogue (a product the catalogue lacks, a
+   * group Offer): `listingId` null, no adding; `url` is the Offer's link at the Store, or the
+   * Store's Offers page for a group Offer.
+   */
+  routes.get('/offers/this-week', (c) => {
+    const words = normaliseForSearch(c.req.query('q') ?? '').split(' ').filter(Boolean);
+    const running = runningFolder(deps.db, deps.clock.now());
+    const stores = allStores(deps.db).flatMap((store) => {
+      const offers = running
+        .filter((offer) => offer.store === store.code)
+        .filter((offer) => {
+          const listing = offer.listingId === null ? undefined : findListingById(deps.db, offer.listingId);
+          const text = normaliseForSearch(`${offer.name} ${listing?.name ?? ''}`);
+          return words.every((word) => text.includes(word));
+        })
+        .map(({ store: _store, ...offer }) => ({
+          ...offer,
+          url: offer.url ?? STORE_OFFERS_PAGE[store.code],
+          inCatalogue: offer.listingId !== null,
+        }));
+      return offers.length ? [{ store: { code: store.code, name: store.name, url: STORE_OFFERS_PAGE[store.code] }, offers }] : [];
+    });
+    return c.json({ stores });
   });
 
   return routes;

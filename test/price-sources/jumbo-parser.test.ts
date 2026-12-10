@@ -77,6 +77,20 @@ describe('Jumbo parser: Offers map onto the four mechanisms', () => {
     expect(offers[0]!.mechanism).toEqual({ kind: 'nth_item_percent_off', nth: 2, percentOff: 50 });
   });
 
+  it('"voor 1,49" on a 1,99 product is a straight price of 149 cents', () => {
+    const recording = JSON.parse(readRecording('jumbo-products.json'));
+    recording.data.p0.promotions[0].tags = [{ text: 'voor 1,49' }];
+    const { offers } = parseJumboProducts(JSON.stringify(recording));
+    expect(offers[0]!.mechanism).toEqual({ kind: 'straight_price', priceCents: 149 });
+  });
+
+  it('is no Offer when a "voor" price is not below the shelf price: it could only make a wrong price', () => {
+    const recording = JSON.parse(readRecording('jumbo-products.json'));
+    recording.data.p0.promotions[0].tags = [{ text: 'voor 2,49' }];
+    const { offers } = parseJumboProducts(JSON.stringify(recording));
+    expect(offers).toEqual([]);
+  });
+
   it('is no Offer for promotions that do not change the price: delivery deals, and the online-only ones', () => {
     expect(offerFor('216438STK')).toBeUndefined(); // "Gratis bezorging" "Vanaf € 12,00"
     expect(offerFor('154530ZK')).toBeUndefined(); // "€ 3,00 bezorgkorting" "Bij elke 2 stuks"

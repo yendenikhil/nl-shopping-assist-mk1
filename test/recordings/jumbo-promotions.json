@@ -1,0 +1,774 @@
+{
+ "data": {
+  "promotions": [
+   {
+    "id": "3023259",
+    "title": "OLA Viennetta",
+    "tags": [
+     {
+      "text": "1+1 gratis"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/ola-viennetta/3023259",
+    "products": [
+     {
+      "sku": "772313DS",
+      "title": "Viennetta Dessertijs Vanille 650 ml",
+      "link": "/producten/viennetta-dessertijs-vanille-650-ml-772313DS"
+     },
+     {
+      "sku": "554045DS",
+      "title": "Viennetta Dessertijs Salted Caramel 650ml",
+      "link": "/producten/viennetta-dessertijs-salted-caramel-650ml-554045DS"
+     },
+     {
+      "sku": "790601STK",
+      "title": "Viennetta Mango & White Chocolate 650ml",
+      "link": "/producten/viennetta-mango-white-chocolate-650ml-790601STK"
+     }
+    ]
+   },
+   {
+    "id": "3023310",
+    "title": "Jumbo roerbakmixen",
+    "tags": [
+     {
+      "text": "2 voor 3,49"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/jumbo-roerbakmixen/3023310",
+    "products": [
+     {
+      "sku": "591512ZK",
+      "title": "Jumbo Roerbakmix Provençaals 400 g",
+      "link": "/producten/jumbo-roerbakmix-provencaals-400-g-591512ZK"
+     },
+     {
+      "sku": "777675ZK",
+      "title": "Jumbo Roerbakmix Fijn Italiaans 400 g",
+      "link": "/producten/jumbo-roerbakmix-fijn-italiaans-400-g-777675ZK"
+     },
+     {
+      "sku": "743590ZK",
+      "title": "Jumbo Mexicaanse Groentemix met Zoete Aardappel en Tomaat 400 g",
+      "link": "/producten/jumbo-mexicaanse-groentemix-met-zoete-aardappel-en-tomaat-400-g-743590ZK"
+     },
+     {
+      "sku": "211731STK",
+      "title": "Jumbo Roerbakmix Mexicaans 400 g",
+      "link": "/producten/jumbo-roerbakmix-mexicaans-400-g-211731STK"
+     }
+    ]
+   },
+   {
+    "id": "3023200",
+    "title": "Danerolles",
+    "tags": [
+     {
+      "text": "2e halve prijs"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/danerolles/3023200",
+    "products": [
+     {
+      "sku": "753489BLK",
+      "title": "Danerolles Cinnamon Croissants 4 Stuks 266 g",
+      "link": "/producten/danerolles-cinnamon-croissants-4-stuks-266-g-753489BLK"
+     },
+     {
+      "sku": "78938BLK",
+      "title": "Danerolles Mini Croissants 24 Stuks 240 g",
+      "link": "/producten/danerolles-mini-croissants-24-stuks-240-g-78938BLK"
+     },
+     {
+      "sku": "78960BLK",
+      "title": "Danerolles Original Croissants 6 Stuks 240 g",
+      "link": "/producten/danerolles-original-croissants-6-stuks-240-g-78960BLK"
+     },
+     {
+      "sku": "785354BLK",
+      "title": "Danerolles Pistachio Croissant 265g",
+      "link": "/producten/danerolles-pistachio-croissant-265g-785354BLK"
+     }
+    ]
+   },
+   {
+    "id": "3023341",
+    "title": "Page",
+    "tags": [
+     {
+      "text": "voor 9,99"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/page/3023341",
+    "products": [
+     {
+      "sku": "506831STK",
+      "title": "Page Kussenzacht Design Toiletpapier 18 Rollen",
+      "link": "/producten/page-kussenzacht-design-toiletpapier-18-rollen-506831STK"
+     },
+     {
+      "sku": "713660PAK",
+      "title": "Page Sensitive Toiletpapier 16 Stuks",
+      "link": "/producten/page-sensitive-toiletpapier-16-stuks-713660PAK"
+     },
+     {
+      "sku": "252334STK",
+      "title": "Page Compleet Schoon Toiletpapier 24 Rollen",
+      "link": "/producten/page-compleet-schoon-toiletpapier-24-rollen-252334STK"
+     }
+    ]
+   },
+   {
+    "id": "3023079",
+    "title": "Leffe",
+    "tags": [
+     {
+      "text": "25% korting"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/leffe/3023079",
+    "products": [
+     {
+      "sku": "538300PAK",
+      "title": "Leffe Blond 0,0% Alc. Belgisch Abdijbier Blikken 6 x 33 cl",
+      "link": "/producten/leffe-blond-0,0-alc-belgisch-abdijbier-blikken-6-x-33-cl-538300PAK"
+     },
+     {
+      "sku": "707295PAK",
+      "title": "Leffe Triple Belgisch Abdijbier Flessen 6 x 30 cl ",
+      "link": "/producten/leffe-triple-belgisch-abdijbier-flessen-6-x-30-cl-707295PAK"
+     },
+     {
+      "sku": "192936STK",
+      "title": "xx",
+      "link": "/producten/xx-192936STK"
+     },
+     {
+      "sku": "707562PAK",
+      "title": "Leffe Blond Belgisch Abdijbier Flessen 6 x 30 cl",
+      "link": "/producten/leffe-blond-belgisch-abdijbier-flessen-6-x-30-cl-707562PAK"
+     }
+    ]
+   },
+   {
+    "id": "3023175",
+    "title": "Maltesers, Celebrations of M&M's",
+    "tags": [
+     {
+      "text": "2+1 gratis"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/maltesers-celebrations-of-mms/3023175",
+    "products": [
+     {
+      "sku": "781614DS",
+      "title": "Celebrations Chocolade Mix 173g",
+      "link": "/producten/celebrations-chocolade-mix-173g-781614DS"
+     },
+     {
+      "sku": "742319ZK",
+      "title": "M&M's Cookie Dough Chocolade met Koekjesdeegsmaak 367g",
+      "link": "/producten/mm-s-cookie-dough-chocolade-met-koekjesdeegsmaak-367g-742319ZK"
+     },
+     {
+      "sku": "774014STK",
+      "title": "Celebrations Chocolade Mix 340g",
+      "link": "/producten/celebrations-chocolade-mix-340g-774014STK"
+     },
+     {
+      "sku": "745589ZK",
+      "title": "M&M'S Pinda Melkchocolade 363g",
+      "link": "/producten/mm-s-pinda-melkchocolade-363g-745589ZK"
+     }
+    ]
+   },
+   {
+    "id": "3023242",
+    "title": "Sukadelappen",
+    "tags": [
+     {
+      "text": "1,59 per 100 gram"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/sukadelappen/3023242",
+    "products": [
+     {
+      "sku": "58366KGR",
+      "title": "Jumbo Rund Sukadelappen 3 Stuks ca. 525 g",
+      "link": "/producten/jumbo-rund-sukadelappen-3-stuks-ca-525-g-58366KGR"
+     },
+     {
+      "sku": "132165KGR",
+      "title": "__MISSING_PRODUCT__",
+      "link": "/producten/missingproduct-132165KGR"
+     }
+    ]
+   },
+   {
+    "id": "3023280",
+    "title": "Alle Jumbo donuts",
+    "tags": [
+     {
+      "text": "50% korting"
+     },
+     {
+      "text": "Alleen in de winkel"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/alle-jumbo-donuts/3023280",
+    "products": [
+     {
+      "sku": "171991STK",
+      "title": "Jumbo Mini Donuts Choco",
+      "link": "/producten/jumbo-mini-donuts-choco-171991STK"
+     },
+     {
+      "sku": "712048STK",
+      "title": "Jumbo Speculoos Donut 76g",
+      "link": "/producten/jumbo-speculoos-donut-76g-712048STK"
+     },
+     {
+      "sku": "770965STK",
+      "title": "Jumbo Kerst Donut",
+      "link": "/producten/jumbo-kerst-donut-770965STK"
+     },
+     {
+      "sku": "171990STK",
+      "title": "MINI DONUTS SUIKER",
+      "link": "/producten/mini-donuts-suiker-171990STK"
+     }
+    ]
+   },
+   {
+    "id": "3023494",
+    "title": "Grand Marnier, Frangelico, Southern Comfort, Ouzo 12 of Luxardo",
+    "tags": [
+     {
+      "text": "4,00 korting"
+     },
+     {
+      "text": "Alleen in de slijterij"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 14,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-14T00:01:00+01:00"
+    },
+    "end": {
+     "date": 20,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-20T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/grand-marnier-frangelico-southern-comfort-ouzo-12-of-luxardo/3023494",
+    "products": []
+   },
+   {
+    "id": "3023976",
+    "title": "Chocomel, Fristi, Friesche vlag en Campina Slagroom",
+    "tags": [
+     {
+      "text": "10% korting"
+     },
+     {
+      "text": "Alleen online"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 2,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-02T00:01:00+01:00"
+    },
+    "end": {
+     "date": 27,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-27T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/chocomel-fristi-friesche-vlag-en-campina-slagroom/3023976",
+    "products": [
+     {
+      "sku": "540724TRL",
+      "title": "Chocomel Vol blik 4 x  6 x 250ML",
+      "link": "/producten/chocomel-vol-blik-4-x-6-x-250ml-540724TRL"
+     },
+     {
+      "sku": "540968TRL",
+      "title": "Fristi Rood Fruit 250 ml",
+      "link": "/producten/fristi-rood-fruit-250-ml-540968TRL"
+     },
+     {
+      "sku": "706968TRL",
+      "title": "Chocomel Protein 12x300ML",
+      "link": "/producten/chocomel-protein-12x300ml-706968TRL"
+     },
+     {
+      "sku": "92679DSL",
+      "title": "Chocomel Vol Voordeel 8 x 1,5 L",
+      "link": "/producten/chocomel-vol-voordeel-8-x-1,5-l-92679DSL"
+     }
+    ]
+   },
+   {
+    "id": "wa50_surimi",
+    "title": "Jumbo Surimi Sticks",
+    "tags": [
+     {
+      "text": "voor 1,25"
+     },
+     {
+      "text": "Alleen online - OP=OP"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:00+01:00"
+    },
+    "url": "/aanbiedingen/jumbo-surimi-sticks/wa50_surimi",
+    "products": [
+     {
+      "sku": "683330ZK",
+      "title": "Jumbo Surimi Sticks 16 Stuks",
+      "link": "/producten/jumbo-surimi-sticks-16-stuks-683330ZK"
+     }
+    ]
+   },
+   {
+    "id": "3022726",
+    "title": "Alle gourmet of pizzarette",
+    "tags": [
+     {
+      "text": "5 voor 10,00"
+     }
+    ],
+    "group": "Seizoen",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 25,
+     "month": "november",
+     "year": 2026,
+     "iso": "2026-11-25T00:01:00+01:00"
+    },
+    "end": {
+     "date": 5,
+     "month": "januari",
+     "year": 2027,
+     "iso": "2027-01-05T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/alle-gourmet-of-pizzarette/3022726",
+    "products": [
+     {
+      "sku": "778823DS",
+      "title": "Jumbo Mini Garnalen Yuzu-Marinade 100 g",
+      "link": "/producten/jumbo-mini-garnalen-yuzu-marinade-100-g-778823DS"
+     },
+     {
+      "sku": "778619BAK",
+      "title": "Jumbo Gourmetschotel kastanjechampignons, ui en courgette 165 g",
+      "link": "/producten/jumbo-gourmetschotel-kastanjechampignons-ui-en-courgette-165-g-778619BAK"
+     },
+     {
+      "sku": "778617BAK",
+      "title": "Jumbo Gourmetschotel champignons, paprika en prei 165 g",
+      "link": "/producten/jumbo-gourmetschotel-champignons-paprika-en-prei-165-g-778617BAK"
+     },
+     {
+      "sku": "635013TRA",
+      "title": "Jumbo Gourmet Mini Varkenshaas 120 g",
+      "link": "/producten/jumbo-gourmet-mini-varkenshaas-120-g-635013TRA"
+     }
+    ]
+   },
+   {
+    "id": "3023549",
+    "title": "Alle La Place koffiebonen of Nespresso cups",
+    "tags": [
+     {
+      "text": "1+1 gratis"
+     }
+    ],
+    "group": "Week",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 14,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-14T00:01:00+01:00"
+    },
+    "end": {
+     "date": 20,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-20T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/alle-la-place-koffiebonen-of-nespresso-cups/3023549",
+    "products": [
+     {
+      "sku": "703196DS",
+      "title": "La Place Brazilië Nespresso Koffiecups 10 Stuks",
+      "link": "/producten/la-place-brazilie-nespresso-koffiecups-10-stuks-703196DS"
+     },
+     {
+      "sku": "703194DS",
+      "title": "La Place Espresso Fortissimo Nespresso Koffiecups 10 Stuks",
+      "link": "/producten/la-place-espresso-fortissimo-nespresso-koffiecups-10-stuks-703194DS"
+     },
+     {
+      "sku": "323798ZK",
+      "title": "La Place Koffiebonen Lungo Originale 1KG",
+      "link": "/producten/la-place-koffiebonen-lungo-originale-1kg-323798ZK"
+     },
+     {
+      "sku": "703108DS",
+      "title": "La Place Cappuccino Nespresso Koffiecups 10 Stuks",
+      "link": "/producten/la-place-cappuccino-nespresso-koffiecups-10-stuks-703108DS"
+     }
+    ]
+   },
+   {
+    "id": "3023418",
+    "title": "BiFi en Jack Link's",
+    "tags": [
+     {
+      "text": "€ 1,50 bezorgkorting"
+     },
+     {
+      "text": "Bij elke 2 stuks"
+     }
+    ],
+    "group": "GeenBestelkosten",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 14,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-14T00:01:00+01:00"
+    },
+    "end": {
+     "date": 20,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-20T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/bifi-en-jack-links/3023418",
+    "products": [
+     {
+      "sku": "342045STK",
+      "title": "Jack Link's Beef Bar Original 3 x 22,5 g",
+      "link": "/producten/jack-link-s-beef-bar-original-3-x-22,5-g-342045STK"
+     },
+     {
+      "sku": "226291STK",
+      "title": "BiFi Mini 6-Pack",
+      "link": "/producten/bifi-mini-6-pack-226291STK"
+     },
+     {
+      "sku": "670485PAK",
+      "title": "BiFi The Original Turkey 3 x 20 g",
+      "link": "/producten/bifi-the-original-turkey-3-x-20-g-670485PAK"
+     },
+     {
+      "sku": "670595PAK",
+      "title": "BiFi The Original 3 x 20 g",
+      "link": "/producten/bifi-the-original-3-x-20-g-670595PAK"
+     }
+    ]
+   },
+   {
+    "id": "3024094",
+    "title": "Alle Blue Band, Becel, Croma of Zeeuws meisje",
+    "tags": [
+     {
+      "text": "Gratis bezorging"
+     },
+     {
+      "text": "Vanaf € 10,00"
+     }
+    ],
+    "group": "GeenBestelkosten",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 28,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-28T00:01:00+01:00"
+    },
+    "end": {
+     "date": 3,
+     "month": "januari",
+     "year": 2027,
+     "iso": "2027-01-03T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/alle-blue-band-becel-croma-of-zeeuws-meisje/3024094",
+    "products": [
+     {
+      "sku": "225732STK",
+      "title": "Blue Band voor Koken, Bakken en Braden 250 g",
+      "link": "/producten/blue-band-voor-koken-bakken-en-braden-250-g-225732STK"
+     },
+     {
+      "sku": "225744STK",
+      "title": "Blue Band voor Koken, Bakken en Braden Voordeelpak 500 g",
+      "link": "/producten/blue-band-voor-koken-bakken-en-braden-voordeelpak-500-g-225744STK"
+     },
+     {
+      "sku": "739748CUP",
+      "title": "Becel Margarine Original 550 g",
+      "link": "/producten/becel-margarine-original-550-g-739748CUP"
+     },
+     {
+      "sku": "384954PAK",
+      "title": "Zeeuws Meisje Plantaardig 250 g",
+      "link": "/producten/zeeuws-meisje-plantaardig-250-g-384954PAK"
+     }
+    ]
+   },
+   {
+    "id": "3023576",
+    "title": "Jumbo IJslandse gerookte zalm",
+    "tags": [
+     {
+      "text": "25% korting"
+     }
+    ],
+    "group": "Nvt",
+    "hidden": true,
+    "active": false,
+    "start": {
+     "date": 9,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-09T00:01:00+01:00"
+    },
+    "end": {
+     "date": 13,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-13T23:59:59+01:00"
+    },
+    "url": "/aanbiedingen/jumbo-ijslandse-gerookte-zalm/3023576",
+    "products": [
+     {
+      "sku": "759152STK",
+      "title": "Jumbo Fijnproevers IJslandse Gerookte Zalm Lang Gesneden 100 g",
+      "link": "/producten/jumbo-fijnproevers-ijslandse-gerookte-zalm-lang-gesneden-100-g-759152STK"
+     }
+    ]
+   },
+   {
+    "id": "ac_verjaardag_jun26",
+    "title": "49 - Verjaardagscampagne B2C",
+    "tags": [],
+    "group": "Nvt",
+    "hidden": true,
+    "active": true,
+    "start": {
+     "date": 1,
+     "month": "juli",
+     "year": 2026,
+     "iso": "2026-07-01T00:00:00+02:00"
+    },
+    "end": {
+     "date": 31,
+     "month": "december",
+     "year": 2027,
+     "iso": "2027-12-31T23:59:00+01:00"
+    },
+    "url": "/aanbiedingen/49-verjaardagscampagne-b2c/ac_verjaardag_jun26",
+    "products": [
+     {
+      "sku": "610284STK",
+      "title": "Jumbo Lotus Biscoff Speculoostaartje",
+      "link": "/producten/jumbo-lotus-biscoff-speculoostaartje-610284STK"
+     },
+     {
+      "sku": "452776STK",
+      "title": "JUMBO H AARDB-BAVAROISVLA H",
+      "link": "/producten/jumbo-h-aardb-bavaroisvla-h-452776STK"
+     },
+     {
+      "sku": "672248STK",
+      "title": "Jumbo - Luxe Aardbeienvlaai - Half",
+      "link": "/producten/jumbo-luxe-aardbeienvlaai-half-672248STK"
+     },
+     {
+      "sku": "305713STK",
+      "title": "Jumbo - Vanilleroomvlaai - Half",
+      "link": "/producten/jumbo-vanilleroomvlaai-half-305713STK"
+     }
+    ]
+   },
+   {
+    "id": "bierkratten_aanbieding",
+    "title": "Welke biermerken zijn bij jouw Jumbo in de aanbieding?",
+    "tags": [
+     {
+      "text": "2e halve prijs"
+     }
+    ],
+    "group": "Seizoen",
+    "hidden": false,
+    "active": true,
+    "start": {
+     "date": 4,
+     "month": "februari",
+     "year": 2026,
+     "iso": "2026-02-04T00:01:00+01:00"
+    },
+    "end": {
+     "date": 30,
+     "month": "december",
+     "year": 2026,
+     "iso": "2026-12-30T23:59:00+01:00"
+    },
+    "url": "/acties/bieraanbieding",
+    "products": []
+   }
+  ]
+ }
+}

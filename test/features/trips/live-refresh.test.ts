@@ -120,10 +120,10 @@ describe('A failing Connector', () => {
     const ah = brokenAh();
     const api = await aShopper([ah]);
     await addToList(api, 'roomboter');
-    await api.post('/api/trips');
+    const draft = await api.post('/api/trips');
 
     ah.failWith = undefined;
-    const res = await api.post('/api/trips');
+    const res = await api.post(`/api/trips/${draft.body.id}/recheck`);
 
     expect(res.body.brokenConnectors).toEqual([]);
     expect(res.body.items[0].best.priceFrom).toBeNull();
@@ -133,11 +133,11 @@ describe('A failing Connector', () => {
     const ah = brokenAh();
     const api = await aShopper([ah]);
     await addToList(api, 'roomboter');
-    await api.post('/api/trips');
+    const draft = await api.post('/api/trips');
 
     api.clock.set('2026-12-09T09:00:00Z');
     ah.failWith = new Error('AH: HTTP 500');
-    const res = await api.post('/api/trips');
+    const res = await api.post(`/api/trips/${draft.body.id}/recheck`);
 
     expect(res.body.brokenConnectors).toEqual([
       expect.objectContaining({ since: '2026-12-08T09:00:00.000Z', error: 'AH: HTTP 500' }),

@@ -7,6 +7,8 @@
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
 import { listItems } from '../list/running-list.ts';
+import { listingIdsTickedOnOpenTrip } from '../trips/open-trip.ts';
+import { listPurchases } from '../trips/purchases.ts';
 import type { MatchDifference } from './matcher.ts';
 
 export interface PendingMatch {
@@ -110,7 +112,7 @@ function toPendingMatches(db: Database, rows: readonly MatchRow[]): PendingMatch
 
 /**
  * The whole queue; only Matches touching a Product on the List; or touching a Product the shopper
- * uses ('mine', the Review page's): on the List, bought, or Watched (#43).
+ * uses ('mine', the Review page's): on the List or bought (#43).
  */
 export type ReviewScope = 'all' | 'list' | 'mine';
 
@@ -232,24 +234,18 @@ interface MatchRow {
   on_list: number;
 }
 
-/**
- * The Products the shopper uses: on the List, ever bought (a ticked Item of a Trip), or Watched by
- * hand. Read straight from `trip_items` and `watches`: Matching must not depend on Trips or Watches.
- */
+/** The Products the shopper uses: on the List, or bought (a purchase of a closed Trip, or ticked on the open Trip). */
 function productIdsInUse(db: Database): number[] {
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT l.product_id FROM listings l
-       WHERE l.product_id IS NOT NULL AND l.id IN (
-         SELECT listing_id FROM trip_items WHERE ticked_at IS NOT NULL AND listing_id IS NOT NULL
-         UNION SELECT listing_id FROM watches WHERE watched = 1)`,
-    )
-    .all() as Array<{ product_id: number }>;
-  return [...new Set([...productIdsOnList(db), ...rows.map((r) => r.product_id)])];
+  const boughtListingIds = new Set([...listPurchases(db).map((p) => p.listingId), ...listingIdsTickedOnOpenTrip(db)]);
+  const bought = [...boughtListingIds].flatMap((listingId) => {
+    const productId = findListingById(db, listingId)?.productId;
+    return productId === null || productId === undefined ? [] : [productId];
+  });
+  return [...new Set([...productIdsOnList(db), ...bought])];
 }
 
 /** Products of the Items on the List, chosen and fallback. */
-function productIdsOnList(db: Database): number[] {
+export function productIdsOnList(db: Database): number[] {
   const listingIds = listItems(db).flatMap((item) =>
     item.kind === 'product' ? [item.product.listingId, ...(item.fallback ? [item.fallback.listingId] : [])] : [],
   );

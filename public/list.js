@@ -1,6 +1,6 @@
 // List page: the shared running List. Type to get autocomplete candidates (Products added before
-// first) and tap one to add it (tick "Store brand" for an own label); tap an Item's name to swap its
-// variant; "+ fallback" picks a fallback Product the same way; change quantities or remove.
+// first) and tap one to add it (check "Store brand" for an own label); tap an Item's name to swap its
+// variant; "+ fallback" chooses a fallback Product the same way; change quantities or remove.
 const form = document.querySelector('#add-form');
 const input = document.querySelector('#add-input');
 const addStatus = document.querySelector('#add-status');
@@ -8,8 +8,17 @@ const addResults = document.querySelector('#add-results');
 const listStatus = document.querySelector('#list-status');
 const itemsEl = document.querySelector('#items');
 const itemCount = document.querySelector('#item-count');
+const pickAllLabel = document.querySelector('#pick-all-label');
+const pickAll = document.querySelector('#pick-all');
 const validateButton = document.querySelector('#validate');
+const clearAllButton = document.querySelector('#clear-all');
+const clearAllConfirm = document.querySelector('#clear-all-confirm');
+const clearAllText = document.querySelector('#clear-all-text');
 const storeBrandBox = document.querySelector('#add-store-brand');
+const sameItemBar = document.querySelector('#same-item-bar');
+const sameItemText = document.querySelector('#same-item-text');
+const sameItemButton = document.querySelector('#same-item');
+const sameItemClear = document.querySelector('#same-item-clear');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const MAX_QUANTITY = 99;
@@ -18,10 +27,10 @@ let latestQuery = '';
 // What tapping a suggestion does: null adds a new Item; { item, mode: 'swap' | 'fallback' } swaps
 // that Item's variant or sets its fallback Product.
 let picking = null;
-// The Items whose Product is Watched, as of the last load.
-let watchedItemIds = new Set();
+// The (at most two) add-search results marked to link as the same item.
+let linkMarks = [];
 // Each Item's option on the latest open Trip (draft or confirmed), by Item id: the Store and live
-// price Validation chose, shown instead of the Store the Item was picked at.
+// price Validation chose, shown instead of the Store the Item was chosen at.
 let tripOptions = new Map();
 
 input.addEventListener('input', () => {
@@ -59,7 +68,7 @@ function idleStatus() {
   const what = picking.mode === 'swap'
     ? `a variant to swap ${name} for`
     : picking.mode === 'link' ? `the same item as ${name} at another Store` : `a fallback for ${name}`;
-  return `Pick ${what} (Esc or clear to cancel)`;
+  return `Choose ${what} (Esc or clear to cancel)`;
 }
 
 async function search(query) {
@@ -72,15 +81,22 @@ async function search(query) {
   }
   addStatus.textContent = 'Searching…';
   try {
-    const { candidates } = await api('GET', `/api/list/autocomplete?q=${encodeURIComponent(query)}`);
+    // "+ same item" offers only Listings at other Stores that are not linked to the Item yet.
+    const linking = picking?.mode === 'link';
+    const candidates = linking
+      ? (await api('GET', `/api/list/items/${picking.item.id}/same-item-candidates?q=${encodeURIComponent(query)}`)).candidates.map((l) => ({ ...l, listings: [l] }))
+      : (await api('GET', `/api/list/autocomplete?q=${encodeURIComponent(query)}`)).candidates;
     if (query !== latestQuery) return;
     const name = picking && itemListing(picking.item).name;
     const action = !picking
       ? 'add it'
       : picking.mode === 'swap' ? `swap ${name} for it`
       : picking.mode === 'link' ? `mark it the same item as ${name}` : `make it the fallback for ${name}`;
-    addStatus.textContent = candidates.length ? `Tap a product to ${action}` : 'No products found';
+    addStatus.textContent = candidates.length
+      ? (picking ? `Tap a product to ${action}` : 'Tap a product to add it, or mark two at different Stores and press Same item')
+      : (linking ? 'Nothing at another Store that is not linked yet' : 'No products found');
     addResults.replaceChildren(...candidates.map(renderCandidate));
+    setLinkMarks(linkMarks.filter((t) => candidates.some((c) => c.listings?.some((l) => l.id === t.id))));
   } catch (error) {
     addStatus.textContent = `Search failed: ${error.message}`;
   }
@@ -114,8 +130,82 @@ function renderCandidate(listing) {
     else setFallbackTo(listing);
   });
   li.append(button);
+  // Add-search only: every Store's result to mark for "Same item", each with its Store link to check.
+  if (!picking) li.append(linkMarkRows(listing.listings));
+  else if (picking.mode === 'link') li.append(storeLink(listing));
   return li;
 }
+
+/** The Listing's Store page, to check it is the same item. */
+function storeLink(listing) {
+  const link = document.createElement('a');
+  link.className = 'product-link';
+  link.href = listing.url;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = `${listing.store.name} page`;
+  link.setAttribute('aria-label', `${listing.name} at ${listing.store.name} (opens the Store page)`);
+  return link;
+}
+
+/** One row per Store's Listing: a mark box and the Store's page link. */
+function linkMarkRows(listings) {
+  const rows = document.createElement('ul');
+  rows.className = 'results link-mark-rows';
+  for (const listing of listings) {
+    const row = document.createElement('li');
+    row.className = 'link-mark-row';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'pick';
+    box.value = listing.id;
+    box.checked = linkMarks.some((t) => t.id === listing.id);
+    box.setAttribute('aria-label', `Same item: ${listing.store.name} ${listing.name}`);
+    box.addEventListener('change', () => toggleLinkMark(listing, box.checked));
+    const link = storeLink(listing);
+    link.textContent = `${listing.store.name}: ${listing.name} ${listing.packSize?.text ?? listing.sizeText ?? ''}`.trim();
+    row.append(box, link, priceEl(listing.priceCents));
+    rows.append(row);
+  }
+  return rows;
+}
+
+/** marks or unmarks a result for "Same item"; marking a third replaces the oldest. */
+function toggleLinkMark(listing, on) {
+  const rest = linkMarks.filter((t) => t.id !== listing.id);
+  setLinkMarks(on ? [...rest, listing].slice(-2) : rest);
+}
+
+function setLinkMarks(next) {
+  linkMarks = next;
+  for (const box of addResults.querySelectorAll('input.pick')) box.checked = linkMarks.some((t) => t.id === Number(box.value));
+  sameItemBar.hidden = linkMarks.length === 0;
+  if (linkMarks.length === 1) {
+    sameItemText.textContent = `${linkMarks[0].store.name} ${linkMarks[0].name}: mark the same item at another Store`;
+  } else if (linkMarks.length === 2) {
+    const [a, b] = linkMarks;
+    sameItemText.textContent = `${a.store.name} ${a.name} = ${b.store.name} ${b.name}?`;
+  }
+  sameItemButton.disabled = linkMarks.length !== 2 || linkMarks[0].store.code === linkMarks[1].store.code;
+  if (linkMarks.length === 2 && sameItemButton.disabled) sameItemText.textContent = 'Mark two different Stores';
+}
+
+sameItemClear.addEventListener('click', () => setLinkMarks([]));
+
+sameItemButton.addEventListener('click', async () => {
+  const [a, b] = linkMarks;
+  sameItemButton.disabled = true;
+  try {
+    await api('POST', '/api/matches/link', { listingId: a.id, otherListingId: b.id });
+    setLinkMarks([]);
+    await search(latestQuery);
+    addStatus.textContent = `Linked: ${a.store.name} ${a.name} and ${b.store.name} ${b.name} are one Product now.`;
+    await loadList();
+  } catch (error) {
+    sameItemText.textContent = `Could not link: ${error.message}`;
+    sameItemButton.disabled = false;
+  }
+});
 
 async function add(listing) {
   try {
@@ -142,7 +232,7 @@ async function swapTo(listing) {
   }
 }
 
-/** "Same item" (#45): the picked Listing is the Item's Product at another Store; their Products merge. */
+/** "Same item" (#45): the chosen Listing is the Item's Product at another Store; their Products merge. */
 async function linkTo(listing) {
   const { item } = picking;
   try {
@@ -166,11 +256,12 @@ async function setFallbackTo(listing) {
 }
 
 /**
- * Pick mode: the search box now finds the variant to swap this Item's Product for ('swap'), or
+ * Choose mode: the search box now finds the variant to swap this Item's Product for ('swap'), or
  * its fallback Product ('fallback'). Both start from the Item's name.
  */
 function startPicking(item, mode) {
   picking = { item, mode };
+  setLinkMarks([]);
   form.classList.add('swapping');
   input.value = itemListing(item).name;
   input.focus();
@@ -193,14 +284,18 @@ function clearSearch() {
 
 async function loadList() {
   try {
-    const [{ items }, { watches }, trip] = await Promise.all([
+    const [{ items }, trip] = await Promise.all([
       api('GET', '/api/list'),
-      api('GET', '/api/watches'),
       api('GET', '/api/trips/latest').catch(() => null),
     ]);
-    watchedItemIds = new Set(watches.flatMap((watch) => watch.itemIds));
     tripOptions = optionsOnTrip(trip);
     validateButton.hidden = items.length === 0;
+    pickAllLabel.hidden = items.length === 0;
+    clearAllButton.hidden = items.length === 0;
+    if (items.length === 0) clearAllConfirm.hidden = true;
+    const pickedCount = items.filter((item) => item.picked).length;
+    pickAll.checked = items.length > 0 && pickedCount === items.length;
+    pickAll.indeterminate = pickedCount > 0 && pickedCount < items.length;
     itemCount.textContent = items.length ? `(${items.length})` : '';
     listStatus.textContent = items.length ? '' : 'The List is empty. Search above to add something.';
     itemsEl.replaceChildren(...items.map(renderItem));
@@ -214,6 +309,20 @@ function renderItem(item) {
   li.className = 'result item';
 
   const product = itemListing(item);
+  const picked = document.createElement('input');
+  picked.type = 'checkbox';
+  picked.className = 'picked';
+  picked.checked = item.picked;
+  picked.disabled = item.onTrip; // an Item on the open Trip cannot be Picked
+  picked.setAttribute('aria-label', `Picked: ${product.name}`);
+  picked.addEventListener('change', async () => {
+    try {
+      await api('PATCH', `/api/list/items/${item.id}`, { picked: picked.checked });
+    } catch (error) {
+      listStatus.textContent = `Could not change ${product.name}: ${error.message}`;
+    }
+    await loadList();
+  });
   const quantity = document.createElement('div');
   quantity.className = 'stepper';
   const minus = stepButton('−', `One less ${product.name}`, item.quantity <= 1, () => setQuantity(item, item.quantity - 1));
@@ -240,11 +349,11 @@ function renderItem(item) {
   name.append(swap, item.kind === 'store_brand' ? note(`Store brand, only at ${item.store.name}`) : fallbackNote(item));
   if (item.kind === 'product') name.append(sameItemNote(item));
   if (item.rejectedSuggestions > 0) name.append(rejectedSuggestionsNote(item));
-  name.append(watchNote(item));
 
   const onTrip = tripOptions.get(item.id);
   name.append(priceNote(item, product, onTrip));
-  li.append(storeBadge(onTrip ? onTrip.store : product.store), name, quantity, remove);
+  if (item.onTrip && !onTrip) name.append(note('on the Trip'));
+  li.append(picked, storeBadge(onTrip ? onTrip.store : product.store), name, quantity, remove);
   return li;
 }
 
@@ -257,7 +366,7 @@ function optionsOnTrip(trip) {
   return new Map(assigned);
 }
 
-/** "€4,79 at AH on the Trip" (the Trip's live price), or the picked Listing's price without a Trip. */
+/** "€4,79 at AH on the Trip" (the Trip's live price), or the chosen Listing's price without a Trip. */
 function priceNote(item, product, onTrip) {
   if (!onTrip) return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
   const el = note(`${euro.format(onTrip.effectivePriceCents / 100)} at ${onTrip.store.name} on the Trip`);
@@ -277,7 +386,7 @@ function note(text) {
   return el;
 }
 
-/** "Fallback: …" with a button to clear it, or a button to pick one. */
+/** "Fallback: …" with a button to clear it, or a button to choose one. */
 function fallbackNote(item) {
   const { fallback } = item;
   const el = note(fallback ? `Fallback: ${fallback.store.name} ${fallback.name} ${fallback.packSize?.text ?? fallback.sizeText}` : '');
@@ -290,21 +399,21 @@ function fallbackNote(item) {
     button.addEventListener('click', () => clearFallback(item));
   } else {
     button.textContent = '+ fallback';
-    button.setAttribute('aria-label', `Pick a fallback for ${item.product.name}`);
+    button.setAttribute('aria-label', `Choose a fallback for ${item.product.name}`);
     button.addEventListener('click', () => startPicking(item, 'fallback'));
   }
   el.append(' ', button);
   return el;
 }
 
-/** "+ same item": pick this Product at another Store, when Matching did not link them (#45). */
+/** "+ same item": choose this Product at another Store, when Matching did not link them (#45). */
 function sameItemNote(item) {
   const el = note('');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'link';
   button.textContent = '+ same item at another Store';
-  button.setAttribute('aria-label', `Pick ${item.product.name} at another Store`);
+  button.setAttribute('aria-label', `Choose ${item.product.name} at another Store`);
   button.addEventListener('click', () => startPicking(item, 'link'));
   el.append(button);
   return el;
@@ -325,27 +434,6 @@ function rejectedSuggestionsNote(item) {
       await loadList();
     } catch (error) {
       listStatus.textContent = `Could not reset the suggestions: ${error.message}`;
-    }
-  });
-  el.append(' ', button);
-  return el;
-}
-
-/** "+ Watch", or "Watching for Offers · stop". */
-function watchNote(item) {
-  const watched = watchedItemIds.has(item.id);
-  const el = note(watched ? 'Watching for Offers' : '');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'link';
-  button.textContent = watched ? 'stop' : '+ Watch';
-  button.setAttribute('aria-label', `${watched ? 'Stop watching' : 'Watch'} ${itemListing(item).name}`);
-  button.addEventListener('click', async () => {
-    try {
-      await api('PUT', `/api/watches/${itemListing(item).listingId}`, { watched: !watched });
-      await loadList();
-    } catch (error) {
-      listStatus.textContent = `Could not change the Watch: ${error.message}`;
     }
   });
   el.append(' ', button);
@@ -416,21 +504,30 @@ function priceEl(priceCents) {
   return el;
 }
 
+pickAll.addEventListener('change', async () => {
+  try {
+    await api('POST', '/api/list/picked', { picked: pickAll.checked });
+  } catch (error) {
+    listStatus.textContent = `Could not check all / none: ${error.message}`;
+  }
+  await loadList();
+});
+
 // Validation: plan a Trip from the List, then review it on the Trip page.
 validateButton.addEventListener('click', async () => {
   validateButton.disabled = true;
   listStatus.textContent = 'Checking current prices…';
   try {
     const trip = await api('POST', '/api/trips');
-    // A Trip is open: the Trip page asks whether to add to it or close it and start a new one.
-    location.href = trip.choice ? `/trip.html?id=${trip.openTrip.id}&validate=1` : `/trip.html?id=${trip.id}`;
+    // The Picked Items are on the open Trip (or on a new draft): review it on the Trip page.
+    location.href = `/trip.html?id=${trip.id}`;
   } catch (error) {
     listStatus.textContent = `Could not validate: ${error.message}`;
     validateButton.disabled = false;
   }
 });
 
-// The Trip page links a not matched Item here as /list.html?swap=<itemId> to pick a substitute.
+// The Trip page links a not matched Item here as /list.html?swap=<itemId> to choose a substitute.
 async function start() {
   await loadList();
   const swapId = Number(new URLSearchParams(location.search).get('swap'));
@@ -441,3 +538,31 @@ async function start() {
 }
 
 start();
+
+// Clear all: an in-page confirm. When an open Trip has Items that would leave, it says how many.
+clearAllButton.addEventListener('click', async () => {
+  try {
+    const { itemsOnList, itemsLeavingTrip } = await api('GET', '/api/list/clear-all');
+    const ofItems = (n) => `${n} Item${n === 1 ? '' : 's'}`;
+    clearAllText.textContent =
+      `Remove all ${ofItems(itemsOnList)} from the List?` +
+      (itemsLeavingTrip > 0 ? ` Also take ${ofItems(itemsLeavingTrip)} off the open Trip?` : '');
+    clearAllConfirm.hidden = false;
+  } catch (error) {
+    listStatus.textContent = `Could not clear: ${error.message}`;
+  }
+});
+
+document.querySelector('#clear-all-cancel').addEventListener('click', () => {
+  clearAllConfirm.hidden = true;
+});
+
+document.querySelector('#clear-all-yes').addEventListener('click', async () => {
+  clearAllConfirm.hidden = true;
+  try {
+    await api('DELETE', '/api/list');
+  } catch (error) {
+    listStatus.textContent = `Could not clear: ${error.message}`;
+  }
+  await loadList();
+});

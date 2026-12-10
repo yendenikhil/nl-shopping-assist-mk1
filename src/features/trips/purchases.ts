@@ -1,8 +1,7 @@
 /**
  * The purchase record: what the household bought, and when. A purchase is an Item ticked off a
  * Store list of a closed Trip, at the Store, Listing and price frozen when the Trip was confirmed.
- * Read purchases through `listPurchases` (e.g. #30, automatic Watch on buying a Product twice in
- * 8 weeks), not with raw SQL against trip_items.
+ * Read purchases through `listPurchases`, not with raw SQL against trip_items.
  */
 import type { Database } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';

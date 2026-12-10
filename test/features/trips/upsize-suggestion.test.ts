@@ -97,13 +97,14 @@ describe('Upsize suggestion and the Trip', () => {
     await api.post('/api/list/items', { listingId: hagelId });
 
     await api.patch('/api/settings', { storeCap: 1 });
+    // Validating adds the hagelslag to the open draft, which is planned again under the Store cap.
     const capped = (await api.post('/api/trips')).body;
     expect(capped.items.flatMap((i: { suggestions: unknown[] }) => i.suggestions)).toEqual([]);
 
     await api.patch('/api/settings', { storeCap: 2 });
-    const roomy = (await api.post('/api/trips')).body;
+    const roomy = (await api.get('/api/trips/latest')).body;
     expect(roomy.items.flatMap((i: { suggestions: unknown[] }) => i.suggestions)).toHaveLength(1);
-    expect(trip.id).toBeLessThan(roomy.id);
+    expect(roomy.id).toBe(trip.id); // the same open draft, planned again
   });
 
   it('never strands the Item once the suggestion is taken', async () => {
@@ -155,7 +156,7 @@ describe('Deciding on an Upsize suggestion', () => {
 
     api.clock.advanceDays(7);
     await api.post('/api/catalogue/import');
-    const nextWeek = await api.post('/api/trips');
+    const nextWeek = await api.get('/api/trips/latest');
     expect(nextWeek.body.items[0].suggestions).toEqual([]);
     expect((await api.get('/api/list')).body.items[0]).toMatchObject({ id: itemId, rejectedSuggestions: 1 });
   });
@@ -167,15 +168,16 @@ describe('Deciding on an Upsize suggestion', () => {
     await api.post(`/api/trips/${trip.id}/confirm`);
     await api.patch(`/api/trips/${trip.id}/items/${itemId}`, { ticked: true });
     await api.post(`/api/trips/${trip.id}/close`);
-    expect((await api.get('/api/list')).body.items).toEqual([]);
+    // The bought Item stays on the List, unpicked; next week it is Picked again.
+    expect((await api.get('/api/list')).body.items).toEqual([expect.objectContaining({ id: itemId, picked: false })]);
 
     api.clock.advanceDays(7);
-    const nextWeek = await validateBoter(api);
-    expect(nextWeek.itemId).not.toBe(itemId);
-    expect(nextWeek.trip.items[0].suggestions).toEqual([]);
+    await api.patch(`/api/list/items/${itemId}`, { picked: true });
+    const nextWeek = await api.post('/api/trips');
+    expect(nextWeek.body.items[0].suggestions).toEqual([]);
 
-    await api.delete(`/api/list/items/${nextWeek.itemId}/rejected-suggestions`);
-    expect((await api.post('/api/trips')).body.items[0].suggestions).toHaveLength(1);
+    await api.delete(`/api/list/items/${itemId}/rejected-suggestions`);
+    expect((await api.get('/api/trips/latest')).body.items[0].suggestions).toHaveLength(1);
   });
 
   it("keeps the Item's rejections when it is swapped to another Listing, also those from Items bought before", async () => {
@@ -195,7 +197,7 @@ describe('Deciding on an Upsize suggestion', () => {
     );
     await api.put(`/api/list/items/${next.itemId}/product`, { listingId: ahId });
 
-    expect((await api.post('/api/trips')).body.items[0].suggestions).toEqual([]);
+    expect((await api.get('/api/trips/latest')).body.items[0].suggestions).toEqual([]);
   });
 
   it("brings a rejected suggestion back once the Item's rejections are reset", async () => {
@@ -207,7 +209,7 @@ describe('Deciding on an Upsize suggestion', () => {
     expect(reset.status).toBe(200);
     expect(reset.body).toMatchObject({ id: itemId, rejectedSuggestions: 0 });
 
-    const again = await api.post('/api/trips');
+    const again = await api.get('/api/trips/latest');
     expect(again.body.items[0].suggestions).toEqual([expect.objectContaining({ kind: 'upsize', savingsCents: 142 })]);
   });
 

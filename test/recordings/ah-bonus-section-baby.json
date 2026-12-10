@@ -1,0 +1,230 @@
+{
+  "sectionType": "AH",
+  "sectionDescription": "Baby en kind",
+  "bonusGroupOrProducts": [
+    {
+      "bonusGroup": {
+        "id": "821175",
+        "offerId": 205036,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 821175,
+        "segmentDescription": "Online only: Pampers grootverpakking",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "30% KORTING",
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_776b73414f744868516f75364f6748393548376a6b67?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_776b73414f744868516f75364f6748393548376a6b67?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_776b73414f744868516f75364f6748393548376a6b67?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_776b73414f744868516f75364f6748393548376a6b67?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_776b73414f744868516f75364f6748393548376a6b67?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "category": "Baby en kind",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_PERCENTAGE",
+            "defaultDescription": "30% korting",
+            "percentage": 30,
+            "precisePercentage": 30
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    },
+    {
+      "product": {
+        "webshopId": 602271,
+        "hqId": 54858,
+        "title": "Online only: WaterWipes babydoekjes 6-pack",
+        "brand": "WaterWipes",
+        "isSample": false,
+        "images": [
+          {
+            "width": 800,
+            "height": 800,
+            "url": "https://static.ah.nl/dam/product/AHI_584979384e6f76595136755a655f4e432d522d4a6541?revLabel=1&rendition=800x800_WEBP&fileType=binary"
+          },
+          {
+            "width": 400,
+            "height": 400,
+            "url": "https://static.ah.nl/dam/product/AHI_584979384e6f76595136755a655f4e432d522d4a6541?revLabel=1&rendition=400x400_WEBP&fileType=binary"
+          },
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/dam/product/AHI_584979384e6f76595136755a655f4e432d522d4a6541?revLabel=1&rendition=200x200_WEBP&fileType=binary"
+          },
+          {
+            "width": 48,
+            "height": 48,
+            "url": "https://static.ah.nl/dam/product/AHI_584979384e6f76595136755a655f4e432d522d4a6541?revLabel=1&rendition=48x48_GIF&fileType=binary"
+          },
+          {
+            "width": 80,
+            "height": 80,
+            "url": "https://static.ah.nl/dam/product/AHI_584979384e6f76595136755a655f4e432d522d4a6541?revLabel=1&rendition=80x80_JPG&fileType=binary"
+          }
+        ],
+        "segmentId": "832736",
+        "bonusSegmentId": 832736,
+        "offerId": 214177,
+        "offerStartDate": "2026-12-07",
+        "bonusSegmentDescription": "Online only: WaterWipes babydoekjes 6-pack",
+        "extraDescriptions": [],
+        "discountType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "isInfiniteBonus": false,
+        "bonusMechanism": "1 + 1 gratis",
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_PLUS_Y_FREE",
+            "defaultDescription": "1+1 gratis",
+            "count": 1,
+            "freeCount": 1
+          }
+        ],
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "bonusPeriodDescription": "",
+        "priceBeforeBonus": 27.45,
+        "hasListPrice": false,
+        "isBonusPrice": false,
+        "isStapelBonus": false,
+        "isBonus": true,
+        "shopType": "AH",
+        "orderAvailabilityStatus": "IN_ASSORTMENT",
+        "availableOnline": true,
+        "isOrderable": true,
+        "mainCategory": "Baby en kind",
+        "subCategory": "Billendoekjes",
+        "subCategoryId": 902,
+        "propertyIcons": [],
+        "properties": {
+          "weightArticle": [
+            "false"
+          ],
+          "privateLabel": [
+            "false"
+          ],
+          "da_store_department": [
+            "Non Food"
+          ],
+          "da_grape": [],
+          "ageCheck": [
+            "false"
+          ],
+          "da_available_in_store": [
+            "true"
+          ],
+          "pricePer100Grams": [
+            "false"
+          ],
+          "productType": [
+            "NOR"
+          ],
+          "da_excluded_assortment": [
+            "false"
+          ],
+          "promotionRestriction": [
+            "NORM"
+          ],
+          "multipleImages": [
+            "true"
+          ]
+        },
+        "isPreviouslyBought": false,
+        "nix18": false,
+        "descriptionHighlights": "<p>Waterwipes zijn de puurste babydoekjes ter wereld en bevatten slechts twee ingredienten: 99,9% water en een druppeltje fruitextract.</p><p><ul><li>Zeer geschikt voor de gevoelige babyhuid en te gebruiken vanaf de geboorte||Helpt luieruitslag voorkomen||100% plasticvrije en biologisch afbreekbare doekjes||Zonder parfum, geurstoffen en conserveringsmiddelen</li></ul></p>",
+        "descriptionFull": "Wist je dat het huidje van jouw (pasgeboren) baby 5 keer gevoeliger is dan jouw eigen huid? daarom hebben we aan onze babydoekjes geen chemicalien en andere allergenen toegevoegd. Waterwipes zijn de enige doekjes die alleen 99,9% water en een druppel fruitextract bevatten. Onze billendoekjes zijn speciaal ontwikkeld om huidirritatie tegen te gaan. Ze zorgen voor een superzachte reiniging van de tere babybilletjes en helpen luieruitslag voorkomen. Niet voor niets is waterwipes het nr. 1 aanbevolen babydoekje onder kraamverzorgenden in Nederland!"
+      }
+    },
+    {
+      "bonusGroup": {
+        "id": "821132",
+        "offerId": 204993,
+        "offerStartDate": "2026-12-07",
+        "segmentId": 821132,
+        "segmentDescription": "AH Biologisch knijpfruit",
+        "bonusStartDate": "2026-12-07",
+        "bonusEndDate": "2026-12-13",
+        "validityPeriod": {
+          "start": "2026-12-07",
+          "end": "2026-12-13",
+          "description": "",
+          "code": "NO_LABEL"
+        },
+        "bonusType": "AH",
+        "promotionType": "NATIONAL",
+        "segmentType": "AH",
+        "discountDescription": "5 + 1 GRATIS",
+        "images": [
+          {
+            "width": 200,
+            "height": 200,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_204993_AH_NL_WK50_AH_BIOLOGISCH_KNIJPFRUIT?rendition=200px&fileType=binary&version=_SXAVRngZNHUncp_BGrVZ-v6N7G9jl5P_6sFxCOdWw8"
+          },
+          {
+            "width": 708,
+            "height": 708,
+            "url": "https://static.ah.nl/mam/bonus/COMBIBEELD_204993_AH_NL_WK50_AH_BIOLOGISCH_KNIJPFRUIT?rendition=708px&fileType=binary&version=_SXAVRngZNHUncp_BGrVZ-v6N7G9jl5P_6sFxCOdWw8"
+          }
+        ],
+        "category": "Baby en kind",
+        "future": false,
+        "products": [],
+        "shopType": "AH",
+        "bonusPeriodDescription": "",
+        "exampleHasListPrice": false,
+        "isStapelBonus": false,
+        "extraDescriptions": [],
+        "discountLabels": [
+          {
+            "code": "DISCOUNT_X_PLUS_Y_FREE",
+            "defaultDescription": "5+1 gratis",
+            "count": 5,
+            "freeCount": 1
+          }
+        ],
+        "storeOnlyPromotion": false
+      }
+    }
+  ],
+  "sectionImage": []
+}

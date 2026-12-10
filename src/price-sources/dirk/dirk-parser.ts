@@ -9,7 +9,7 @@
  *                shows no multi-buys, so every Dirk Offer is a straight price.
  *   offers       the folder offer behind it, with its first and last day and its banner text.
  */
-import type { SourceListing, SourceOffer } from '../price-source.ts';
+import type { FolderOffer, SourceListing, SourceOffer } from '../price-source.ts';
 
 interface DirkPrice {
   normalPrice?: number | null;
@@ -89,7 +89,7 @@ function toListing({ productId, price, information }: DirkProduct): SourceListin
     name: information.headerText,
     priceCents: cents(price.normalPrice),
     sizeText: information.packaging ?? '',
-    url: `https://www.dirk.nl/boodschappen/x/x/x/${storeListingId}`,
+    url: productUrl(storeListingId),
   };
 }
 
@@ -100,11 +100,10 @@ function toOffer(price: DirkPrice, listing: SourceListing): SourceOffer | undefi
   const validFrom = day(folderOffer?.startDate ?? price.startDate);
   const validUntil = day(folderOffer?.endDate ?? price.endDate);
   if (!validFrom || !validUntil) return undefined;
-  const voor = `voor ${(priceCents / 100).toFixed(2)}`;
   return {
     listing: { store: 'dirk', storeListingId: listing.storeListingId },
     mechanism: { kind: 'straight_price', priceCents },
-    description: folderOffer?.bannerText ? `${folderOffer.bannerText} ${voor}` : voor,
+    description: offerText(folderOffer?.bannerText, priceCents),
     validFrom,
     validUntil,
     loyaltyCard: null,
@@ -118,4 +117,87 @@ function day(date: string | null | undefined): string | undefined {
 
 function cents(euros: number): number {
   return Math.round(euros * 100);
+}
+
+interface DirkFolderResponse {
+  data?: { offersBySection?: Array<{ offers?: Array<DirkFolderOffer | null> | null } | null> | null } | null;
+  errors?: Array<{ message: string }>;
+}
+
+interface DirkFolderOffer {
+  description?: string | null;
+  bannerText?: string | null;
+  actionPrice?: number | null;
+  disclaimerStartDate?: string | null;
+  disclaimerEndDate?: string | null;
+  articles?: Array<{ productId: number; offerPrice?: number | null; productInformation?: { headerText?: string | null } | null } | null> | null;
+}
+
+/**
+ * Dirk's `offersBySection` (the aanbiedingen page, all sections) → the Offer folder (GLOSSARY:
+ * Offer folder). An aanbiedingen entry covers one or more products; each product is its own Offer
+ * at its own `offerPrice` (the entry's `actionPrice` is not always the product's). The text is the
+ * banner and price, as for a Listing's Offer. An entry with no products is kept as a group at its
+ * `actionPrice`. A product in two entries with the same text and dates counts once.
+ */
+export function parseDirkFolder(json: string): FolderOffer[] {
+  const { data, errors } = JSON.parse(json) as DirkFolderResponse;
+  if (errors?.length) throw new DirkError(`Dirk: ${errors.map((e) => e.message).join('; ')}`);
+  if (!data?.offersBySection) throw new DirkError('Dirk: response has no offers');
+  const folder: FolderOffer[] = [];
+  const seen = new Set<string>();
+  const add = (offer: FolderOffer) => {
+    const key = `${offer.storeListingId ?? offer.name}|${offer.description}|${offer.validFrom}|${offer.validUntil}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    folder.push(offer);
+  };
+  for (const section of data.offersBySection) {
+    for (const entry of section?.offers ?? []) {
+      const validFrom = day(entry?.disclaimerStartDate);
+      const validUntil = day(entry?.disclaimerEndDate);
+      if (!entry || !validFrom || !validUntil) continue;
+      const articles = (entry.articles ?? []).flatMap((a) => (a ? [a] : []));
+      for (const article of articles) {
+        const priceCents = cents(article.offerPrice ?? 0);
+        const name = article.productInformation?.headerText;
+        if (priceCents <= 0 || !name) continue;
+        add({
+          store: 'dirk',
+          storeListingId: String(article.productId),
+          name,
+          url: productUrl(String(article.productId)),
+          mechanism: { kind: 'straight_price', priceCents },
+          description: offerText(entry.bannerText, priceCents),
+          validFrom,
+          validUntil,
+          loyaltyCard: null,
+        });
+      }
+      const groupCents = cents(entry.actionPrice ?? 0);
+      if (articles.length === 0 && entry.description && groupCents > 0) {
+        add({
+          store: 'dirk',
+          name: entry.description,
+          url: null,
+          mechanism: { kind: 'straight_price', priceCents: groupCents },
+          description: offerText(entry.bannerText, groupCents),
+          validFrom,
+          validUntil,
+          loyaltyCard: null,
+        });
+      }
+    }
+  }
+  return folder;
+}
+
+function productUrl(storeListingId: string): string {
+  return `https://www.dirk.nl/boodschappen/x/x/x/${storeListingId}`;
+}
+
+/** `STUNTPRIJS voor 0.89`, or `voor 0.89` when Dirk gave no banner. */
+function offerText(bannerText: string | null | undefined, priceCents: number): string {
+  const voor = `voor ${(priceCents / 100).toFixed(2)}`;
+  return bannerText ? `${bannerText} ${voor}` : voor;
 }

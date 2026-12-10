@@ -5,7 +5,9 @@
 import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
+import { listingsOfProduct } from '../catalogue/products.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
+import { itemIdsOnOpenTrip } from '../trips/open-trip.ts';
 import { carryRejectedSuggestions, rejectedSuggestions } from './rejected-suggestions.ts';
 
 /**
@@ -32,6 +34,10 @@ export interface ProductItem {
   /** What to buy if `product` isn't available, e.g. 1 L if 1.5 L isn't; null when none is set. */
   fallback: ProductRef | null;
   quantity: number;
+  /** Picked (GLOSSARY): Validation takes it onto the Trip, then unpicks it. */
+  picked: boolean;
+  /** The Item is on the open Trip (draft or confirmed): the List shows "on the Trip" and it cannot be Picked. */
+  onTrip: boolean;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
   /** How many suggestions (e.g. Upsize) the shopper rejected for it; reset in the Item's settings. */
@@ -48,6 +54,10 @@ export interface StoreBrandItem {
   store: Listing['store'];
   listing: ProductRef;
   quantity: number;
+  /** Picked (GLOSSARY): Validation takes it onto the Trip, then unpicks it. */
+  picked: boolean;
+  /** The Item is on the open Trip (draft or confirmed): the List shows "on the Trip" and it cannot be Picked. */
+  onTrip: boolean;
   /** When the Item was put on the List (ISO 8601). */
   addedAt: string;
   /** How many suggestions the shopper rejected for it; reset in the Item's settings. */
@@ -69,6 +79,8 @@ export class UnknownProductError extends Error {}
 /** The request contradicts what the Item or Listing is (e.g. a Store brand Listing as a Product). */
 export class InvalidItemError extends Error {}
 export class UnknownItemError extends Error {}
+/** The Item is on the open Trip, so it cannot be Picked until it is off the Trip. */
+export class ItemOnTripError extends Error {}
 
 interface ItemRow {
   id: number;
@@ -76,22 +88,26 @@ interface ItemRow {
   listing_id: number;
   fallback_listing_id: number | null;
   quantity: number;
+  picked: number;
   added_at: string;
 }
 
-const ITEM_COLUMNS = 'id, kind, listing_id, fallback_listing_id, quantity, added_at';
+const ITEM_COLUMNS = 'id, kind, listing_id, fallback_listing_id, quantity, picked, added_at';
 
 /** The Items on the List, oldest first. */
 export function listItems(db: Database): Item[] {
   const rows = db
     .prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE removed_at IS NULL ORDER BY added_at, id`)
     .all() as unknown as ItemRow[];
-  return rows.map((row) => toItem(db, row));
+  const onTrip = itemIdsOnOpenTrip(db);
+  return rows.map((row) => toItem(db, row, onTrip));
 }
 
 /**
- * Puts a Product, or a Store brand item, on the List. If that Listing is already on the List,
- * its quantity goes up instead of it appearing twice.
+ * Puts a Product, or a Store brand item, on the List. If it is already on the List (the same
+ * Listing, or for a Product any Store's Listing of the same Product), that Item gets one more
+ * instead of appearing twice: its quantity goes up and it is Picked, unless it is on the open Trip
+ * (then the Trip takes the new quantity, see the route). The owner's rule A for milestone 2 (#50).
  *
  * The kind follows from the Listing: a recognised own label (`isStoreBrand`) becomes a Store
  * brand item. `kind: 'store_brand'` marks an own label the name doesn't give away (Lidl's
@@ -112,15 +128,43 @@ export function addItem(
   }
   const kind: ItemKind = storeBrand ? 'store_brand' : (requestedKind ?? 'product');
 
-  const existing = db
-    .prepare('SELECT id, quantity FROM items WHERE removed_at IS NULL AND listing_id = ?')
-    .get(listingId) as { id: number; quantity: number } | undefined;
-  if (existing) return setQuantity(db, existing.id, Math.min(existing.quantity + quantity, MAX_QUANTITY));
+  const existing = itemOnListFor(db, listing.id, kind === 'product' ? listing.productId : null);
+  if (existing) {
+    setQuantity(db, existing.id, Math.min(existing.quantity + quantity, MAX_QUANTITY));
+    return existing.onTrip ? getItem(db, existing.id) : setPicked(db, existing.id, true);
+  }
 
   const { lastInsertRowid } = db
     .prepare('INSERT INTO items (kind, listing_id, quantity, added_at) VALUES (?, ?, ?, ?)')
     .run(kind, listingId, quantity, clock.now().toISOString());
   return getItem(db, Number(lastInsertRowid));
+}
+
+/**
+ * The Item on the List for this Listing: the one holding the Listing itself, else a Product Item
+ * whose chosen Product is `productId` (another Store's Listing of it).
+ */
+function itemOnListFor(db: Database, listingId: number, productId: number | null): Item | undefined {
+  const otherListingIds = productId === null ? [] : listingsOfProduct(db, productId).map((l) => l.id).filter((id) => id !== listingId);
+  const id = firstItemWithListing(db, [listingId]) ?? firstItemWithListing(db, otherListingIds, 'product');
+  return id === undefined ? undefined : getItem(db, id);
+}
+
+/** The oldest Item on the List holding one of these Listings (of this kind, if given). */
+function firstItemWithListing(db: Database, listingIds: readonly number[], kind?: ItemKind): number | undefined {
+  if (listingIds.length === 0) return undefined;
+  const row = db
+    .prepare(
+      `SELECT id FROM items WHERE removed_at IS NULL AND listing_id IN (${placeholders(listingIds.length)})
+       ${kind ? 'AND kind = ?' : ''} ORDER BY id LIMIT 1`,
+    )
+    .get(...listingIds, ...(kind ? [kind] : [])) as { id: number } | undefined;
+  return row?.id;
+}
+
+/** `?, ?, ?` for n values in an SQL list. */
+function placeholders(n: number): string {
+  return Array.from({ length: n }, () => '?').join(', ');
 }
 
 export function setQuantity(db: Database, itemId: number, quantity: number): Item {
@@ -204,6 +248,25 @@ export function swapProduct(db: Database, clock: Clock, itemId: number, listingI
   });
 }
 
+/** Picks or unpicks one Item. */
+export function setPicked(db: Database, itemId: number, picked: boolean): Item {
+  if (picked && findItem(db, itemId)?.onTrip) throw new ItemOnTripError(`Item ${itemId} is on the Trip: it cannot be picked`);
+  const { changes } = db
+    .prepare('UPDATE items SET picked = ? WHERE id = ? AND removed_at IS NULL')
+    .run(picked ? 1 : 0, itemId);
+  if (changes === 0) throw new UnknownItemError(`No Item ${itemId} on the List`);
+  return getItem(db, itemId);
+}
+
+/** Check all / none: picks or unpicks every Item on the List; Items on the open Trip are never picked. */
+export function setAllPicked(db: Database, picked: boolean): void {
+  const onTrip = picked ? [...itemIdsOnOpenTrip(db)] : [];
+  db.prepare(`UPDATE items SET picked = ? WHERE removed_at IS NULL AND id NOT IN (${placeholders(onTrip.length)})`).run(
+    picked ? 1 : 0,
+    ...onTrip,
+  );
+}
+
 /** Takes the Item off the List. */
 export function removeItem(db: Database, clock: Clock, itemId: number): void {
   const { changes } = db
@@ -213,17 +276,29 @@ export function removeItem(db: Database, clock: Clock, itemId: number): void {
 }
 
 /**
- * Records that `quantity` of the Item was bought (a ticked Item of a closed Trip). It leaves the
- * List, unless more was put on the List since the Trip: then only the rest stays. An Item no
- * longer on the List is left as it is.
+ * Records that `quantity` of the Item was bought (a ticked Item of a closed Trip). The Item stays
+ * on the List, unpicked, with its last quantity. If more was put on the List after it was ticked
+ * (a quantity raised, or the Product added again), that extra is still to buy: it is left as the
+ * Item's quantity and Picked, so the next Validation takes it. An Item no longer on the List is left as it is.
  */
-export function markBought(db: Database, clock: Clock, itemId: number, quantity: number): void {
+export function markBought(db: Database, itemId: number, quantity: number): void {
   const row = db.prepare('SELECT quantity FROM items WHERE id = ? AND removed_at IS NULL').get(itemId) as
     | { quantity: number }
     | undefined;
   if (!row) return;
-  if (row.quantity > quantity) setQuantity(db, itemId, row.quantity - quantity);
-  else removeItem(db, clock, itemId);
+  const extra = row.quantity - quantity;
+  if (extra > 0) setQuantity(db, itemId, extra);
+  db.prepare('UPDATE items SET picked = ? WHERE id = ?').run(extra > 0 ? 1 : 0, itemId);
+}
+
+/** Picks the Item again, if it is still on the List: it was not bought, so it comes back on the next Trip. */
+export function pickAgain(db: Database, itemId: number): void {
+  db.prepare('UPDATE items SET picked = 1 WHERE id = ? AND removed_at IS NULL').run(itemId);
+}
+
+/** Unpicks the Item, if it is still on the List. */
+export function unpick(db: Database, itemId: number): void {
+  db.prepare('UPDATE items SET picked = 0 WHERE id = ? AND removed_at IS NULL').run(itemId);
 }
 
 function getItem(db: Database, itemId: number): Item {
@@ -239,15 +314,17 @@ export function findItem(db: Database, itemId: number): Item | undefined {
   return row && toItem(db, row);
 }
 
-function toItem(db: Database, row: ItemRow): Item {
+function toItem(db: Database, row: ItemRow, onTripIds: ReadonlySet<number> = itemIdsOnOpenTrip(db)): Item {
   const listing = productRef(db, row.listing_id);
   const { id, quantity, added_at: addedAt } = row;
+  const picked = row.picked === 1;
+  const onTrip = onTripIds.has(id);
   const rejected = rejectedSuggestions(db, id).size;
   if (row.kind === 'store_brand') {
-    return { id, kind: 'store_brand', store: listing.store, listing, quantity, addedAt, rejectedSuggestions: rejected };
+    return { id, kind: 'store_brand', store: listing.store, listing, quantity, picked, onTrip, addedAt, rejectedSuggestions: rejected };
   }
   const fallback = row.fallback_listing_id === null ? null : productRef(db, row.fallback_listing_id);
-  return { id, kind: 'product', product: listing, fallback, quantity, addedAt, rejectedSuggestions: rejected };
+  return { id, kind: 'product', product: listing, fallback, quantity, picked, onTrip, addedAt, rejectedSuggestions: rejected };
 }
 
 function productRef(db: Database, listingId: number): ProductRef {

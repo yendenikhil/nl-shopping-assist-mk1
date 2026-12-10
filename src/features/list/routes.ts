@@ -1,17 +1,23 @@
 import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
-import { autocomplete } from './autocomplete.ts';
+import { listingOfferLookup } from '../offers/listing-offer.ts';
+import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
+import { autocomplete, sameItemCandidates } from './autocomplete.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
 import {
   addItem,
   InvalidItemError,
+  ItemOnTripError,
   type ItemKind,
   findItemOnList,
   listItems,
   MAX_QUANTITY,
+  type ProductRef,
   removeItem,
+  setAllPicked,
   setFallback,
+  setPicked,
   setQuantity,
   swapProduct,
   UnknownItemError,
@@ -22,13 +28,47 @@ export function listRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /** The shared List: GET /api/list -> { items }, oldest first. */
-  routes.get('/list', (c) => c.json({ items: listItems(deps.db) }));
+  routes.get('/list', (c) => {
+    const offerOf = listingOfferLookup(deps.db, deps.clock.now());
+    // Each Product an Item names carries its Listing's best running Offer for the Item's quantity.
+    const withOffer = (ref: ProductRef, quantity: number) => ({ ...ref, offer: offerOf({ id: ref.listingId, priceCents: ref.priceCents }, quantity) });
+    const items = listItems(deps.db).map((item) =>
+      item.kind === 'store_brand'
+        ? { ...item, listing: withOffer(item.listing, item.quantity) }
+        : {
+            ...item,
+            product: withOffer(item.product, item.quantity),
+            fallback: item.fallback && withOffer(item.fallback, item.quantity),
+          },
+    );
+    return c.json({ items });
+  });
 
   /**
    * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { candidates }.
    * Products added before come first (`previouslyAdded: true`).
    */
-  routes.get('/list/autocomplete', (c) => c.json({ candidates: autocomplete(deps.db, c.req.query('q') ?? '') }));
+  routes.get('/list/autocomplete', (c) => {
+    const offerOf = listingOfferLookup(deps.db, deps.clock.now());
+    const candidates = autocomplete(deps.db, c.req.query('q') ?? '').map((candidate) => ({
+      ...candidate,
+      offer: offerOf(candidate),
+      listings: candidate.listings.map((listing) => ({ ...listing, offer: offerOf(listing) })),
+    }));
+    return c.json({ candidates });
+  });
+
+  /**
+   * The "+ same item" picker (#61): GET /api/list/items/:id/same-item-candidates?q=... -> { candidates },
+   * Listings at Stores the Item's Product is not sold at yet, each with its Store link (`url`).
+   */
+  routes.get('/list/items/:id/same-item-candidates', (c) => {
+    try {
+      return c.json({ candidates: sameItemCandidates(deps.db, itemId(c.req.param('id')), c.req.query('q') ?? '') });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
 
   /**
    * Add a Product or Store brand item picked from search: { listingId, quantity?, kind? }.
@@ -39,14 +79,17 @@ export function listRoutes(deps: AppDeps): Hono {
       const body = await jsonBody(c.req.raw);
       if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
       const quantity = body.quantity === undefined ? 1 : parseQuantity(body.quantity);
-      return c.json(addItem(deps.db, deps.clock, body.listingId as number, quantity, parseKind(body.kind)), 201);
+      const item = addItem(deps.db, deps.clock, body.listingId as number, quantity, parseKind(body.kind));
+      // Added again while on the open Trip: the Trip takes the new quantity, as for a PATCH.
+      if (item.onTrip) await syncQuantityToOpenTrip(deps, item.id);
+      return c.json(findItemOnList(deps.db, item.id), 201);
     } catch (error) {
       return errorResponse(error);
     }
   });
 
   /**
-   * Change an Item: { quantity?, fallbackListingId? }, at least one. fallbackListingId sets
+   * Change an Item: { quantity?, fallbackListingId?, picked? }, at least one. fallbackListingId sets
    * the fallback Product to that Listing; null clears it. All or nothing.
    */
   routes.patch('/list/items/:id', async (c) => {
@@ -55,16 +98,33 @@ export function listRoutes(deps: AppDeps): Hono {
       const id = itemId(c.req.param('id'));
       const hasQuantity = body.quantity !== undefined;
       const hasFallback = body.fallbackListingId !== undefined;
-      if (!hasQuantity && !hasFallback) throw new BadRequestError('Give a quantity or a fallbackListingId');
+      const hasPicked = body.picked !== undefined;
+      if (!hasQuantity && !hasFallback && !hasPicked) {
+        throw new BadRequestError('Give a quantity, a fallbackListingId or picked');
+      }
+      if (hasPicked && typeof body.picked !== 'boolean') throw new BadRequestError('picked must be true or false');
       const quantity = hasQuantity ? parseQuantity(body.quantity) : undefined;
       const fallbackListingId = hasFallback ? parseFallbackListingId(body.fallbackListingId) : undefined;
-      return c.json(
-        transaction(deps.db, () => {
-          if (fallbackListingId !== undefined) setFallback(deps.db, id, fallbackListingId);
-          if (quantity !== undefined) setQuantity(deps.db, id, quantity);
-          return findItemOnList(deps.db, id);
-        }),
-      );
+      transaction(deps.db, () => {
+        if (fallbackListingId !== undefined) setFallback(deps.db, id, fallbackListingId);
+        if (quantity !== undefined) setQuantity(deps.db, id, quantity);
+        if (hasPicked) setPicked(deps.db, id, body.picked as boolean);
+      });
+      // The List's quantity is the Trip's quantity (the open Trip plans the Item again).
+      if (quantity !== undefined) await syncQuantityToOpenTrip(deps, id);
+      return c.json(findItemOnList(deps.db, id));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Check all / none: { picked: boolean } picks or unpicks every Item on the List. */
+  routes.post('/list/picked', async (c) => {
+    try {
+      const body = await jsonBody(c.req.raw);
+      if (typeof body.picked !== 'boolean') throw new BadRequestError('picked must be true or false');
+      setAllPicked(deps.db, body.picked);
+      return c.json({ items: listItems(deps.db) });
     } catch (error) {
       return errorResponse(error);
     }
@@ -97,10 +157,34 @@ export function listRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /** Clear all, step 1 (the confirm): how many Items are on the List and how many would leave the open Trip. */
+  routes.get('/list/clear-all', (c) => {
+    const ids = listItems(deps.db).map((item) => item.id);
+    return c.json({ itemsOnList: ids.length, itemsLeavingTrip: countLeavingOpenTrip(deps.db, ids) });
+  });
+
+  /** Clear all: removes every Item; the unticked ones also leave the open Trip, the ticked ones stay on it. */
+  routes.delete('/list', (c) => {
+    const result = transaction(deps.db, () => {
+      const ids = listItems(deps.db).map((item) => item.id);
+      const takenOffTrip = countLeavingOpenTrip(deps.db, ids);
+      for (const id of ids) {
+        removeItem(deps.db, deps.clock, id);
+        dropFromOpenTrip(deps.db, id);
+      }
+      return { removed: ids.length, takenOffTrip };
+    });
+    return c.json(result);
+  });
+
   /** Take an Item off the List. */
   routes.delete('/list/items/:id', (c) => {
     try {
-      removeItem(deps.db, deps.clock, itemId(c.req.param('id')));
+      const id = itemId(c.req.param('id'));
+      transaction(deps.db, () => {
+        removeItem(deps.db, deps.clock, id);
+        dropFromOpenTrip(deps.db, id);
+      });
       return c.body(null, 204);
     } catch (error) {
       return errorResponse(error);
@@ -114,6 +198,7 @@ class BadRequestError extends Error {}
 
 function errorResponse(error: unknown): Response {
   if (error instanceof UnknownItemError) return Response.json({ error: error.message }, { status: 404 });
+  if (error instanceof ItemOnTripError) return Response.json({ error: error.message }, { status: 409 });
   if (error instanceof UnknownProductError || error instanceof InvalidItemError || error instanceof BadRequestError) {
     return Response.json({ error: error.message }, { status: 400 });
   }

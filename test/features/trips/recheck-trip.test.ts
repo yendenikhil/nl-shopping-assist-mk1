@@ -87,3 +87,27 @@ describe('Re-checking prices on an open Trip', () => {
     expect((await api.post(`/api/trips/${draft.body.id}/recheck`)).status).toBe(409);
   });
 });
+
+describe('Validating on a confirmed Trip', () => {
+  it('leaves the assignments of the existing unticked Items alone, even when prices have moved', async () => {
+    const ah = new FakeConnector('ah', [boterAh, melkAh]);
+    const dirk = new FakeConnector('dirk', [boterDirk]);
+    const api = await aShopper(ah, dirk);
+    await addToList(api, 'botergoud');
+    const draft = await api.post('/api/trips');
+    await api.post(`/api/trips/${draft.body.id}/confirm`);
+
+    // Next day AH puts the boter on Offer, so a fresh plan would now pick AH.
+    api.clock.advanceDays(1);
+    ah.offers = [anOffer(boterAh, { mechanism: { kind: 'straight_price', priceCents: 299 } })];
+    await api.post('/api/offers/fetch');
+    await addToList(api, 'halfvolle melk');
+    const validated = await api.post('/api/trips');
+
+    const placed = validated.body.storeLists.flatMap((l: { store: { code: string }; items: Array<{ name: string }> }) =>
+      l.items.map((item) => ({ name: item.name, store: l.store.code })),
+    );
+    expect(placed).toContainEqual({ name: expect.stringContaining('Botergoud'), store: 'dirk' });
+    expect(placed).toContainEqual({ name: expect.stringContaining('melk'), store: 'ah' });
+  });
+});

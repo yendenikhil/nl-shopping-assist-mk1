@@ -1,0 +1,1744 @@
+{
+ "data": {
+  "offersBySection": [
+   {
+    "id": "01a22ba6-568a-7555-b950-109018fa343f",
+    "name": "Aardappelen, groente & fruit",
+    "offers": [
+     {
+      "offerId": "01a23646-7224-7886-ab2e-b6190456f4a0",
+      "promotionId": "173892",
+      "description": "Hak groente in pak",
+      "packagingDescription": "Pak 380 gram.",
+      "bannerText": "EXTREEM GOEDKOOP",
+      "minPrice": 1.29,
+      "maxPrice": 1.85,
+      "actionPrice": 0.79,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 112872,
+        "offerPrice": 0.79,
+        "normalPrice": 1.45,
+        "productInformation": {
+         "headerText": "Hak Bonenmix",
+         "packaging": "380 g",
+         "brand": "Hak"
+        }
+       },
+       {
+        "productId": 112880,
+        "offerPrice": 0.79,
+        "normalPrice": 1.45,
+        "productInformation": {
+         "headerText": "Hak Cannellini bonen",
+         "packaging": "380 g",
+         "brand": "Hak"
+        }
+       },
+       {
+        "productId": 112881,
+        "offerPrice": 0.79,
+        "normalPrice": 1.45,
+        "productInformation": {
+         "headerText": "Hak Zwarte bonen",
+         "packaging": "380 g",
+         "brand": "Hak"
+        }
+       },
+       {
+        "productId": 112871,
+        "offerPrice": 0.79,
+        "normalPrice": 1.29,
+        "productInformation": {
+         "headerText": "Hak Kidneybonen",
+         "packaging": "380 g",
+         "brand": "Hak"
+        }
+       },
+       {
+        "productId": 112870,
+        "offerPrice": 0.79,
+        "normalPrice": 1.85,
+        "productInformation": {
+         "headerText": "Hak Mais",
+         "packaging": "380 g",
+         "brand": "Hak"
+        }
+       },
+       {
+        "productId": 121235,
+        "offerPrice": 0.79,
+        "normalPrice": 1.45,
+        "productInformation": {
+         "headerText": "Hak Kikkererwten",
+         "packaging": "380 g",
+         "brand": "Hak"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-7802-b1e0-b18fb59ea96d",
+      "promotionId": "172027",
+      "description": "Boerenkool of kruimige geschilde aardappelen",
+      "packagingDescription": "Zak 300 of 500 gram.",
+      "bannerText": "STUNTPRIJS",
+      "minPrice": 1.45,
+      "maxPrice": 1.95,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 43126,
+        "offerPrice": 0.99,
+        "normalPrice": 1.95,
+        "productInformation": {
+         "headerText": "1 de Beste Boerenkool grof",
+         "packaging": "300 g",
+         "brand": "1 de Beste"
+        }
+       },
+       {
+        "productId": 34317,
+        "offerPrice": 0.99,
+        "normalPrice": 1.45,
+        "productInformation": {
+         "headerText": "Poldergoud Geschilde aardappeltjes Kruimig ongekookt",
+         "packaging": "1 kg",
+         "brand": "Poldergoud"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-71b0-b6e3-93e393a1f50b",
+      "promotionId": "174760",
+      "description": "1 de Beste Roerbakgroente",
+      "packagingDescription": "Zak 400 gram.",
+      "bannerText": "STUNTPRIJS",
+      "minPrice": 1.99,
+      "maxPrice": 0,
+      "actionPrice": 1.49,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 43402,
+        "offerPrice": 1.49,
+        "normalPrice": 1.99,
+        "productInformation": {
+         "headerText": "1 de Beste Italiaanse roerbakgroente",
+         "packaging": "400 g",
+         "brand": "1 de Beste"
+        }
+       },
+       {
+        "productId": 43401,
+        "offerPrice": 1.49,
+        "normalPrice": 1.99,
+        "productInformation": {
+         "headerText": "1 de Beste Roerbakgroente Chinese stijl",
+         "packaging": "400 g",
+         "brand": "1 de Beste"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-7866-ad6d-634106bae01e",
+      "promotionId": "175943",
+      "description": "Blauwe bessen",
+      "packagingDescription": "Per bak.",
+      "bannerText": "300 GRAM",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 3.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 51069,
+        "offerPrice": 3.99,
+        "normalPrice": 3.99,
+        "productInformation": {
+         "headerText": "1 de Beste Blauwe bessen",
+         "packaging": "300 g",
+         "brand": "1 de Beste"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-7e0a-8f87-2782203c3a67",
+      "promotionId": "171856",
+      "description": "Kühne tafelzuren",
+      "packagingDescription": "Pot 330 of 670 gram.",
+      "bannerText": null,
+      "minPrice": 1.93,
+      "maxPrice": 2.55,
+      "actionPrice": 1.69,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 6354,
+        "offerPrice": 1.69,
+        "normalPrice": 2.29,
+        "productInformation": {
+         "headerText": "Kühne Gurkenviertel zoetzuur",
+         "packaging": "670 g",
+         "brand": "Kühne"
+        }
+       },
+       {
+        "productId": 6577,
+        "offerPrice": 1.69,
+        "normalPrice": 1.93,
+        "productInformation": {
+         "headerText": "Kühne Traditionele slices zoetzuur",
+         "packaging": "330 g",
+         "brand": "Kühne"
+        }
+       },
+       {
+        "productId": 3107,
+        "offerPrice": 1.69,
+        "normalPrice": 2.19,
+        "productInformation": {
+         "headerText": "Kühne Augurken zoetzuur",
+         "packaging": "670 g",
+         "brand": "Kühne"
+        }
+       },
+       {
+        "productId": 12533,
+        "offerPrice": 1.69,
+        "normalPrice": 2.55,
+        "productInformation": {
+         "headerText": "Kühne Kleine augurk zoet",
+         "packaging": "330 g",
+         "brand": "Kühne"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7227-7230-93a7-b5790e2b925e",
+      "promotionId": "175277",
+      "description": "1 de Beste Watermeloen part",
+      "packagingDescription": null,
+      "bannerText": "PER STUK",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 1.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 44149,
+        "offerPrice": 1.99,
+        "normalPrice": 2.49,
+        "productInformation": {
+         "headerText": "1 de Beste Watermeloen part",
+         "packaging": "Per stuk",
+         "brand": "1 de Beste"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7227-72e0-a8b9-0460f3ab9258",
+      "promotionId": "175953",
+      "description": "Mandarijnen",
+      "packagingDescription": "Kist 2.3 kilo.",
+      "bannerText": "PER KIST",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 4.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 4553,
+        "offerPrice": 4.99,
+        "normalPrice": 4.99,
+        "productInformation": {
+         "headerText": "Kistje mandarijnen",
+         "packaging": "2,3 kg",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7227-7695-b7e1-798d02f5bbcc",
+      "promotionId": "175950",
+      "description": "1 de Beste Citroenen",
+      "packagingDescription": "Per net.",
+      "bannerText": "500 GRAM",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 1.39,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 82672,
+        "offerPrice": 1.39,
+        "normalPrice": 1.49,
+        "productInformation": {
+         "headerText": "1 de Beste Citroenen verpakt",
+         "packaging": "500 g",
+         "brand": "1 de Beste"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7227-7f0b-a17c-6cd4e0ddbb2d",
+      "promotionId": "175948",
+      "description": "Handsinaasappelen",
+      "packagingDescription": "Per net.",
+      "bannerText": "2 KILO",
+      "minPrice": 2.89,
+      "maxPrice": 0,
+      "actionPrice": 2.69,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 76554,
+        "offerPrice": 2.69,
+        "normalPrice": 2.89,
+        "productInformation": {
+         "headerText": "1 de Beste Handsinaasappelen verpakt",
+         "packaging": "2 kg",
+         "brand": "1 de Beste"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "01a22ba6-568a-78f0-bb81-a5a13ba99f06",
+    "name": "Vlees & vis",
+    "offers": [
+     {
+      "offerId": "01a23646-7225-75d1-b642-8db511470e62",
+      "promotionId": "171461",
+      "description": "Gerookte spekreepjes",
+      "packagingDescription": "Pak 100 gram. OP=OP",
+      "bannerText": null,
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 127343,
+        "offerPrice": 0.99,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Spekreepjes gerookt",
+         "packaging": "100 g",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-76c6-93a1-755c6233f826",
+      "promotionId": "175106",
+      "description": "Surimi sticks",
+      "packagingDescription": "Pak 250 gram.",
+      "bannerText": null,
+      "minPrice": 1.32,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 110470,
+        "offerPrice": 0.99,
+        "normalPrice": 1.32,
+        "productInformation": {
+         "headerText": "Surimi sticks",
+         "packaging": "250 g",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-7915-9bfc-bf136f19d0fa",
+      "promotionId": "171459",
+      "description": "1 de Beste Flinterdunne vleeswaren",
+      "packagingDescription": "Pak 100 gram.",
+      "bannerText": null,
+      "minPrice": 1.25,
+      "maxPrice": 1.69,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 69104,
+        "offerPrice": 0.99,
+        "normalPrice": 1.69,
+        "productInformation": {
+         "headerText": "1 de Beste Achterham flinterdun",
+         "packaging": "100 g",
+         "brand": "1 de Beste"
+        }
+       },
+       {
+        "productId": 124182,
+        "offerPrice": 0.99,
+        "normalPrice": 1.25,
+        "productInformation": {
+         "headerText": "1 de Beste Salami flinterdun",
+         "packaging": "100 g",
+         "brand": "1 de Beste"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-7aed-855b-0cec65d27a6a",
+      "promotionId": "172600",
+      "description": "Krokante visschnitzel of De Vleeschmeesters koteletto",
+      "packagingDescription": "Per stuk. OP=OP",
+      "bannerText": null,
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 120273,
+        "offerPrice": 0.99,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Visschnitzel krokant",
+         "packaging": "100 g",
+         "brand": ""
+        }
+       },
+       {
+        "productId": 122569,
+        "offerPrice": 0.99,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Vleeschmeesters Koteletto per stuk",
+         "packaging": "100 g",
+         "brand": "Vleeschmeesters"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-703e-937d-d1fca1df1dd7",
+      "promotionId": "172625",
+      "description": "Roerbakgarnalen",
+      "packagingDescription": "Bak 150 gram.",
+      "bannerText": null,
+      "minPrice": 3.69,
+      "maxPrice": 3.99,
+      "actionPrice": 2.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 122997,
+        "offerPrice": 2.99,
+        "normalPrice": 3.99,
+        "productInformation": {
+         "headerText": "Wokgarnalen knoflook groot",
+         "packaging": "150 g",
+         "brand": ""
+        }
+       },
+       {
+        "productId": 122996,
+        "offerPrice": 2.99,
+        "normalPrice": 3.59,
+        "productInformation": {
+         "headerText": "Wokgarnalen naturel groot",
+         "packaging": "150 g",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-7341-bb79-21274180e92a",
+      "promotionId": "171860",
+      "description": "Unox rookworst",
+      "packagingDescription": "Per stuk 250 - 285 gram.",
+      "bannerText": null,
+      "minPrice": 3.49,
+      "maxPrice": 5.15,
+      "actionPrice": 2.49,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 98894,
+        "offerPrice": 2.49,
+        "normalPrice": 3.49,
+        "productInformation": {
+         "headerText": "Unox Gelderse rookworst",
+         "packaging": "285 g",
+         "brand": "Unox"
+        }
+       },
+       {
+        "productId": 98893,
+        "offerPrice": 2.49,
+        "normalPrice": 3.99,
+        "productInformation": {
+         "headerText": "Unox Rookworst extra mager",
+         "packaging": "275 g",
+         "brand": "Unox"
+        }
+       },
+       {
+        "productId": 99979,
+        "offerPrice": 2.49,
+        "normalPrice": 4.85,
+        "productInformation": {
+         "headerText": "Unox Rookworst vegetarisch",
+         "packaging": "250 g",
+         "brand": "Unox"
+        }
+       },
+       {
+        "productId": 55521,
+        "offerPrice": 2.49,
+        "normalPrice": 5.15,
+        "productInformation": {
+         "headerText": "Unox Rookworst kip",
+         "packaging": "275 g",
+         "brand": "Unox"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-7a03-92fd-7bbf9788910e",
+      "promotionId": "175082",
+      "description": "De Vleeschmeesters Rundergehakt",
+      "packagingDescription": "Pak 500 gram.",
+      "bannerText": "STUNTPRIJS",
+      "minPrice": 5.27,
+      "maxPrice": 0,
+      "actionPrice": 3.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 99251,
+        "offerPrice": 3.99,
+        "normalPrice": 4.29,
+        "productInformation": {
+         "headerText": "Actie rundergehakt",
+         "packaging": "500 g",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7227-7683-8334-3bb9836fb371",
+      "promotionId": "172626",
+      "description": "Hele dorade of zeebaars",
+      "packagingDescription": "Per stuk.",
+      "bannerText": "STUNTPRIJS",
+      "minPrice": 6.49,
+      "maxPrice": 0,
+      "actionPrice": 4.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-11",
+      "disclaimerEndDate": "2026-12-13",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 125268,
+        "offerPrice": 4.99,
+        "normalPrice": 6.95,
+        "productInformation": {
+         "headerText": "Hele dorade",
+         "packaging": "300 g",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7227-77a5-bfa0-b5830133b575",
+      "promotionId": "172697",
+      "description": "Firat Turkse pizza",
+      "packagingDescription": "Per stuk 240 gram. OP=OP",
+      "bannerText": null,
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 2.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-11",
+      "disclaimerEndDate": "2026-12-13",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 102998,
+        "offerPrice": 2.99,
+        "normalPrice": 2.99,
+        "productInformation": {
+         "headerText": "Firat Turkse pizza beefdoner",
+         "packaging": "240 g",
+         "brand": "Firat"
+        }
+       },
+       {
+        "productId": 102999,
+        "offerPrice": 2.99,
+        "normalPrice": 2.99,
+        "productInformation": {
+         "headerText": "Firat Turkse pizza kipdoner",
+         "packaging": "240 g",
+         "brand": "Firat"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7227-7b01-bc94-4e29bb131d6a",
+      "promotionId": "175085",
+      "description": "De Vleeschmeesters Culinaire beenham",
+      "packagingDescription": null,
+      "bannerText": "500 GRAM",
+      "minPrice": 5.99,
+      "maxPrice": 0,
+      "actionPrice": 4.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-11",
+      "disclaimerEndDate": "2026-12-13",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 99721,
+        "offerPrice": 4.99,
+        "normalPrice": 4.99,
+        "productInformation": {
+         "headerText": "Vleeschmeesters Actie beenham honing mosterd",
+         "packaging": "500 g",
+         "brand": "Vleeschmeesters"
+        }
+       },
+       {
+        "productId": 99660,
+        "offerPrice": 4.99,
+        "normalPrice": 5,
+        "productInformation": {
+         "headerText": "Vleeschmeesters Actie beenham culinair naturel",
+         "packaging": "500 g",
+         "brand": "Vleeschmeesters"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7227-7eca-8894-0d3398ef961d",
+      "promotionId": "175101",
+      "description": "1 de Beste Polderkiprollade",
+      "packagingDescription": "Pak 100 gram.",
+      "bannerText": null,
+      "minPrice": 2.29,
+      "maxPrice": 0,
+      "actionPrice": 1.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-11",
+      "disclaimerEndDate": "2026-12-13",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 111601,
+        "offerPrice": 1.99,
+        "normalPrice": 2.29,
+        "productInformation": {
+         "headerText": "1 de Beste Polderkiprollade",
+         "packaging": "100 g",
+         "brand": "1 de Beste"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-7065-be22-a1745342fc83",
+      "promotionId": "175081",
+      "description": "De Vleeschmeesters Baconlappen",
+      "packagingDescription": "Pak 6 stuks. OP=OP",
+      "bannerText": "VOORDEELPAK",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 5.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 122848,
+        "offerPrice": 5.99,
+        "normalPrice": 5.99,
+        "productInformation": {
+         "headerText": "VLEESCHMEESTER Actie baconlap 6 st.",
+         "packaging": "720 g",
+         "brand": "VLEESCHMEESTER"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-746b-a701-366aa9308db7",
+      "promotionId": "175084",
+      "description": "De Vleeschmeesters Kipdijfilet Korean",
+      "packagingDescription": "Pak 2 stuks. OP=OP",
+      "bannerText": "280 GRAM",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 3.49,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 123741,
+        "offerPrice": 3.49,
+        "normalPrice": 3.99,
+        "productInformation": {
+         "headerText": "VLEESCHMEESTER Kipdijfilet koreaans 2 st.",
+         "packaging": "280 g",
+         "brand": "VLEESCHMEESTER"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "01a22ba6-568a-786c-894c-cbc86d330ede",
+    "name": "Brood, beleg & koek",
+    "offers": [
+     {
+      "offerId": "01a23646-7225-7790-940c-4c94d9e9d232",
+      "promotionId": "172957",
+      "description": "American cookies",
+      "packagingDescription": null,
+      "bannerText": "2-PACK",
+      "minPrice": 1.78,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 80313,
+        "offerPrice": 0.49,
+        "normalPrice": 0.89,
+        "productInformation": {
+         "headerText": "American cookie raspberry white",
+         "packaging": "Per stuk",
+         "brand": ""
+        }
+       },
+       {
+        "productId": 80464,
+        "offerPrice": 0.49,
+        "normalPrice": 0.89,
+        "productInformation": {
+         "headerText": "American cookie double chocolate",
+         "packaging": "Per stuk",
+         "brand": ""
+        }
+       },
+       {
+        "productId": 125963,
+        "offerPrice": 0.49,
+        "normalPrice": 0.89,
+        "productInformation": {
+         "headerText": "Vers afbak Cookie red velvet",
+         "packaging": "Per stuk",
+         "brand": "Vers afbak"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "01a22ba6-568a-7134-b3cb-47385747da92",
+    "name": "Zuivel & kaas",
+    "offers": [
+     {
+      "offerId": "01a23646-7221-73d6-b605-c1f847c0b8be",
+      "promotionId": "173108",
+      "description": "Optimel drinkyoghurt",
+      "packagingDescription": "Pak 1 liter.",
+      "bannerText": "EXTREEM GOEDKOOP",
+      "minPrice": 1.85,
+      "maxPrice": 2.35,
+      "actionPrice": 0.89,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 122824,
+        "offerPrice": 0.89,
+        "normalPrice": 1.95,
+        "productInformation": {
+         "headerText": "Optimel Drinkyoghurt vezels framboos bosbes",
+         "packaging": "1 liter",
+         "brand": "Optimel"
+        }
+       },
+       {
+        "productId": 122823,
+        "offerPrice": 0.89,
+        "normalPrice": 1.95,
+        "productInformation": {
+         "headerText": "Optimel Drinkyoghurt vezels mango ananas",
+         "packaging": "1 liter",
+         "brand": "Optimel"
+        }
+       },
+       {
+        "productId": 36966,
+        "offerPrice": 0.89,
+        "normalPrice": 1.85,
+        "productInformation": {
+         "headerText": "Optimel Drinkyoghurt aardbei",
+         "packaging": "1 liter",
+         "brand": "Optimel"
+        }
+       },
+       {
+        "productId": 2785,
+        "offerPrice": 0.89,
+        "normalPrice": 1.89,
+        "productInformation": {
+         "headerText": "Optimel Drinkyoghurt aardbei-kers 0% vet",
+         "packaging": "1 liter",
+         "brand": "Optimel"
+        }
+       },
+       {
+        "productId": 2786,
+        "offerPrice": 0.89,
+        "normalPrice": 1.87,
+        "productInformation": {
+         "headerText": "Optimel Drinkyoghurt framboos 0% vet",
+         "packaging": "1 liter",
+         "brand": "Optimel"
+        }
+       },
+       {
+        "productId": 2790,
+        "offerPrice": 0.89,
+        "normalPrice": 1.89,
+        "productInformation": {
+         "headerText": "Optimel Drinkyoghurt mango & passievrucht",
+         "packaging": "1 liter",
+         "brand": "Optimel"
+        }
+       },
+       {
+        "productId": 2791,
+        "offerPrice": 0.89,
+        "normalPrice": 2.15,
+        "productInformation": {
+         "headerText": "Optimel Drinkyoghurt",
+         "packaging": "1 liter",
+         "brand": "Optimel"
+        }
+       },
+       {
+        "productId": 107876,
+        "offerPrice": 0.89,
+        "normalPrice": 2.35,
+        "productInformation": {
+         "headerText": "Optimel Drinkyoghurt aardbei banaan proteine",
+         "packaging": "1 liter",
+         "brand": "Optimel"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7224-78f9-aa77-2f8a3e881b1d",
+      "promotionId": "172635",
+      "description": "Campina room culinair",
+      "packagingDescription": "Pak 200 ml.",
+      "bannerText": null,
+      "minPrice": 1.21,
+      "maxPrice": 0,
+      "actionPrice": 0.79,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 114582,
+        "offerPrice": 0.79,
+        "normalPrice": 1.21,
+        "productInformation": {
+         "headerText": "Campina Roomculinair",
+         "packaging": "200 ml",
+         "brand": "Campina"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-70a6-b901-dc3010b6f3e7",
+      "promotionId": "172741",
+      "description": "Gouda kaasplakken jong 48+",
+      "packagingDescription": "Pak 100 gram. OP=OP",
+      "bannerText": "6 PLAKKEN",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 128669,
+        "offerPrice": 0.99,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Gouda kaasplakken jong 48+",
+         "packaging": "100 g",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-73d5-b8cd-c0ed324ba2c8",
+      "promotionId": "171542",
+      "description": "Melkunie pap",
+      "packagingDescription": "Beker 500 gram.",
+      "bannerText": null,
+      "minPrice": 1.19,
+      "maxPrice": 1.39,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 6252,
+        "offerPrice": 0.99,
+        "normalPrice": 1.39,
+        "productInformation": {
+         "headerText": "Melkunie Griesmeelpap",
+         "packaging": "500 g",
+         "brand": "Melkunie"
+        }
+       },
+       {
+        "productId": 6253,
+        "offerPrice": 0.99,
+        "normalPrice": 1.19,
+        "productInformation": {
+         "headerText": "Melkunie Havermoutpap",
+         "packaging": "500 g",
+         "brand": "Melkunie"
+        }
+       },
+       {
+        "productId": 6254,
+        "offerPrice": 0.99,
+        "normalPrice": 1.39,
+        "productInformation": {
+         "headerText": "Melkunie Rijstepap",
+         "packaging": "500 g",
+         "brand": "Melkunie"
+        }
+       },
+       {
+        "productId": 6255,
+        "offerPrice": 0.99,
+        "normalPrice": 1.39,
+        "productInformation": {
+         "headerText": "Melkunie Gortepap",
+         "packaging": "500 g",
+         "brand": "Melkunie"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-7411-b8f2-8ee4cc3062b6",
+      "promotionId": "172949",
+      "description": "Savio aioli",
+      "packagingDescription": "Kuip 172 gram.",
+      "bannerText": null,
+      "minPrice": 1.49,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 128787,
+        "offerPrice": 0.99,
+        "normalPrice": 1.49,
+        "productInformation": {
+         "headerText": "Aioli",
+         "packaging": "172 g",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-7562-89e1-0f79dd61a1e1",
+      "promotionId": "171540",
+      "description": "Dr. Oetker Wolkentoetje",
+      "packagingDescription": "Kuip 115 of 125 gram.",
+      "bannerText": null,
+      "minPrice": 0.78,
+      "maxPrice": 0.79,
+      "actionPrice": 0.49,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 5925,
+        "offerPrice": 0.49,
+        "normalPrice": 0.79,
+        "productInformation": {
+         "headerText": "Dr. Oetker Wolkentoetje aardbei",
+         "packaging": "115 g",
+         "brand": "Dr. Oetker"
+        }
+       },
+       {
+        "productId": 2983,
+        "offerPrice": 0.49,
+        "normalPrice": 0.79,
+        "productInformation": {
+         "headerText": "Dr. Oetker Wolkentoetje vanille",
+         "packaging": "125 g",
+         "brand": "Dr. Oetker"
+        }
+       },
+       {
+        "productId": 2982,
+        "offerPrice": 0.49,
+        "normalPrice": 0.78,
+        "productInformation": {
+         "headerText": "Dr. Oetker Wolkentoetje chocolade",
+         "packaging": "125 g",
+         "brand": "Dr. Oetker"
+        }
+       },
+       {
+        "productId": 1369,
+        "offerPrice": 0.49,
+        "normalPrice": 0.78,
+        "productInformation": {
+         "headerText": "Dr. Oetker Wolkentoetje karamel",
+         "packaging": "125 g",
+         "brand": "Dr. Oetker"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-79d0-8cfe-2e489969be3a",
+      "promotionId": "172734",
+      "description": "1 de Beste Geraspte kaas",
+      "packagingDescription": "Zak 150 - 175 gram.",
+      "bannerText": "EXTREEM GOEDKOOP",
+      "minPrice": 1.79,
+      "maxPrice": 2.39,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 124956,
+        "offerPrice": 0.99,
+        "normalPrice": 2.39,
+        "productInformation": {
+         "headerText": "1 de Beste Kaas rasp 45+ voor pasta",
+         "packaging": "150 g",
+         "brand": "1 de Beste"
+        }
+       },
+       {
+        "productId": 124955,
+        "offerPrice": 0.99,
+        "normalPrice": 1.79,
+        "productInformation": {
+         "headerText": "1 de Beste Mozzarella 40+ rasp",
+         "packaging": "150 g",
+         "brand": "1 de Beste"
+        }
+       },
+       {
+        "productId": 124950,
+        "offerPrice": 0.99,
+        "normalPrice": 1.91,
+        "productInformation": {
+         "headerText": "1 de Beste Jong belegen rasp goudse 30+",
+         "packaging": "175 g",
+         "brand": "1 de Beste"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-7b3a-9c50-be0f5f987a30",
+      "promotionId": "172726",
+      "description": "Eru smeerkaas",
+      "packagingDescription": "Kuip 100 gram.",
+      "bannerText": "STUNTPRIJS",
+      "minPrice": 1.59,
+      "maxPrice": 1.89,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 10953,
+        "offerPrice": 0.99,
+        "normalPrice": 1.59,
+        "productInformation": {
+         "headerText": "ERU Balans 15+ Naturel",
+         "packaging": "100 g",
+         "brand": "ERU"
+        }
+       },
+       {
+        "productId": 10951,
+        "offerPrice": 0.99,
+        "normalPrice": 1.59,
+        "productInformation": {
+         "headerText": "ERU Smeerkaas Kids 30+",
+         "packaging": "100 g",
+         "brand": "ERU"
+        }
+       },
+       {
+        "productId": 10968,
+        "offerPrice": 0.99,
+        "normalPrice": 1.78,
+        "productInformation": {
+         "headerText": "ERU Goudkuipje Sambal 45+",
+         "packaging": "100 g",
+         "brand": "ERU"
+        }
+       },
+       {
+        "productId": 2588,
+        "offerPrice": 0.99,
+        "normalPrice": 1.59,
+        "productInformation": {
+         "headerText": "ERU Goudkuipje 48+ Naturel",
+         "packaging": "100 g",
+         "brand": "ERU"
+        }
+       },
+       {
+        "productId": 10952,
+        "offerPrice": 0.99,
+        "normalPrice": 1.99,
+        "productInformation": {
+         "headerText": "ERU Prestige",
+         "packaging": "100 g",
+         "brand": "ERU"
+        }
+       },
+       {
+        "productId": 10967,
+        "offerPrice": 0.99,
+        "normalPrice": 1.69,
+        "productInformation": {
+         "headerText": "Eru Balans 15+ Sambal",
+         "packaging": "100 g",
+         "brand": "Eru"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-7d30-ba2d-5a8ce1d1242f",
+      "promotionId": "174156",
+      "description": "Becel",
+      "packagingDescription": "Kuip 225 gram.",
+      "bannerText": "EXTREEM GOEDKOOP",
+      "minPrice": 1.96,
+      "maxPrice": 2.19,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 98267,
+        "offerPrice": 0.99,
+        "normalPrice": 2.19,
+        "productInformation": {
+         "headerText": "Becel Margarine romig",
+         "packaging": "225 g",
+         "brand": "Becel"
+        }
+       },
+       {
+        "productId": 123757,
+        "offerPrice": 0.99,
+        "normalPrice": 1.96,
+        "productInformation": {
+         "headerText": "Becel Light",
+         "packaging": "225 g",
+         "brand": "Becel"
+        }
+       },
+       {
+        "productId": 123759,
+        "offerPrice": 0.99,
+        "normalPrice": 1.99,
+        "productInformation": {
+         "headerText": "Becel Original",
+         "packaging": "225 g",
+         "brand": "Becel"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7225-7e9c-942f-b4fa73235eb2",
+      "promotionId": "174868",
+      "description": "HiPRO proteïne bar",
+      "packagingDescription": "Reep 45 gram. OP=OP",
+      "bannerText": "STUNTPRIJS",
+      "minPrice": 1.95,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 127999,
+        "offerPrice": 0.99,
+        "normalPrice": 1.95,
+        "productInformation": {
+         "headerText": "HIPRO Proteine bar creamy chocolate",
+         "packaging": "45 g",
+         "brand": "HIPRO"
+        }
+       },
+       {
+        "productId": 116241,
+        "offerPrice": 0.99,
+        "normalPrice": 1.95,
+        "productInformation": {
+         "headerText": "HIPRO Proteine bar karamel",
+         "packaging": "45 g",
+         "brand": "HIPRO"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-73f4-a5fc-83f98c150d2a",
+      "promotionId": "172954",
+      "description": "Kroon van Holland kaas 48+",
+      "packagingDescription": "Stuk 400 gram.",
+      "bannerText": null,
+      "minPrice": 6.39,
+      "maxPrice": 7.99,
+      "actionPrice": 3.49,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 102305,
+        "offerPrice": 3.49,
+        "normalPrice": 6.39,
+        "productInformation": {
+         "headerText": "Kroon van Holland Jonge kaas 48+ stuk",
+         "packaging": "400 g",
+         "brand": "Kroon van Holland"
+        }
+       },
+       {
+        "productId": 102306,
+        "offerPrice": 3.49,
+        "normalPrice": 6.85,
+        "productInformation": {
+         "headerText": "Kroon van Holland Jong belegen kaas 48+ stuk",
+         "packaging": "400 g",
+         "brand": "Kroon van Holland"
+        }
+       },
+       {
+        "productId": 102307,
+        "offerPrice": 3.49,
+        "normalPrice": 7.29,
+        "productInformation": {
+         "headerText": "Kroon van Holland Belegen kaas 48+ stuk",
+         "packaging": "400 g",
+         "brand": "Kroon van Holland"
+        }
+       },
+       {
+        "productId": 102308,
+        "offerPrice": 3.49,
+        "normalPrice": 7.99,
+        "productInformation": {
+         "headerText": "Kroon van Holland Extra belegen kaas 48+ stuk",
+         "packaging": "400 g",
+         "brand": "Kroon van Holland"
+        }
+       },
+       {
+        "productId": 110799,
+        "offerPrice": 3.49,
+        "normalPrice": 6.99,
+        "productInformation": {
+         "headerText": "Kroon van Holland Jong belegen komijn 48+ stuk",
+         "packaging": "400 g",
+         "brand": "Kroon van Holland"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "01a22ba6-5618-7189-a1ed-2b54a242b242",
+    "name": "Dranken, sap, koffie & thee",
+    "offers": [
+     {
+      "offerId": "01a23646-7225-7353-b9a4-096afeebb4e6",
+      "promotionId": "172479",
+      "description": "Pepsi, Sisi, 7-Up of Shandy",
+      "packagingDescription": "Blik 33 cl.",
+      "bannerText": null,
+      "minPrice": 0.8,
+      "maxPrice": 0.99,
+      "actionPrice": 0.49,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 86289,
+        "offerPrice": 2.94,
+        "normalPrice": 4.99,
+        "productInformation": {
+         "headerText": "Royal Club Shandy 6x33 cl",
+         "packaging": "1,98 liter",
+         "brand": "Royal Club"
+        }
+       },
+       {
+        "productId": 125496,
+        "offerPrice": 0.49,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Pepsi Zero treat strawberry & cream soda",
+         "packaging": "330 ml",
+         "brand": "Pepsi"
+        }
+       },
+       {
+        "productId": 125495,
+        "offerPrice": 0.49,
+        "normalPrice": 0.95,
+        "productInformation": {
+         "headerText": "Pepsi Zero treat cream soda",
+         "packaging": "330 ml",
+         "brand": "Pepsi"
+        }
+       },
+       {
+        "productId": 86290,
+        "offerPrice": 0.49,
+        "normalPrice": 0.85,
+        "productInformation": {
+         "headerText": "Royal Club Shandy",
+         "packaging": "330 ml",
+         "brand": "Royal Club"
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7226-724f-aabd-05437463427c",
+      "promotionId": "172476",
+      "description": "Coca-Cola",
+      "packagingDescription": "Per fles.",
+      "bannerText": "1.5 LITER",
+      "minPrice": 2.15,
+      "maxPrice": 2.89,
+      "actionPrice": 1.79,
+      "elsewherePrice": null,
+      "disclaimerStartDate": "2026-12-09",
+      "disclaimerEndDate": "2026-12-15",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 69181,
+        "offerPrice": 7.16,
+        "normalPrice": 8.59,
+        "productInformation": {
+         "headerText": "Coca-Cola Regular",
+         "packaging": "4 x 1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 69183,
+        "offerPrice": 7.16,
+        "normalPrice": 8.59,
+        "productInformation": {
+         "headerText": "Coca-Cola Zero",
+         "packaging": "4 x 1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 68292,
+        "offerPrice": 1.79,
+        "normalPrice": 2.15,
+        "productInformation": {
+         "headerText": "Coca-Cola Zero caffeinevrij",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 68291,
+        "offerPrice": 1.79,
+        "normalPrice": 2.15,
+        "productInformation": {
+         "headerText": "Coca-Cola Zero",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 68466,
+        "offerPrice": 1.79,
+        "normalPrice": 2.15,
+        "productInformation": {
+         "headerText": "Coca-Cola Regular",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 68290,
+        "offerPrice": 1.79,
+        "normalPrice": 2.15,
+        "productInformation": {
+         "headerText": "Coca-Cola Light",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 103785,
+        "offerPrice": 1.79,
+        "normalPrice": 2.89,
+        "productInformation": {
+         "headerText": "Coca-Cola Zero cherry",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 103784,
+        "offerPrice": 1.79,
+        "normalPrice": 2.89,
+        "productInformation": {
+         "headerText": "Coca-Cola Vanille",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 103783,
+        "offerPrice": 1.79,
+        "normalPrice": 2.89,
+        "productInformation": {
+         "headerText": "Coca-Cola Cherry",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 107895,
+        "offerPrice": 7.16,
+        "normalPrice": 8.59,
+        "productInformation": {
+         "headerText": "Coca-Cola Zero caffeinevrij 4x 1.5 l",
+         "packaging": "6 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 73810,
+        "offerPrice": 1.79,
+        "normalPrice": 2.15,
+        "productInformation": {
+         "headerText": "Coca-Cola Zero losse fles",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       },
+       {
+        "productId": 73811,
+        "offerPrice": 1.79,
+        "normalPrice": 2.15,
+        "productInformation": {
+         "headerText": "Coca-Cola Regular losse fles",
+         "packaging": "1,5 liter",
+         "brand": "Coca-Cola"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "01a22ba8-30c2-7c4d-b600-bc271898d7e3",
+    "name": "Non food",
+    "offers": [
+     {
+      "offerId": "01a23646-7223-72b5-a634-ba7f4bf5c35c",
+      "promotionId": "172909",
+      "description": "Led lantaarn",
+      "packagingDescription": null,
+      "bannerText": null,
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": "1,99",
+      "disclaimerStartDate": "2026-12-06",
+      "disclaimerEndDate": "2026-12-12",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 125001,
+        "offerPrice": 0.99,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Led lantaarn",
+         "packaging": "Per stuk",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7223-7468-9ee5-06fa12ff3b7c",
+      "promotionId": "172910",
+      "description": "Sfeerlichthouder",
+      "packagingDescription": null,
+      "bannerText": "KERSTSTUNT",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": "1,99",
+      "disclaimerStartDate": "2026-12-06",
+      "disclaimerEndDate": "2026-12-12",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 125143,
+        "offerPrice": 0.99,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Sfeerlichthouder",
+         "packaging": "Per stuk",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7223-75a7-b2d7-a810a178041f",
+      "promotionId": "172852",
+      "description": "Kerstkaart",
+      "packagingDescription": null,
+      "bannerText": "PRIJSDOORBRAAK",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.19,
+      "elsewherePrice": "0,59",
+      "disclaimerStartDate": "2026-12-06",
+      "disclaimerEndDate": "2026-12-12",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 116005,
+        "offerPrice": 0.19,
+        "normalPrice": 0.19,
+        "productInformation": {
+         "headerText": "Kerstkaart",
+         "packaging": "15 stuks",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7223-7650-afd8-651d43ae11a9",
+      "promotionId": "172862",
+      "description": "Diadeem met rendiergewei",
+      "packagingDescription": null,
+      "bannerText": "KERSTSTUNT",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": "1,99",
+      "disclaimerStartDate": "2026-12-06",
+      "disclaimerEndDate": "2026-12-12",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 124369,
+        "offerPrice": 0.99,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Diadeem met rendiergewei",
+         "packaging": "Per stuk",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7223-77a3-a979-2eb87395f018",
+      "promotionId": "172898",
+      "description": "Kerstservetten",
+      "packagingDescription": "Pak 16 stuks.",
+      "bannerText": null,
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.69,
+      "elsewherePrice": "1,99",
+      "disclaimerStartDate": "2026-12-06",
+      "disclaimerEndDate": "2026-12-12",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 107973,
+        "offerPrice": 0.69,
+        "normalPrice": 0.69,
+        "productInformation": {
+         "headerText": "Kerstservetten",
+         "packaging": "Per pak",
+         "brand": ""
+        }
+       }
+      ]
+     },
+     {
+      "offerId": "01a23646-7223-79fb-86fc-2f0a326aacb4",
+      "promotionId": "172865",
+      "description": "Ravenburger 3D kerstbal-puzzel",
+      "packagingDescription": null,
+      "bannerText": "KERSTSTUNT",
+      "minPrice": 0,
+      "maxPrice": 0,
+      "actionPrice": 0.99,
+      "elsewherePrice": "2,99",
+      "disclaimerStartDate": "2026-12-06",
+      "disclaimerEndDate": "2026-12-12",
+      "embargoDate": "2026-12-04T18:00:00.000+01:00",
+      "articles": [
+       {
+        "productId": 123658,
+        "offerPrice": 0.99,
+        "normalPrice": 0.99,
+        "productInformation": {
+         "headerText": "Ravensburger 3D kerstbal-puzzel",
+         "packaging": "Per stuk",
+         "brand": ""
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

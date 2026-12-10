@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './live-refresh.ts';
 import { listPurchases } from './purchases.ts';
-import { closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError, validate } from './shopping.ts';
+import { openTripId } from './open-trip.ts';
+import { backToDraft, closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError } from './shopping.ts';
 import {
   acceptSuggestion,
   confirmTrip,
@@ -12,6 +13,8 @@ import {
   includeStore,
   InvalidTripChoiceError,
   latestTrip,
+  validateList,
+  NothingPickedError,
   recheckTrip,
   rejectOption,
   rejectSuggestion,
@@ -27,14 +30,13 @@ export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /**
-   * Validate the List: creates a draft Trip with each Item's best option. While a confirmed Trip
-   * is open, asks whether to extend it or replace it (`open: 'extend' | 'replace'`).
+   * Validate the List: adds the Picked Items to the open Trip (draft or confirmed), or starts a
+   * draft with them when none is open (201). Nothing is asked.
    */
   routes.post('/trips', async (c) => {
     try {
-      const body = (await c.req.json().catch(() => undefined)) as { open?: unknown } | null | undefined;
-      const result = await validate(deps, typeof body === 'object' && body !== null ? body.open : undefined);
-      return c.json(result, 'choice' in result || result.status === 'confirmed' ? 200 : 201);
+      const hadOpenTrip = openTripId(deps.db) !== undefined;
+      return c.json(await validateList(deps), hadOpenTrip ? 200 : 201);
     } catch (error) {
       return errorResponse(error);
     }
@@ -74,6 +76,15 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/confirm', (c) => {
     try {
       return c.json(confirmTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /** Back to draft from a confirmed Trip while nothing is ticked: Store assignments are planned again, decisions kept. */
+  routes.post('/trips/:id/back-to-draft', (c) => {
+    try {
+      return c.json(backToDraft(deps.db, deps.clock, tripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
@@ -206,7 +217,7 @@ function errorResponse(error: unknown): Response {
     error instanceof UnknownSuggestionError) {
     return Response.json({ error: error.message }, { status: 404 });
   }
-  if (error instanceof EmptyListError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError ||
+  if (error instanceof EmptyListError || error instanceof NothingPickedError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError ||
     error instanceof TickedItemError) {
     return Response.json({ error: error.message }, { status: 409 });
   }

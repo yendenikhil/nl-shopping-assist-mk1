@@ -1,6 +1,8 @@
 // Trip page: a draft Trip's best option per Item (confirm it), a confirmed Trip's Store lists
 // (tick Items off, then close the Trip), or a closed Trip's record.
 // Shows /trip.html?id=N, or the latest Trip without an id.
+import { CARD } from '/loyalty-card.js';
+
 const title = document.querySelector('#trip-title');
 const status = document.querySelector('#trip-status');
 const notMatchedSection = document.querySelector('#not-matched-section');
@@ -10,21 +12,17 @@ const optionsEl = document.querySelector('#options');
 const storeListsEl = document.querySelector('#store-lists');
 const totalEl = document.querySelector('#total');
 const confirmButton = document.querySelector('#confirm');
+const backToDraftButton = document.querySelector('#back-to-draft');
 const choicesSection = document.querySelector('#choices-section');
 const storesEl = document.querySelector('#stores');
 const rejectedEl = document.querySelector('#rejected');
 const closeButton = document.querySelector('#close');
 const brokenEl = document.querySelector('#broken-connectors');
-const choiceSection = document.querySelector('#choice-section');
-const choiceText = document.querySelector('#choice-text');
-const extendButton = document.querySelector('#extend');
-const replaceButton = document.querySelector('#replace');
 const recheckButton = document.querySelector('#recheck');
 const stateEl = document.querySelector('#trip-state');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const PER = { kg: 'kg', l: 'L', piece: 'piece' };
-const CARD = { bonuskaart: 'Bonuskaart', lidl_plus: 'Lidl Plus' };
 let trip;
 
 async function api(method, path, body) {
@@ -48,6 +46,21 @@ confirmButton.addEventListener('click', async () => {
     status.textContent = `Could not confirm: ${error.message}`;
   }
   confirmButton.disabled = false;
+});
+
+// Back to draft releases the frozen Store assignments; the server refuses while anything is ticked.
+backToDraftButton.addEventListener('click', async () => {
+  if (trip.storeLists.some((list) => list.items.some((item) => item.ticked))) {
+    status.textContent = 'Untick every Item first, then go back to draft.';
+    return;
+  }
+  backToDraftButton.disabled = true;
+  try {
+    render(await api('POST', `/api/trips/${trip.id}/back-to-draft`));
+  } catch (error) {
+    status.textContent = `Could not go back to draft: ${error.message}`;
+  }
+  backToDraftButton.disabled = false;
 });
 
 // The shopper may validate today and shop tomorrow: fetch live prices again and replan what is not ticked.
@@ -75,7 +88,7 @@ async function change(method, path, body) {
 closeButton.addEventListener('click', async () => {
   const unticked = trip.storeLists.flatMap((list) => list.items).filter((item) => !item.ticked).length;
   const question = unticked
-    ? `Close the Trip? ${unticked} unticked Item${unticked === 1 ? '' : 's'} will be removed from the List.`
+    ? `Close the Trip? ${unticked} unticked Item${unticked === 1 ? '' : 's'} will be Picked again on the List.`
     : 'Close the Trip? Everything was ticked off.';
   if (!confirm(question)) return;
   closeButton.disabled = true;
@@ -87,39 +100,10 @@ closeButton.addEventListener('click', async () => {
   closeButton.disabled = false;
 });
 
-/** Validating while this Trip is open (/trip.html?id=N&validate=1): add to it, or close it and start anew. */
-async function askExtendOrReplace() {
-  const answer = await api('POST', '/api/trips');
-  if (!answer.choice) {
-    location.replace(`/trip.html?id=${answer.id}`);
-    return;
-  }
-  const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const parts = [`${count(answer.newItems.length, 'new Item')} on the List.`];
-  if (answer.changedItems.length) parts.push(`${count(answer.changedItems.length, 'quantity change')} will be applied.`);
-  if (answer.removedItems.length) parts.push(`${count(answer.removedItems.length, 'removed Item')} will leave the Trip.`);
-  parts.push('Add to this Trip, or close it and start a new one? Closing removes its unticked Items from the List.');
-  choiceText.textContent = parts.join(' ');
-  choiceSection.hidden = false;
-  const choose = (open) => async () => {
-    extendButton.disabled = replaceButton.disabled = true;
-    try {
-      const next = await api('POST', '/api/trips', { open });
-      location.replace(`/trip.html?id=${next.id}`);
-    } catch (error) {
-      status.textContent = `Could not continue: ${error.message}`;
-      extendButton.disabled = replaceButton.disabled = false;
-    }
-  };
-  extendButton.addEventListener('click', choose('extend'));
-  replaceButton.addEventListener('click', choose('replace'));
-}
-
 async function load() {
   const params = new URLSearchParams(location.search);
   const id = params.get('id');
   try {
-    if (params.get('validate')) await askExtendOrReplace();
     render(await api('GET', id ? `/api/trips/${encodeURIComponent(id)}` : '/api/trips/latest'));
   } catch (error) {
     status.textContent = id ? `Could not load the Trip: ${error.message}` : 'No Trip yet. Validate the List to start one.';
@@ -134,7 +118,7 @@ function render(next) {
   status.textContent = draft
     ? 'Each Item at its best Store within your settings. Confirm to make the Store lists.'
     : shopping
-      ? 'Tick Items off as you shop. Close the Trip when done: unticked Items are removed from the List.'
+      ? 'Tick Items off as you shop. Close the Trip when done: unticked Items stay on the List, Picked again.'
       : `Closed ${new Date(trip.closedAt).toLocaleString('nl-NL')}. Ticked Items were bought.`;
 
   stateEl.replaceChildren(tripState());
@@ -160,6 +144,7 @@ function render(next) {
   totalEl.textContent = `Total ${euro.format(trip.totalCents / 100)}`;
   confirmButton.hidden = !draft || trip.items.length === 0;
   closeButton.hidden = !shopping;
+  backToDraftButton.hidden = !shopping;
   recheckButton.hidden = !(draft || shopping) || trip.items.length === 0;
 }
 
@@ -173,16 +158,16 @@ function tripState() {
   return textEl('span', 'trip-state shopping', `Shopping · ${ticked} of ${items.length} ticked · ${trip.storeLists.length} Store${trip.storeLists.length === 1 ? '' : 's'}`);
 }
 
-/** Takes an unticked Item off the Trip and the List (#42). */
+/** Takes an unticked Item off the Trip only; it stays on the List, unpicked (#42, #53). */
 function removeButton(item) {
-  return linkButton('Remove', `Remove ${item.name} from the Trip and the List`, (event) => {
+  return linkButton('Remove', `Take ${item.name} off the Trip (it stays on the List)`, (event) => {
     event.preventDefault(); // inside a Store list row's label: do not tick
-    if (!confirm(`Remove ${item.name} from the Trip and the List?`)) return;
+    if (!confirm(`Take ${item.name} off the Trip? It stays on the List, unpicked.`)) return;
     change('DELETE', `/api/trips/${trip.id}/items/${item.itemId}`);
   });
 }
 
-/** A not matched Item links to the List in swap mode, to pick a substitute. */
+/** A not matched Item links to the List in swap mode, to choose a substitute. */
 function renderNotMatched(item) {
   const li = document.createElement('li');
   const link = document.createElement('a');

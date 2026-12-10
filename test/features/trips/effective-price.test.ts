@@ -109,7 +109,7 @@ describe('Validation shows the Offer', () => {
     expect((await api.post('/api/trips')).body.items[0].best.effectivePriceCents).toBe(298);
 
     api.clock.set('2026-12-13T23:30:00Z'); // 00:30 on Monday 14 December in Amsterdam: over
-    const trip = await api.post('/api/trips');
+    const trip = await api.get('/api/trips/latest'); // the open draft follows the Offers running now
     expect(trip.body.items[0].best).toMatchObject({ effectivePriceCents: 398, offer: null });
   });
 

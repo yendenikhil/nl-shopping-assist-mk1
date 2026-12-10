@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { aListing } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
-// Review asks only about the Products the shopper uses (#43): on the List, bought or Watched.
+// Review asks only about the Products the shopper uses (#43): on the List or bought.
 // Search shows the pending Matches of what it finds.
 
 const pinda350 = aListing({ store: 'jumbo', storeListingId: 'j-350', name: 'Calvé Pindakaas 350 g', sizeText: '350 g' });
@@ -26,7 +26,7 @@ async function idOf(api: Api, query: string, store: string): Promise<number> {
 const names = (body: { matches: Array<{ listing: { name: string } }> }) => body.matches.map((m) => m.listing.name);
 
 describe('Review scope: the Products the shopper uses', () => {
-  it('asks nothing while nothing is on the List, bought or Watched', async () => {
+  it('asks nothing while nothing is on the List or bought', async () => {
     const api = await anApp();
 
     expect((await api.get('/api/matches/review')).body.total).toBe(2);
@@ -57,11 +57,18 @@ describe('Review scope: the Products the shopper uses', () => {
     expect(names(res.body)[0]).toMatch(/Hagelslag/);
   });
 
-  it('asks about a Watched Product', async () => {
+  it('asks about a Product ticked on the open Trip and then taken off the List', async () => {
     const api = await anApp();
-    await api.put(`/api/watches/${await idOf(api, 'pindakaas', 'dirk')}`, { watched: true });
+    const itemId = (await api.post('/api/list/items', { listingId: await idOf(api, 'hagelslag', 'ah') })).body.id;
+    const draft = await api.post('/api/trips');
+    await api.post(`/api/trips/${draft.body.id}/confirm`);
+    await api.patch(`/api/trips/${draft.body.id}/items/${itemId}`, { ticked: true });
+    expect((await api.delete(`/api/list/items/${itemId}`)).status).toBe(204);
 
-    expect((await api.get('/api/matches/review?scope=mine')).body.total).toBe(1);
+    const res = await api.get('/api/matches/review?scope=mine');
+
+    expect(res.body.total).toBe(1);
+    expect(names(res.body)[0]).toMatch(/Hagelslag/);
   });
 
   it('search returns the pending Matches of the Listings it shows', async () => {
