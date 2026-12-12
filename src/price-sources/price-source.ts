@@ -116,6 +116,12 @@ export interface PriceSource {
 export interface Connector extends PriceSource {
   readonly store: StoreCode;
   /**
+   * How many Listings a Price check asks the Connector about at once (AH 50, Dirk 50, Jumbo 20;
+   * Lidl answers every Listing from one page, so Infinity). Each batch is written on its own, so
+   * a Store that runs out of time still keeps the batches it answered.
+   */
+  readonly batchSize: number;
+  /**
    * The Store's whole Offer folder (this week's, and the next week's if published), national
    * Offers only. Absent on a Connector that cannot read one. Rejects when the Store cannot be
    * read, so the caller keeps the last folder.

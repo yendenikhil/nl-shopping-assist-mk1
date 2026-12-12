@@ -1,9 +1,13 @@
 /**
  * Refreshing Listings from a Store's Connector: current prices and Offers for the given Listings,
- * written in one transaction. Every fetched price becomes the Listing's price and its Price
- * history point for the day; the refreshed Listings' Offers are replaced by the running ones.
- * Used by the daily Offer fetch, and by live refresh at Validation with the List's refs. The
- * outcome sets or clears the Store's "Connector broken" status.
+ * asked for in batches of the Connector's declared size, in the order given. Each batch is
+ * written in its own transaction as it arrives: every fetched price becomes the Listing's price
+ * and its Price history point for the day; the batch's Offers are replaced by the running ones.
+ * Used by the daily Offer fetch, and by a Price check (`checkPrices` in trips/live-refresh.ts).
+ *
+ * With a time budget, batches are asked for until it runs out (measured on the injected clock);
+ * the ones written stay, the rest keep their last known prices. The outcome sets or clears the
+ * Store's "Connector broken" status: answering some batches counts as working.
  */
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
@@ -15,52 +19,97 @@ import { attachFolderOffers } from './offer-folder.ts';
 import { replaceOffers } from './offers.ts';
 
 export interface RefreshResult {
+  /** Listings the Store answered with, and Offers now stored for them. */
   listings: number;
   offers: number;
+  /** Of the refs at this Store: how many were asked and written, and how many keep their last known prices. */
+  checked: number;
+  unchecked: number;
+  /** Set when the Connector failed outright, and is now marked "Connector broken". */
+  error?: string;
 }
 
-/** Throws when the Connector fails; no prices or Offers are written then. */
+export interface RefreshOptions {
+  /**
+   * The Store's time budget in ms, given how many batches its refs make (a List's Price check
+   * grows it with the List). Without it, only the Connector's own requests time out.
+   */
+  budgetMs?: (batches: number) => number;
+}
+
+/**
+ * Never throws for the Connector: an error, a block, or not one batch answered within the budget
+ * is an outright failure, reported in `error`. Batches written before an error stay written.
+ */
 export async function refreshFromConnector(
   { db, clock }: Pick<AppDeps, 'db' | 'clock'>,
   connector: Connector,
   refs: readonly ListingRef[],
-  /** `timeoutMs`: how long the Connector gets to answer. Without it, only its requests time out. */
-  { timeoutMs }: { timeoutMs?: number } = {},
+  { budgetMs }: RefreshOptions = {},
 ): Promise<RefreshResult> {
   const ours = refs.filter((ref) => ref.store === connector.store);
+  const result: RefreshResult = { listings: 0, offers: 0, checked: 0, unchecked: ours.length };
   // Nothing to ask, so nothing learnt about the Connector either.
-  if (ours.length === 0) return { listings: 0, offers: 0 };
+  if (ours.length === 0) return result;
 
+  const batches = batchesOf(ours, connector.batchSize);
+  const budget = budgetMs?.(batches.length);
+  const deadline = budget === undefined ? undefined : clock.now().getTime() + budget;
   try {
-    const fetched = async () => ({
-      // Listings first: a Connector may answer fetchOffers from the same response (AH does).
-      listings: await connector.fetchListings(ours),
-      offers: await connector.fetchOffers(ours),
-    });
-    // A late answer is dropped: nothing is written once the Connector was given up on.
-    const { listings, offers } = await (timeoutMs === undefined ? fetched() : within(timeoutMs, fetched()));
-
-    const seenAt = clock.now();
-    return transaction(db, () => {
-      for (const listing of listings) {
-        upsertListing(db, listing, seenAt, { live: true });
-        recordPricePoint(db, listing, seenAt);
-      }
-      attachFolderOffers(db);
-      markConnectorWorking(db, connector.store);
-      return { listings: listings.length, offers: replaceOffers(db, ours, offers, seenAt) };
-    });
+    for (const batch of batches) {
+      const answer = await answerInTime(connector, batch, deadline === undefined ? undefined : () => deadline - clock.now().getTime());
+      // Out of time: the batches already written stay.
+      if (!answer) break;
+      const seenAt = clock.now();
+      transaction(db, () => {
+        for (const listing of answer.listings) {
+          upsertListing(db, listing, seenAt, { live: true });
+          recordPricePoint(db, listing, seenAt);
+        }
+        attachFolderOffers(db);
+        result.listings += answer.listings.length;
+        result.offers += replaceOffers(db, batch, answer.offers, seenAt);
+      });
+      result.checked += batch.length;
+      result.unchecked -= batch.length;
+    }
+    if (result.checked === 0) throw new Error(`No answer within ${budget! / 1000} s`);
+    markConnectorWorking(db, connector.store);
   } catch (error) {
-    markConnectorBroken(db, connector.store, (error as Error).message, clock.now());
-    throw error;
+    result.error = (error as Error).message;
+    markConnectorBroken(db, connector.store, result.error, clock.now());
   }
+  return result;
 }
 
-/** The promise's result, or an error when it takes longer than `ms`. */
-async function within<T>(ms: number, promise: Promise<T>): Promise<T> {
+/**
+ * The Connector's Listings and Offers for one batch, or undefined when the time left (`left`, in
+ * ms, on the clock) runs out first. A late answer is dropped: nothing is written once given up on.
+ */
+async function answerInTime(connector: Connector, batch: readonly ListingRef[], left: (() => number) | undefined) {
+  const fetched = async () => ({
+    // Listings first: a Connector may answer fetchOffers from the same response (AH does).
+    listings: await connector.fetchListings(batch),
+    offers: await connector.fetchOffers(batch),
+  });
+  if (left === undefined) return fetched();
+  if (left() <= 0) return undefined;
+  const answer = await within(left(), fetched());
+  return answer && left() >= 0 ? answer : undefined;
+}
+
+/** The refs in batches of `size`, in the order given. */
+function batchesOf<T>(items: readonly T[], size: number): T[][] {
+  const batches: T[][] = [];
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+  return batches;
+}
+
+/** The promise's result, or undefined when it takes longer than `ms`. */
+async function within<T>(ms: number, promise: Promise<T>): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`No answer within ${ms / 1000} s`)), ms);
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
   });
   try {
     return await Promise.race([promise, timeout]);

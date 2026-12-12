@@ -28,7 +28,7 @@ import {
   type Option,
   planTrip,
 } from './comparison-engine.ts';
-import { refreshListingsLive } from './live-refresh.ts';
+import { checkPrices } from './live-refresh.ts';
 import { openTripId } from './open-trip.ts';
 import { type PriceStatus, priceStatus } from './price-status.ts';
 import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
@@ -198,9 +198,9 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
   }
 
   try {
-    await refreshListingsLive(deps, listingRefsOf(deps.db, items));
+    await checkPrices(deps, listingRefsOf(deps.db, items));
   } catch (error) {
-    console.warn(`Live refresh failed, using the last known prices: ${(error as Error).message}`);
+    console.warn(`Price check failed, using the last known prices: ${(error as Error).message}`);
   }
 
   const tripId = transaction(deps.db, () => {
@@ -812,9 +812,9 @@ export async function extendTrip(
   if (toPlan.length === 0 && removed.length === 0) return trip;
 
   try {
-    await refreshListingsLive(deps, listingRefsOf(db, toPlan));
+    await checkPrices(deps, listingRefsOf(db, toPlan));
   } catch (error) {
-    console.warn(`Live refresh failed, using the last known prices: ${(error as Error).message}`);
+    console.warn(`Price check failed, using the last known prices: ${(error as Error).message}`);
   }
 
   transaction(db, () => {
@@ -863,7 +863,7 @@ export async function recheckTrip(deps: AppDeps, tripId: number): Promise<TripVi
   if (trip.status === 'closed') throw new TripNotConfirmedError(`Trip ${tripId} is closed`);
   if (trip.status === 'confirmed') return extendTrip(deps, tripId, { repriceAll: true });
   const items = tripItemRows(deps.db, tripId).map((row) => itemOf(deps.db, row.item_id));
-  await refreshListingsLive(deps, listingRefsOf(deps.db, items));
+  await checkPrices(deps, listingRefsOf(deps.db, items));
   return getTrip(deps.db, tripId, deps.clock.now());
 }
 

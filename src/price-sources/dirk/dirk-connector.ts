@@ -64,6 +64,7 @@ export interface DirkConnectorOptions {
 export class DirkConnector implements Connector {
   readonly name = 'dirk-connector';
   readonly store = 'dirk' as const;
+  readonly batchSize = BATCH_SIZE;
   private readonly http: PoliteHttp;
   /** The last products response, kept for the `fetchOffers` call that follows `fetchListings`. */
   private lastFetch: { key: string; parsed: DirkParsed } | undefined;
