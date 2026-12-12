@@ -10,6 +10,7 @@ import { markBought, pickAgain, unpick } from '../list/running-list.ts';
 import {
   EmptyListError,
   getTrip,
+  leaveTrip,
   TripNotConfirmedError,
   validateList,
   type TripView,
@@ -72,7 +73,7 @@ export function removeFromTrip(db: Database, clock: Clock, tripId: number, itemI
   if (!row) throw new NotOnStoreListError(`Item ${itemId} is not on Trip ${tripId}`);
   if (row.ticked_at !== null) throw new TickedItemError(`Item ${itemId} is ticked; untick it to remove it`);
   transaction(db, () => {
-    db.prepare('DELETE FROM trip_items WHERE trip_id = ? AND item_id = ?').run(tripId, itemId);
+    leaveTrip(db, tripId, itemId);
     unpick(db, itemId);
   });
   return getTrip(db, tripId, clock.now());
