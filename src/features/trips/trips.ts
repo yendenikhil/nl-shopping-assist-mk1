@@ -16,7 +16,7 @@ import { householdDay, usualPriceCents } from '../catalogue/price-history.ts';
 import { type BrokenConnector, brokenConnectors } from '../connector-status/connector-status.ts';
 import { unitPrice, type PackSize, type UnitPrice } from '../catalogue/pack-size.ts';
 import { rejectedSuggestions, rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
-import { chosenListing, findItem, type Item, listItems, setPicked } from '../list/running-list.ts';
+import { chosenListing, findItem, type Item, ItemOnTripError, listItems, setPicked, UnknownItemError } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { getSettings } from '../settings/settings.ts';
 import {
@@ -753,6 +753,160 @@ function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
+/**
+ * How the List shows an Item that is not on the Trip (#66): its best option and Suggestions, from the
+ * same comparison engine Validation uses, at the last known prices.
+ */
+export interface ListComparisonView {
+  /** The option Validation would give the Item now: on an open confirmed Trip, as extending it would assign it. */
+  best: OptionView;
+  /** The cheapest option at any Store, when it is not `best` (only while a confirmed Trip is open); else null. */
+  cheapest: OptionView | null;
+  /** The Item's Suggestions, with the same ids the Trip uses. */
+  suggestions: SuggestionView[];
+}
+
+/**
+ * The List comparison of each compared Item that is not on the open Trip, by Item id. Each Item is
+ * planned on its own, as a one-Item Validation would plan it: into a new Trip, or into the open Trip
+ * (its excluded Stores, and on a confirmed Trip its Stores and main Store). Store brand items, Items
+ * on the Trip and Items no Store sells have none.
+ */
+export function listComparisons(db: Database, now: Date): Map<number, ListComparisonView> {
+  const plan = oneItemPlanner(db, now);
+  const usualPriceOf: UsualPriceOf = (listing) => usualPriceCents(db, listing.id, now) ?? listing.priceCents;
+  const priceFrom = lastKnownPriceDays(brokenConnectors(db));
+  const comparisons = new Map<number, ListComparisonView>();
+  for (const item of listItems(db)) {
+    if (item.onTrip || item.kind !== 'product') continue;
+    const assignment = plan(item);
+    if (assignment.status !== 'assigned') continue;
+    const view = (option: Option) => toOptionView(option, item.quantity, usualPriceOf, priceFrom, now);
+    const [cheapest] = assignment.options;
+    comparisons.set(item.id, {
+      best: view(assignment.option),
+      cheapest: cheapest && cheapest.listing.id !== assignment.option.listing.id ? view(cheapest) : null,
+      suggestions: assignment.suggestions.map((s) => toSuggestionView(s, usualPriceOf, priceFrom, now)),
+    });
+  }
+  return comparisons;
+}
+
+/** The Suggestion is not (or no longer) made for the Item on the List: its Offer ended, or the prices moved. */
+export class SuggestionNoLongerHoldsError extends Error {}
+
+/** What taking a Suggestion on the List did. */
+export interface TakenSuggestionView {
+  /** The Store the Item is bought at on the Trip now. */
+  store: { code: StoreCode; name: string };
+  /** Taking it added a Store list to the confirmed Trip. */
+  newStoreList: boolean;
+  /** Whether it had to start a draft Trip. */
+  startedTrip: boolean;
+  trip: TripView;
+}
+
+/**
+ * "Take it" on the List (#66): validates that one Item with one of its Suggestions accepted. Its
+ * prices are checked live first (best effort), as Validation's are; then the Item goes onto the open
+ * Trip, or a new draft when none is open, and is unpicked; other Picked Items stay Picked. On a
+ * confirmed Trip the Item is planned as extending it would, with the Suggestion accepted, so it goes
+ * to the Suggestion's Store even when that adds a Store list. A Suggestion the List no longer makes
+ * is refused, and nothing changes.
+ */
+export async function takeSuggestion(deps: AppDeps, itemId: number, suggestionId: string): Promise<TakenSuggestionView> {
+  const { db, clock } = deps;
+  const item = listItemToCompare(db, itemId);
+  try {
+    await refreshListingsLive(deps, listingRefsOf(db, [item]));
+  } catch (error) {
+    console.warn(`Live refresh failed, using the last known prices: ${(error as Error).message}`);
+  }
+  listSuggestion(db, itemId, suggestionId, clock.now());
+
+  const openId = openTripId(db);
+  const confirmed = openId !== undefined && tripRow(db, openId).status === 'confirmed';
+  const storesBefore = new Set(
+    confirmed ? getTrip(db, openId, clock.now()).storeLists.map((list) => list.store.code) : [],
+  );
+  const tripId = transaction(db, () => {
+    const id =
+      openId ??
+      Number(db.prepare("INSERT INTO trips (status, created_at) VALUES ('draft', ?)").run(clock.now().toISOString()).lastInsertRowid);
+    db.prepare('INSERT INTO trip_items (trip_id, item_id, quantity, list_quantity) VALUES (?, ?, ?, ?)').run(
+      id,
+      itemId,
+      item.quantity,
+      item.quantity,
+    );
+    setPicked(db, itemId, false);
+    // A draft plans its Items together: the Suggestion must still be made there.
+    if (!confirmed && !getTrip(db, id, clock.now()).items.find((i) => i.itemId === itemId)?.suggestions.some((s) => s.id === suggestionId)) {
+      throw new SuggestionNoLongerHoldsError(`The suggestion ${suggestionId} no longer holds on the Trip`);
+    }
+    db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(id, itemId, suggestionId);
+    const quantity = multibuyQuantity(suggestionId);
+    if (quantity !== undefined) {
+      db.prepare('UPDATE trip_items SET quantity = ? WHERE trip_id = ? AND item_id = ?').run(quantity, id, itemId);
+    }
+    if (confirmed && planAndFreeze(db, id, new Set([itemId]), clock.now()).length === 0) {
+      throw new SuggestionNoLongerHoldsError(`The suggestion ${suggestionId} no longer holds on the Trip`);
+    }
+    return id;
+  });
+
+  const trip = getTrip(db, tripId, clock.now());
+  const option = confirmed
+    ? trip.storeLists.flatMap((list) => list.items).find((i) => i.itemId === itemId)!.option
+    : trip.items.find((i) => i.itemId === itemId)!.best;
+  return {
+    store: option.store,
+    newStoreList: confirmed && !storesBefore.has(option.store.code),
+    startedTrip: openId === undefined,
+    trip,
+  };
+}
+
+/** "No thanks" on the List: the Trip's lasting rejection of a Suggestion the List makes for the Item. */
+export function rejectListSuggestion(db: Database, clock: Clock, itemId: number, suggestionId: string): void {
+  listItemToCompare(db, itemId);
+  listSuggestion(db, itemId, suggestionId, clock.now());
+  rememberRejectedSuggestion(db, clock, itemId, suggestionId);
+}
+
+/** An Item on the List and not on the Trip: the List compares it. */
+function listItemToCompare(db: Database, itemId: number): Item {
+  const item = listItems(db).find((i) => i.id === itemId);
+  if (!item) throw new UnknownItemError(`No Item ${itemId} on the List`);
+  if (item.onTrip) throw new ItemOnTripError(`Item ${itemId} is on the Trip: take its Suggestions there`);
+  return item;
+}
+
+/** The List's Suggestion for the Item, or a refusal when the List is not making it now. */
+function listSuggestion(db: Database, itemId: number, suggestionId: string, now: Date): SuggestionView {
+  const suggestion = listComparisons(db, now).get(itemId)?.suggestions.find((s) => s.id === suggestionId);
+  if (!suggestion) throw new SuggestionNoLongerHoldsError(`The suggestion ${suggestionId} no longer holds for Item ${itemId}`);
+  return suggestion;
+}
+
+/** Plans one Item, not on the Trip, as Validating it alone now would. */
+function oneItemPlanner(db: Database, now: Date): (item: Item) => Assignment {
+  const openId = openTripId(db);
+  const open = openId === undefined ? undefined : tripRow(db, openId);
+  const excludedStores = open ? tripChoices(db, open.id).view.excludedStores.map((s) => s.code) : [];
+  const established = open?.status === 'confirmed' ? establishedTrip(tripItemRows(db, open.id)) : undefined;
+  const { moveThresholdCents, storeCap } = getSettings(db);
+  const offers = runningOffersByListing(db, now);
+  return (item) =>
+    planTrip({
+      items: [atComparisonPrices(withSuggestionInputs(db, toEngineItem(db, item, item.quantity), []), now)],
+      rules: { moveThresholdCents, storeCap },
+      excludedStores,
+      offers,
+      established,
+    }).assignments[0]!;
+}
+
 /** How the List now differs from an open confirmed Trip, for extending it (#34). */
 interface TripChanges {
   /** Unticked Trip Items whose List quantity is not the one the Trip took. */
@@ -839,18 +993,26 @@ export async function extendTrip(
       setPicked(db, item.id, false);
     }
 
-    const rows = tripItemRows(db, tripId);
-    const ids = new Set(toPlan.map((item) => item.id));
-    const planned = rows.filter((row) => ids.has(row.item_id));
-    const established = establishedTrip(rows.filter((row) => !ids.has(row.item_id)));
-    const choices = tripChoices(db, tripId);
-    const assignments = planDraft(db, planned, choices, clock.now(), established);
-    const asDraft: TripRow = { ...tripRow(db, tripId), status: 'draft', confirmed_at: null };
-    const priceFrom = lastKnownPriceDays(brokenConnectors(db));
-    const view = toTripView(db, asDraft, planned, assignments, choices.accepted, clock.now(), priceFrom);
-    freezeAssignments(db, tripId, view.items);
+    planAndFreeze(db, tripId, new Set(toPlan.map((item) => item.id)), clock.now());
   });
   return getTrip(db, tripId, clock.now());
+}
+
+/**
+ * Plans these Items of a confirmed Trip under its Stores and main Store (read from its other Items)
+ * and freezes their assignments. Returns the Items that were assigned; the rest are not matched.
+ */
+function planAndFreeze(db: Database, tripId: number, ids: ReadonlySet<number>, now: Date): TripItemView[] {
+  const rows = tripItemRows(db, tripId);
+  const planned = rows.filter((row) => ids.has(row.item_id));
+  const established = establishedTrip(rows.filter((row) => !ids.has(row.item_id)));
+  const choices = tripChoices(db, tripId);
+  const assignments = planDraft(db, planned, choices, now, established);
+  const asDraft: TripRow = { ...tripRow(db, tripId), status: 'draft', confirmed_at: null };
+  const priceFrom = lastKnownPriceDays(brokenConnectors(db));
+  const view = toTripView(db, asDraft, planned, assignments, choices.accepted, now, priceFrom);
+  freezeAssignments(db, tripId, view.items);
+  return view.items;
 }
 
 /**
