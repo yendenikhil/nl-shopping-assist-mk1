@@ -69,7 +69,7 @@ checkPricesButton.addEventListener('click', async () => {
   checkPricesButton.disabled = true;
   status.textContent = 'Checking prices…';
   try {
-    render(await api('POST', `/api/trips/${trip.id}/recheck`));
+    render(await api('POST', `/api/trips/${trip.id}/price-check`));
     status.textContent = `Prices checked ${new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}. ${status.textContent}`;
   } catch (error) {
     status.textContent = `Could not check prices: ${error.message}`;

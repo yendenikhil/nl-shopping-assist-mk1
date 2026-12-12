@@ -85,7 +85,7 @@ src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
   config.ts                 env settings + productionDeps()
-  deps.ts                   AppDeps: { db, clock, priceSources, liveRefreshTimeoutMs?, sleep? } (the last two only let tests shorten waits)
+  deps.ts                   AppDeps: { db, clock, priceSources, priceCheckTimeoutMs?, sleep? } (the last two only let tests shorten waits)
   clock.ts                  Clock interface, systemClock, FakeClock
   stores.ts                 the Store codes in scope
   db/                       openDatabase(), transaction(), migration runner
@@ -353,7 +353,7 @@ Page: `public/trip.html` (the List page's "Validate the picked Items" button ope
 
 | request | does |
 |---|---|
-| `POST /api/trips` | Validation: refreshes prices live (best effort) and adds the Picked Items to the open Trip, then unpicks them. With no Trip open it starts a draft with them (201). With an open draft it adds them to that draft; with an open confirmed Trip it adds them to that Trip, planned and assigned like the Items already there (200, the Trip, still draft or confirmed). Nothing is asked and a body is ignored. 409 if the List is empty, or if no Item is Picked ("Nothing is picked"; the open Trip is unchanged) |
+| `POST /api/trips` | Validation: runs a Price check (best effort) and adds the Picked Items to the open Trip, then unpicks them. With no Trip open it starts a draft with them (201). With an open draft it adds them to that draft; with an open confirmed Trip it adds them to that Trip, planned and assigned like the Items already there (200, the Trip, still draft or confirmed). Nothing is asked and a body is ignored. 409 if the List is empty, or if no Item is Picked ("Nothing is picked"; the open Trip is unchanged) |
 | `GET /api/trips/:id` | the Trip (404 if there is none) |
 | `GET /api/trips/latest` | the most recently created Trip (404 before the first Validation) |
 | `POST /api/trips/:id/confirm` | freezes the plan and makes the Store lists. 409 if the Trip is not a draft |
@@ -490,7 +490,7 @@ To add a setting, add one entry to `SETTING_DEFINITIONS` in `settings.ts` with i
 
 ### Check prices on the Trip
 
-Validate today, shop tomorrow (#39): "Check prices" on the Trip page calls `POST /api/trips/:id/recheck`. On a confirmed Trip it refreshes live prices and Offers for the unticked Items and plans them again, exactly like Extend with every unticked Item replanned (`extendTrip(deps, id, { repriceAll: true })`): the Trip's Stores and main Store stand, ticked Items keep what they were ticked as. On a draft it refreshes live and returns the replanned draft. A closed Trip answers 409.
+Validate today, shop tomorrow (#39): "Check prices" on the Trip page calls `POST /api/trips/:id/price-check`. On a confirmed Trip it runs a Price check of the unticked Items and plans them again, exactly like Extend with every unticked Item replanned (`extendTrip(deps, id, { repriceAll: true })`): the Trip's Stores and main Store stand, ticked Items keep what they were ticked as. On a draft it runs the Price check and returns the replanned draft. A closed Trip answers 409.
 
 The List page shows each Item's Store and Effective price on the latest open Trip ("€ 2,29 at Dirk on the Trip"), or the picked Listing's price without one (#38). Trip page names, suggestions and Review rows link to the Store's product page (#36, #37). The List page's "+ same item at another Store" chooses a Listing from that picker and links it to the Item's Product (`POST /api/matches/link`, #45).
 
@@ -498,7 +498,7 @@ Every page's nav shows the List's size, the open Trip's state (draft / shopping)
 
 ### Price check
 
-`checkPrices` (`src/features/trips/live-refresh.ts`) runs before Validation plans the Trip, and on the Trip's recheck: every Connector at once calls `refreshFromConnector` with the Listings of the Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with; no hand-entered prices). Each Connector is asked in batches of its declared `batchSize` (AH 50, Dirk 50, Jumbo 20, Lidl `Infinity`: one page), in the order the refs are given, and each batch is written in its own transaction as it arrives. Each Store has a time budget, measured on the injected clock: 10 s for Validation and the Trip (`validationBudget`; `deps.liveRefreshTimeoutMs` in tests), and `listPriceCheckBudget` for the List's Price check (10 s plus 1.5 s for each batch after the first, at most 30 s). When it runs out, the batches written stay and the rest keep their last known prices; a late answer is dropped. A Store is marked "Connector broken" (see Connectors) only on an outright failure: an error, a block, or not one batch answered in time. `checkPrices` returns `{ store, checked, unchecked }` for each Store. Validation carries on with the last known prices and never fails because of a Store.
+`checkPrices` (`src/features/trips/price-check.ts`) runs before Validation plans the Trip, and on the Trip's Price check: every Connector at once calls `refreshFromConnector` with the Listings of the Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with; no hand-entered prices). Each Connector is asked in batches of its declared `batchSize` (AH 50, Dirk 50, Jumbo 20, Lidl `Infinity`: one page), in the order the refs are given, and each batch is written in its own transaction as it arrives. Each Store has a time budget, measured on the injected clock: 10 s for Validation and the Trip (`validationBudget`; `deps.priceCheckTimeoutMs` in tests), and `listPriceCheckBudget` for the List's Price check (10 s plus 1.5 s for each batch after the first, at most 30 s). When it runs out, the batches written stay and the rest keep their last known prices; a late answer is dropped. A Store is marked "Connector broken" (see Connectors) only on an outright failure: an error, a block, or not one batch answered in time. `checkPrices` returns `{ store, checked, unchecked }` for each Store. Validation carries on with the last known prices and never fails because of a Store.
 
 ### Check prices on the List
 

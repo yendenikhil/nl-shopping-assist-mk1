@@ -3,7 +3,7 @@
  * asked for in batches of the Connector's declared size, in the order given. Each batch is
  * written in its own transaction as it arrives: every fetched price becomes the Listing's price
  * and its Price history point for the day; the batch's Offers are replaced by the running ones.
- * Used by the daily Offer fetch, and by a Price check (`checkPrices` in trips/live-refresh.ts).
+ * Used by the daily Offer fetch, and by a Price check (`checkPrices` in trips/price-check.ts).
  *
  * With a time budget, batches are asked for until it runs out (measured on the injected clock);
  * the ones written stay, the rest keep their last known prices. The outcome sets or clears the

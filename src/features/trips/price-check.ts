@@ -15,19 +15,19 @@ import type { StoreCode } from '../../stores.ts';
 import { refreshFromConnector } from '../offers/connector-refresh.ts';
 
 /** How long Validation and the Trip's Price check wait for each Store. */
-export const LIVE_REFRESH_TIMEOUT_MS = 10_000;
+export const PRICE_CHECK_TIMEOUT_MS = 10_000;
 
 /** A Store's time budget, given how many batches its refs make. */
 export type PriceCheckBudget = (batches: number) => number;
 
-/** Validation and the Trip's Price check: a fixed 10 s for each Store (`liveRefreshTimeoutMs` in tests). */
-export function validationBudget(deps: Pick<AppDeps, 'liveRefreshTimeoutMs'>): PriceCheckBudget {
-  return () => deps.liveRefreshTimeoutMs ?? LIVE_REFRESH_TIMEOUT_MS;
+/** Validation and the Trip's Price check: a fixed 10 s for each Store (`priceCheckTimeoutMs` in tests). */
+export function validationBudget(deps: Pick<AppDeps, 'priceCheckTimeoutMs'>): PriceCheckBudget {
+  return () => deps.priceCheckTimeoutMs ?? PRICE_CHECK_TIMEOUT_MS;
 }
 
 /** The List's Price check: 10 s plus 1.5 s for each batch after the first, at most 30 s. */
 export const listPriceCheckBudget: PriceCheckBudget = (batches) =>
-  Math.min(LIVE_REFRESH_TIMEOUT_MS + 1_500 * Math.max(0, batches - 1), 30_000);
+  Math.min(PRICE_CHECK_TIMEOUT_MS + 1_500 * Math.max(0, batches - 1), 30_000);
 
 /** What one Store's Price check got through: Listings checked, and those left at their last known prices. */
 export interface StorePriceCheck {

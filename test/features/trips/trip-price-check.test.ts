@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { aListing, anOffer, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
-// Re-checking an open Trip's prices: the shopper validated today but shops tomorrow.
+// The Trip's Price check ("Check prices" on the Trip page): the shopper validated today but shops tomorrow.
 
 const boterAh = aListing({ store: 'ah', storeListingId: 'wi1', name: 'Campina Botergoud ongezouten', priceCents: 465, sizeText: '250 g' });
 const boterDirk = aListing({ store: 'dirk', storeListingId: '18278', name: 'Campina Botergoud ongezouten', priceCents: 455, sizeText: '250 g' });
@@ -22,8 +22,8 @@ async function addToList(api: Api, query: string): Promise<number> {
   return (await api.post('/api/list/items', { listingId: found.id })).body.id;
 }
 
-describe('Re-checking prices on an open Trip', () => {
-  it('re-plans unticked Items on the live prices of the day the shopper re-checks', async () => {
+describe("Check prices on an open Trip", () => {
+  it('re-plans unticked Items on the prices of the day the shopper checks them', async () => {
     const ah = new FakeConnector('ah', [boterAh, melkAh]);
     const dirk = new FakeConnector('dirk', [boterDirk]);
     const api = await aShopper(ah, dirk);
@@ -39,12 +39,12 @@ describe('Re-checking prices on an open Trip', () => {
     api.clock.advanceDays(1);
     ah.offers = [anOffer(boterAh, { mechanism: { kind: 'straight_price', priceCents: 299 } })];
 
-    const rechecked = await api.post(`/api/trips/${draft.body.id}/recheck`);
+    const checked = await api.post(`/api/trips/${draft.body.id}/price-check`);
 
-    expect(rechecked.status).toBe(200);
-    expect(rechecked.body.status).toBe('confirmed');
-    expect(boterStore(rechecked.body)).toBe('ah');
-    expect(rechecked.body.totalCents).toBe(299 + 149);
+    expect(checked.status).toBe(200);
+    expect(checked.body.status).toBe('confirmed');
+    expect(boterStore(checked.body)).toBe('ah');
+    expect(checked.body.totalCents).toBe(299 + 149);
   });
 
   it('keeps a ticked Item as it was ticked', async () => {
@@ -57,9 +57,9 @@ describe('Re-checking prices on an open Trip', () => {
     await api.patch(`/api/trips/${draft.body.id}/items/${boterId}`, { ticked: true });
     ah.offers = [anOffer(boterAh, { mechanism: { kind: 'straight_price', priceCents: 299 } })];
 
-    const rechecked = await api.post(`/api/trips/${draft.body.id}/recheck`);
+    const checked = await api.post(`/api/trips/${draft.body.id}/price-check`);
 
-    const items = rechecked.body.storeLists.flatMap((l: { items: unknown[] }) => l.items);
+    const items = checked.body.storeLists.flatMap((l: { items: unknown[] }) => l.items);
     expect(items).toEqual([expect.objectContaining({ itemId: boterId, ticked: true, option: expect.objectContaining({ store: expect.objectContaining({ code: 'dirk' }) }) })]);
   });
 
@@ -71,20 +71,20 @@ describe('Re-checking prices on an open Trip', () => {
     const draft = await api.post('/api/trips');
     dirk.listings = [{ ...boterDirk, priceCents: 399 }];
 
-    const rechecked = await api.post(`/api/trips/${draft.body.id}/recheck`);
+    const checked = await api.post(`/api/trips/${draft.body.id}/price-check`);
 
-    expect(rechecked.body.status).toBe('draft');
-    expect(rechecked.body.items[0].best).toMatchObject({ store: { code: 'dirk' }, priceCents: 399 });
+    expect(checked.body.status).toBe('draft');
+    expect(checked.body.items[0].best).toMatchObject({ store: { code: 'dirk' }, priceCents: 399 });
   });
 
-  it('refuses to re-check a closed Trip', async () => {
+  it('refuses to check the prices of a closed Trip', async () => {
     const api = await aShopper(new FakeConnector('ah', [boterAh]), new FakeConnector('dirk', [boterDirk]));
     await addToList(api, 'botergoud');
     const draft = await api.post('/api/trips');
     await api.post(`/api/trips/${draft.body.id}/confirm`);
     await api.post(`/api/trips/${draft.body.id}/close`);
 
-    expect((await api.post(`/api/trips/${draft.body.id}/recheck`)).status).toBe(409);
+    expect((await api.post(`/api/trips/${draft.body.id}/price-check`)).status).toBe(409);
   });
 });
 

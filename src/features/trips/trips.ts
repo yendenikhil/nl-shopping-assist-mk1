@@ -28,7 +28,7 @@ import {
   type Option,
   planTrip,
 } from './comparison-engine.ts';
-import { checkPrices, listPriceCheckBudget } from './live-refresh.ts';
+import { checkPrices, listPriceCheckBudget } from './price-check.ts';
 import { openTripId } from './open-trip.ts';
 import { type PriceStatus, priceStatus } from './price-status.ts';
 import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
@@ -185,7 +185,7 @@ export function pickedItems(db: Database): Item[] {
 }
 
 /**
- * Validation: refreshes the List's prices live (best effort), then takes the Picked Items onto the
+ * Validation: a Price check of the Picked Items' prices (best effort), then takes the Picked Items onto the
  * open Trip, and unpicks them. With no Trip open it starts a draft; with an open draft it adds to
  * it; with an open confirmed Trip it adds to that, priced and assigned under the Trip's Stores
  * while ticks and assignments stay as they are. Nothing is asked.
@@ -570,7 +570,7 @@ function itemName(item: Item): string {
 }
 
 /**
- * The Listings the live refresh should update: those of each Item's Product and fallback Product,
+ * The Listings a Price check of these Items asks about: those of each Item's Product and fallback Product,
  * and the other Pack sizes of the good, which Upsize suggestions compare with.
  */
 function listingRefsOf(db: Database, items: readonly Item[]): ListingRef[] {
@@ -961,7 +961,7 @@ export async function extendTrip(
   const trip = getTrip(db, tripId, clock.now());
   if (trip.status !== 'confirmed') throw new TripNotConfirmedError(`Trip ${tripId} is ${trip.status}, not being shopped`);
   const { changed, replan: needed, removed } = tripChanges(db, tripId);
-  // Re-checking prices plans every unticked Item again, so a Trip kept for days is priced as of now.
+  // The Trip's Price check plans every unticked Item again, so a Trip kept for days is priced as of now.
   const gone = new Set(removed.map((row) => row.item_id));
   const replan = repriceAll
     ? tripItemRows(db, tripId).filter((row) => row.ticked_at === null && !gone.has(row.item_id))
@@ -1023,11 +1023,11 @@ function planAndFreeze(db: Database, tripId: number, ids: ReadonlySet<number>, n
 }
 
 /**
- * Re-checks the prices of an open Trip (the shopper may shop tomorrow, not today): refreshes live
- * prices and Offers for its unticked Items, then plans them again. A draft is replanned from the new
+ * The Trip's Price check ("Check prices" on the Trip page; the shopper may shop tomorrow, not today):
+ * checks the prices and Offers of its unticked Items, then plans them again. A draft is replanned from the new
  * prices as it is shown. Ticked Items keep what they were ticked as; the Store lists keep their Stores.
  */
-export async function recheckTrip(deps: AppDeps, tripId: number): Promise<TripView> {
+export async function checkTripPrices(deps: AppDeps, tripId: number): Promise<TripView> {
   const trip = getTrip(deps.db, tripId, deps.clock.now());
   if (trip.status === 'closed') throw new TripNotConfirmedError(`Trip ${tripId} is closed`);
   if (trip.status === 'confirmed') return extendTrip(deps, tripId, { repriceAll: true });

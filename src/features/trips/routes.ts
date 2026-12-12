@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './live-refresh.ts';
+import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './price-check.ts';
 import { listPurchases } from './purchases.ts';
 import { openTripId } from './open-trip.ts';
 import { backToDraft, closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError } from './shopping.ts';
@@ -15,7 +15,7 @@ import {
   latestTrip,
   validateList,
   NothingPickedError,
-  recheckTrip,
+  checkTripPrices,
   rejectOption,
   rejectSuggestion,
   restoreOption,
@@ -90,10 +90,10 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
-  /** Re-check an open Trip's prices now (live), e.g. the morning you shop: unticked Items are planned again. */
-  routes.post('/trips/:id/recheck', async (c) => {
+  /** The Trip's Price check ("Check prices"), e.g. the morning you shop: unticked Items are planned again. */
+  routes.post('/trips/:id/price-check', async (c) => {
     try {
-      return c.json(await recheckTrip(deps, tripId(c.req.param('id'))));
+      return c.json(await checkTripPrices(deps, tripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
