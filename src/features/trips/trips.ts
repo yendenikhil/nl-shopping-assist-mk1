@@ -28,7 +28,7 @@ import {
   type Option,
   planTrip,
 } from './comparison-engine.ts';
-import { checkPrices } from './live-refresh.ts';
+import { checkPrices, listPriceCheckBudget } from './live-refresh.ts';
 import { openTripId } from './open-trip.ts';
 import { type PriceStatus, priceStatus } from './price-status.ts';
 import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
@@ -951,7 +951,11 @@ function tripChanges(db: Database, tripId: number): TripChanges {
 export async function extendTrip(
   deps: AppDeps,
   tripId: number,
-  { repriceAll = false, add: added = [] }: { repriceAll?: boolean; add?: readonly Item[] } = {},
+  {
+    repriceAll = false,
+    add: added = [],
+    priceChecked = false,
+  }: { repriceAll?: boolean; add?: readonly Item[]; priceChecked?: boolean } = {},
 ): Promise<TripView> {
   const { db, clock } = deps;
   const trip = getTrip(db, tripId, clock.now());
@@ -965,10 +969,13 @@ export async function extendTrip(
   const toPlan = [...replan.map((row) => itemOf(db, row.item_id)), ...added];
   if (toPlan.length === 0 && removed.length === 0) return trip;
 
-  try {
-    await checkPrices(deps, listingRefsOf(db, toPlan));
-  } catch (error) {
-    console.warn(`Price check failed, using the last known prices: ${(error as Error).message}`);
+  // The List's Price check has just checked these prices: no need to ask the Stores again.
+  if (!priceChecked) {
+    try {
+      await checkPrices(deps, listingRefsOf(db, toPlan));
+    } catch (error) {
+      console.warn(`Price check failed, using the last known prices: ${(error as Error).message}`);
+    }
   }
 
   transaction(db, () => {
@@ -1027,6 +1034,54 @@ export async function recheckTrip(deps: AppDeps, tripId: number): Promise<TripVi
   const items = tripItemRows(deps.db, tripId).map((row) => itemOf(deps.db, row.item_id));
   await checkPrices(deps, listingRefsOf(deps.db, items));
   return getTrip(deps.db, tripId, deps.clock.now());
+}
+
+/** What the List's Price check did (#68). */
+export interface ListPriceCheckView {
+  /** When it ran (ISO 8601). */
+  checkedAt: string;
+  /** The open Trip and how many of its Items changed (moved Store or changed Effective price); null with no Trip open. */
+  trip: { id: number; changedItems: number } | null;
+  /** For each Store with a Connector, how many Listings were checked and how many keep their last known prices. */
+  stores: Array<{ store: { code: StoreCode; name: string }; checked: number; unchecked: number }>;
+}
+
+/**
+ * "Check prices" on the List (#68): a Price check of every Item's Listings, Picked or not, on the
+ * Trip or not, with the List's growing time budget. Picked Items and Items on the Trip go first, so
+ * they are the most current when a Store runs out of time.
+ */
+export async function checkListPrices(deps: AppDeps): Promise<ListPriceCheckView> {
+  const { db, clock } = deps;
+  const items = listItems(db);
+  const first = items.filter((item) => item.picked || item.onTrip);
+  const rest = items.filter((item) => !item.picked && !item.onTrip);
+  const openId = openTripId(db);
+  const before = openId === undefined ? undefined : tripOptions(getTrip(db, openId, clock.now()));
+  const checks = await checkPrices(deps, listingRefsOf(db, [...first, ...rest]), { budget: listPriceCheckBudget });
+
+  let trip: ListPriceCheckView['trip'] = null;
+  if (openId !== undefined && before) {
+    // A draft is planned from the new prices as it is shown; a confirmed Trip is replanned now.
+    if (tripRow(db, openId).status === 'confirmed') await extendTrip(deps, openId, { repriceAll: true, priceChecked: true });
+    const after = tripOptions(getTrip(db, openId, clock.now()));
+    const ids = new Set([...before.keys(), ...after.keys()]);
+    trip = { id: openId, changedItems: [...ids].filter((id) => before.get(id) !== after.get(id)).length };
+  }
+  const storeNames = new Map(allStores(db).map((store) => [store.code, store]));
+  return {
+    checkedAt: clock.now().toISOString(),
+    trip,
+    stores: checks.map(({ store, checked, unchecked }) => ({ store: storeNames.get(store)!, checked, unchecked })),
+  };
+}
+
+/** Each Item on the Trip by id: the Store it is bought at and its Effective price, or 'not matched'. */
+function tripOptions(trip: TripView): Map<number, string> {
+  return new Map([
+    ...trip.items.map((item): [number, string] => [item.itemId, `${item.best.store.code} ${item.best.effectivePriceCents}`]),
+    ...trip.notMatched.map((item): [number, string] => [item.itemId, 'not matched']),
+  ]);
 }
 
 /**

@@ -3,6 +3,7 @@ import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import {
+  checkListPrices,
   countLeavingOpenTrip,
   dropFromOpenTrip,
   listComparisons,
@@ -148,6 +149,12 @@ export function listRoutes(deps: AppDeps): Hono {
       return errorResponse(error);
     }
   });
+
+  /**
+   * "Check prices" on the List (#68): a Price check of every Item's Listings, then the open Trip's
+   * unticked part replanned -> { checkedAt, trip: { id, changedItems } | null, stores: [{ store, checked, unchecked }] }.
+   */
+  routes.post('/list/price-check', async (c) => c.json(await checkListPrices(deps)));
 
   /** "No thanks" on a List Suggestion: rejected for good, as on the Trip -> the Item as the List shows it. */
   routes.post('/list/items/:id/suggestions/:suggestionId/reject', (c) => {

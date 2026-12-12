@@ -95,6 +95,14 @@ export class FakeConnector extends FakePriceSource implements Connector {
 
   private stall: { after: number; clock: FakeClock } | undefined;
 
+  /** Every batch takes `seconds` on the clock before it answers, like a slow Store's server. */
+  takingSecondsPerBatch(seconds: number, clock: FakeClock): this {
+    this.slow = { seconds, clock };
+    return this;
+  }
+
+  private slow: { seconds: number; clock: FakeClock } | undefined;
+
   /** After answering `batches` batches, every later one fails with `error` (a Store that starts blocking). */
   failingAfter(batches: number, error: Error): this {
     this.failure = { after: batches, error };
@@ -126,6 +134,10 @@ export class FakeConnector extends FakePriceSource implements Connector {
     if (this.stall && this.requestedRefs.length > this.stall.after) {
       const { clock } = this.stall;
       clock.set(new Date(clock.now().getTime() + 60 * 60 * 1000));
+    }
+    if (this.slow) {
+      const { seconds, clock } = this.slow;
+      clock.set(new Date(clock.now().getTime() + seconds * 1000));
     }
     return super.fetchListings(refs);
   }

@@ -15,6 +15,7 @@ const itemCount = document.querySelector('#item-count');
 const pickAllLabel = document.querySelector('#pick-all-label');
 const pickAll = document.querySelector('#pick-all');
 const validateButton = document.querySelector('#validate');
+const checkPricesButton = document.querySelector('#check-prices');
 const clearAllButton = document.querySelector('#clear-all');
 const clearAllConfirm = document.querySelector('#clear-all-confirm');
 const clearAllText = document.querySelector('#clear-all-text');
@@ -294,6 +295,7 @@ async function loadList() {
     ]);
     tripOptions = optionsOnTrip(trip);
     validateButton.hidden = items.length === 0;
+    checkPricesButton.hidden = items.length === 0;
     pickAllLabel.hidden = items.length === 0;
     clearAllButton.hidden = items.length === 0;
     if (items.length === 0) clearAllConfirm.hidden = true;
@@ -664,6 +666,40 @@ validateButton.addEventListener('click', async () => {
     validateButton.disabled = false;
   }
 });
+
+// Check prices: a Price check of every Item's Listings, which also replans the open Trip's unticked part.
+checkPricesButton.addEventListener('click', async () => {
+  checkPricesButton.disabled = true;
+  listStatus.textContent = 'Checking prices…';
+  let message;
+  try {
+    message = priceCheckMessage(await api('POST', '/api/list/price-check'));
+  } catch (error) {
+    message = [`Could not check prices: ${error.message}`];
+  }
+  await loadList(); // redraws every row at the new prices, and clears the status line
+  listStatus.replaceChildren(...message);
+  checkPricesButton.disabled = false;
+});
+
+/**
+ * "Prices checked 14:02 · the Trip changed for 2 Items" (a link to the Trip), then any Store whose
+ * prices were not all checked: "3 prices at Jumbo not checked".
+ */
+function priceCheckMessage({ checkedAt, trip, stores }) {
+  const time = new Date(checkedAt).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const parts = [`Prices checked ${time}`];
+  if (trip && trip.changedItems > 0) {
+    const link = document.createElement('a');
+    link.href = `/trip.html?id=${trip.id}`;
+    link.textContent = `the Trip changed for ${trip.changedItems} Item${trip.changedItems === 1 ? '' : 's'}`;
+    parts.push(' · ', link);
+  }
+  for (const { store, unchecked } of stores) {
+    if (unchecked > 0) parts.push(` · ${unchecked} price${unchecked === 1 ? '' : 's'} at ${store.name} not checked`);
+  }
+  return parts;
+}
 
 // The Trip page links a not matched Item here as /list.html?swap=<itemId> to choose a substitute.
 async function start() {
