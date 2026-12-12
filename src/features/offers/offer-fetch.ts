@@ -44,13 +44,9 @@ export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult>
   const connectors: ConnectorFetchResult[] = [];
   const folders: FolderFetchResult[] = [];
   for (const connector of deps.priceSources.connectors) {
-    let refreshed = true;
-    try {
-      connectors.push({ store: connector.store, ok: true, ...(await refreshFromConnector(deps, connector, refs)) });
-    } catch (error) {
-      refreshed = false;
-      connectors.push({ store: connector.store, ok: false, error: (error as Error).message });
-    }
+    const { listings, offers, error } = await refreshFromConnector(deps, connector, refs);
+    const refreshed = error === undefined;
+    connectors.push(refreshed ? { store: connector.store, ok: true, listings, offers } : { store: connector.store, ok: false, error });
     if (connector.fetchOfferFolder) folders.push(await fetchFolder(deps, connector, refreshed));
   }
   const watchedOnOffer = watchedProductsOnOffer(deps.db, deps.clock.now());

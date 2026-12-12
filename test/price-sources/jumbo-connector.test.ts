@@ -42,6 +42,16 @@ describe('Jumbo Connector', () => {
     expect(sent[0]!.variables).toEqual({ s0: '526937PAK', s1: '698702PAK' });
   });
 
+  it('declares a batch of 20 for a Price check, and fetches exactly the refs of one batch in one request', async () => {
+    const { connector, sent } = fakeJumbo();
+    const batch = Array.from({ length: connector.batchSize }, (_, i) => `${i + 1}PAK`);
+
+    await connector.fetchListings(jumboRefs(...batch));
+
+    expect(connector.batchSize).toBe(20);
+    expect(sent.map((r) => Object.values(r.variables))).toEqual([batch]);
+  });
+
   it('asks for at most 20 products per request, at least 1 second apart', async () => {
     const { connector, sent } = fakeJumbo();
     const skus = Array.from({ length: 45 }, (_, i) => `${i + 1}PAK`);

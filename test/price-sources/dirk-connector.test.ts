@@ -28,6 +28,16 @@ describe('Dirk Connector', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('declares a batch of 50 for a Price check, and fetches exactly the refs of one batch in one request', async () => {
+    const { connector, sent } = fakeDirk();
+    const batch = Array.from({ length: connector.batchSize }, (_, i) => i + 1);
+
+    await connector.fetchListings(dirkRefs(...batch.map(String)));
+
+    expect(connector.batchSize).toBe(50);
+    expect(sent.map((r) => r.variables.productIds)).toEqual([batch]);
+  });
+
   it('asks for at most 50 products per request, at least 1 second apart', async () => {
     const { connector, sent } = fakeDirk();
 

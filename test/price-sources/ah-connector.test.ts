@@ -68,6 +68,17 @@ describe('AH Connector', () => {
     for (let i = 1; i < sent.length; i++) expect(sent[i]!.at - sent[i - 1]!.at).toBeGreaterThanOrEqual(1000);
   });
 
+  it('declares a batch of 50 for a Price check, and fetches exactly the refs of one batch in one request', async () => {
+    const { connector, sent } = fakeAh();
+    const batch = Array.from({ length: connector.batchSize }, (_, i) => `wi${i + 1}`);
+
+    await connector.fetchListings(refs(...batch));
+
+    expect(connector.batchSize).toBe(50);
+    const asked = sent.filter((r) => r.url.includes('/products?')).map((r) => new URL(r.url).searchParams.getAll('ids'));
+    expect(asked).toEqual([batch.map((id) => id.slice(2))]);
+  });
+
   it('asks for at most 50 products per request', async () => {
     const { connector, sent } = fakeAh();
     const many = Array.from({ length: 120 }, (_, i) => `wi${i + 1}`);
