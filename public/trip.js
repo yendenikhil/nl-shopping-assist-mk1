@@ -82,6 +82,8 @@ async function change(method, path, body) {
     render(await api(method, path, body));
   } catch (error) {
     status.textContent = `Could not change the Trip: ${error.message}`;
+    // The tap was further down the page: bring the message into view, or the tap seems to do nothing.
+    status.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 
