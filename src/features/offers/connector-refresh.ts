@@ -53,11 +53,10 @@ export async function refreshFromConnector(
   if (ours.length === 0) return result;
 
   const batches = batchesOf(ours, connector.batchSize);
-  const budget = budgetMs?.(batches.length);
-  const deadline = budget === undefined ? undefined : clock.now().getTime() + budget;
+  const limit = budgetMs === undefined ? undefined : timeLimit(budgetMs(batches.length), clock);
   try {
     for (const batch of batches) {
-      const answer = await answerInTime(connector, batch, deadline === undefined ? undefined : () => deadline - clock.now().getTime());
+      const answer = await answerInTime(connector, batch, limit?.msLeft);
       // Out of time: the batches already written stay.
       if (!answer) break;
       const seenAt = clock.now();
@@ -73,7 +72,8 @@ export async function refreshFromConnector(
       result.checked += batch.length;
       result.unchecked -= batch.length;
     }
-    if (result.checked === 0) throw new Error(`No answer within ${budget! / 1000} s`);
+    // Without a time limit every batch answers or throws, so only a limit leaves nothing checked.
+    if (limit && result.checked === 0) throw new Error(`No answer within ${limit.ms / 1000} s`);
     markConnectorWorking(db, connector.store);
   } catch (error) {
     result.error = (error as Error).message;
@@ -82,20 +82,26 @@ export async function refreshFromConnector(
   return result;
 }
 
+/** A time budget of `ms` from now, and how many ms of it are left, both on the injected clock. */
+function timeLimit(ms: number, clock: AppDeps['clock']): { ms: number; msLeft: () => number } {
+  const deadline = clock.now().getTime() + ms;
+  return { ms, msLeft: () => deadline - clock.now().getTime() };
+}
+
 /**
- * The Connector's Listings and Offers for one batch, or undefined when the time left (`left`, in
- * ms, on the clock) runs out first. A late answer is dropped: nothing is written once given up on.
+ * The Connector's Listings and Offers for one batch, or undefined when the time left (`msLeft`, on
+ * the clock) runs out first. A late answer is dropped: nothing is written once given up on.
  */
-async function answerInTime(connector: Connector, batch: readonly ListingRef[], left: (() => number) | undefined) {
+async function answerInTime(connector: Connector, batch: readonly ListingRef[], msLeft: (() => number) | undefined) {
   const fetched = async () => ({
     // Listings first: a Connector may answer fetchOffers from the same response (AH does).
     listings: await connector.fetchListings(batch),
     offers: await connector.fetchOffers(batch),
   });
-  if (left === undefined) return fetched();
-  if (left() <= 0) return undefined;
-  const answer = await within(left(), fetched());
-  return answer && left() >= 0 ? answer : undefined;
+  if (msLeft === undefined) return fetched();
+  if (msLeft() <= 0) return undefined;
+  const answer = await within(msLeft(), fetched());
+  return answer && msLeft() >= 0 ? answer : undefined;
 }
 
 /** The refs in batches of `size`, in the order given. */

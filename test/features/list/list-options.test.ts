@@ -37,6 +37,16 @@ async function add(api: Api, listing: SourceListing, quantity = 1): Promise<numb
   return itemId;
 }
 
+/** Sets this Listing's Product as the Item's fallback Product. */
+async function withFallback(api: Api, itemId: number, listing: SourceListing): Promise<void> {
+  const found = (await api.get(`/api/search?q=${encodeURIComponent(listing.name)}`)).body.results as Array<{
+    id: number;
+    store: { code: string };
+  }>;
+  const { id } = found.find((r) => r.store.code === listing.store)!;
+  expect((await api.patch(`/api/list/items/${itemId}`, { fallbackListingId: id })).status).toBe(200);
+}
+
 async function listItem(api: Api, itemId: number) {
   const items = (await api.get('/api/list')).body.items as Array<{ id: number } & Record<string, any>>;
   return items.find((item) => item.id === itemId)!;
@@ -123,6 +133,20 @@ describe('An Item not on the Trip shows its best option', () => {
   });
 });
 
+describe('With no Trip open', () => {
+  it('there is no cheaper-elsewhere note: the best option is the one to go for', async () => {
+    const pindaDirk = aListing({ store: 'dirk', storeListingId: 'dirk-pinda', name: 'Calvé Pindakaas', priceCents: 339, sizeText: '350 g' });
+    const pindaLidl = aListing({ store: 'lidl', storeListingId: 'lidl-duyvis', name: 'Duyvis Pindakaas', priceCents: 300, sizeText: '350 g' });
+    const api = await aShopper([pindaDirk, pindaLidl]);
+    const pindaId = await add(api, pindaDirk);
+    await withFallback(api, pindaId, pindaLidl);
+
+    const item = await listItem(api, pindaId);
+
+    expect(item.comparison.cheapest).toBeNull();
+  });
+});
+
 describe('An Item on the Trip', () => {
   it('has no List comparison and no Suggestions: the Trip shows them', async () => {
     const api = await aShopper([boterDirk, boterAh], [anOffer(boterAh, { mechanism: onePlusOne })]);
@@ -149,6 +173,37 @@ describe('While a confirmed Trip is open', () => {
     // Lidl saves €0,21, under the €0,50 move threshold: extending the Trip would buy it at Dirk.
     expect(item.comparison.best).toMatchObject({ store: { code: 'dirk' }, effectivePriceCents: 339 });
     expect(item.comparison.cheapest).toMatchObject({ store: { code: 'lidl' }, effectivePriceCents: 318 });
+  });
+
+  it('a cheaper fallback Product at the Store the Item is bought at is no note', async () => {
+    const pindaDuyvis = aListing({ store: 'dirk', storeListingId: 'dirk-duyvis', name: 'Duyvis Pindakaas', priceCents: 250, sizeText: '350 g' });
+    const api = await aShopper([hagelDirk, pindaDirk, pindaDuyvis]);
+    await add(api, hagelDirk);
+    const trip = (await api.post('/api/trips')).body;
+    await api.post(`/api/trips/${trip.id}/confirm`);
+    const pindaId = await add(api, pindaDirk);
+    await withFallback(api, pindaId, pindaDuyvis);
+
+    const item = await listItem(api, pindaId);
+
+    expect(item.comparison.best).toMatchObject({ store: { code: 'dirk' }, effectivePriceCents: 339 });
+    expect(item.comparison.cheapest).toBeNull();
+  });
+
+  it('a dearer option at another Store is no note', async () => {
+    const pindaDuyvis = aListing({ store: 'dirk', storeListingId: 'dirk-duyvis', name: 'Duyvis Pindakaas', priceCents: 250, sizeText: '350 g' });
+    const api = await aShopper([hagelDirk, pindaLidl, pindaDuyvis]);
+    await add(api, hagelDirk);
+    const trip = (await api.post('/api/trips')).body;
+    await api.post(`/api/trips/${trip.id}/confirm`);
+    const pindaId = await add(api, pindaLidl);
+    await withFallback(api, pindaId, pindaDuyvis);
+
+    const item = await listItem(api, pindaId);
+
+    // Lidl does not join the Trip for it: the fallback at Dirk is bought, and Lidl's €3,18 is no saving.
+    expect(item.comparison.best).toMatchObject({ store: { code: 'dirk' }, effectivePriceCents: 250 });
+    expect(item.comparison.cheapest).toBeNull();
   });
 
   it('what the List shows is what Validation then does', async () => {

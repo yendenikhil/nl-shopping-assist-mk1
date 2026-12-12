@@ -85,6 +85,29 @@ describe('Check prices on the List', () => {
     ]);
   });
 
+  it("checks the other Pack sizes Upsize suggestions compare with last, after every Item's own Listings", async () => {
+    const hagel = aListing({ store: 'jumbo', storeListingId: 'hagel-400', name: 'De Ruijter Hagelslag', priceCents: 300, sizeText: '400 g' });
+    const hagelXl = aListing({ store: 'jumbo', storeListingId: 'hagel-800', name: 'De Ruijter Hagelslag', priceCents: 560, sizeText: '800 g' });
+    const pinda = aListing({ store: 'jumbo', storeListingId: 'pinda-350', name: 'Calvé Pindakaas', priceCents: 339, sizeText: '350 g' });
+    const jumbo = new FakeConnector('jumbo', [hagel, hagelXl, pinda]).inBatchesOf(1);
+    const api = createTestApp({ listings: [hagel, hagelXl, pinda], connectors: [jumbo] });
+    await api.post('/api/catalogue/import');
+    for (const [query, size] of [['hagelslag', '400 g'], ['pindakaas', '350 g']]) {
+      const found = (await api.get(`/api/search?q=${query}`)).body.results as Array<{ id: number; sizeText: string }>;
+      await api.post('/api/list/items', { listingId: found.find((r) => r.sizeText === size)!.id });
+    }
+    await api.post('/api/list/picked', { picked: false });
+    jumbo.requestedRefs.splice(0);
+
+    await checkPrices(api);
+
+    expect(jumbo.requestedRefs.map((batch) => batch.map((ref) => ref.storeListingId))).toEqual([
+      ['hagel-400'],
+      ['pinda-350'],
+      ['hagel-800'],
+    ]);
+  });
+
   it('gives a Store longer for a longer List: 10 s plus 1,5 s for each batch after the first', async () => {
     // 8 batches of 2 s each: 16 s, past Validation's 10 s but within the List's 20,5 s.
     const goods = jumboGoods(8);

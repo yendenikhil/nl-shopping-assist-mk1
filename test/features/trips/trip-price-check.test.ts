@@ -63,7 +63,7 @@ describe("Check prices on an open Trip", () => {
     expect(items).toEqual([expect.objectContaining({ itemId: boterId, ticked: true, option: expect.objectContaining({ store: expect.objectContaining({ code: 'dirk' }) }) })]);
   });
 
-  it('refreshes a draft Trip live too', async () => {
+  it('checks the prices of a draft Trip too', async () => {
     const ah = new FakeConnector('ah', [boterAh, melkAh]);
     const dirk = new FakeConnector('dirk', [boterDirk]);
     const api = await aShopper(ah, dirk);
@@ -75,6 +75,45 @@ describe("Check prices on an open Trip", () => {
 
     expect(checked.body.status).toBe('draft');
     expect(checked.body.items[0].best).toMatchObject({ store: { code: 'dirk' }, priceCents: 399 });
+  });
+
+  it("says when the prices were checked, by the app's clock", async () => {
+    const api = await aShopper(new FakeConnector('ah', [boterAh]), new FakeConnector('dirk', [boterDirk]));
+    await addToList(api, 'botergoud');
+    const draft = await api.post('/api/trips');
+    api.clock.set(new Date('2026-12-09T14:02:00Z'));
+
+    const checked = await api.post(`/api/trips/${draft.body.id}/price-check`);
+
+    expect(checked.body.checkedAt).toBe('2026-12-09T14:02:00.000Z');
+  });
+
+  it('keeps what a Store answered in time and says how many prices it could not check', async () => {
+    const ah = new FakeConnector('ah', [boterAh, melkAh]).inBatchesOf(1);
+    const dirk = new FakeConnector('dirk', [boterDirk]);
+    const api = await aShopper(ah, dirk);
+    await addToList(api, 'botergoud');
+    await addToList(api, 'halfvolle melk');
+    const draft = await api.post('/api/trips');
+    await api.post(`/api/trips/${draft.body.id}/confirm`);
+    // The next day AH answers for the boter, now cheaper than at Dirk, then runs out of time.
+    api.clock.advanceDays(1);
+    ah.listings = [{ ...boterAh, priceCents: 399 }, { ...melkAh, priceCents: 139 }];
+    ah.requestedRefs.splice(0);
+    ah.stallingAfter(1, api.clock);
+
+    const checked = await api.post(`/api/trips/${draft.body.id}/price-check`);
+
+    expect(checked.status).toBe(200);
+    expect(checked.body.stores).toEqual([
+      { store: { code: 'ah', name: 'AH' }, checked: 1, unchecked: 1 },
+      { store: { code: 'dirk', name: 'Dirk' }, checked: 1, unchecked: 0 },
+    ]);
+    const bought = Object.fromEntries(
+      checked.body.storeLists.flatMap((list: any) => list.items.map((item: any) => [item.name, [list.store.code, item.option.priceCents]])),
+    );
+    expect(bought).toEqual({ 'Campina Botergoud ongezouten': ['ah', 399], 'Arla Halfvolle melk': ['ah', 149] });
+    expect(checked.body.brokenConnectors).toEqual([]);
   });
 
   it('refuses to check the prices of a closed Trip', async () => {

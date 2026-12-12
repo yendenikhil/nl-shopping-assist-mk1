@@ -1,7 +1,7 @@
 /** Persistence for Listings. Other features read Listings through this module, not raw SQL. */
 import type { Database } from '../../db/database.ts';
 import type { SourceListing } from '../../price-sources/price-source.ts';
-import { STORE_CODES, type StoreCode } from '../../stores.ts';
+import { STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
 import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
 
@@ -205,7 +205,7 @@ function escapeLike(text: string): string {
 }
 
 /** The Stores in scope with their display names, in Store order. The `stores` table belongs to this module. */
-export function allStores(db: Database): Array<{ code: StoreCode; name: string }> {
+export function allStores(db: Database): StoreRef[] {
   const rows = db.prepare('SELECT code, name FROM stores').all() as Array<{ code: StoreCode; name: string }>;
   return STORE_CODES.flatMap((code) => rows.filter((row) => row.code === code));
 }

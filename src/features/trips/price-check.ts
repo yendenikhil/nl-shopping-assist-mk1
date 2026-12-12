@@ -9,9 +9,9 @@
  * failed outright (an error, a block, or not one batch answered in time).
  */
 import type { AppDeps } from '../../deps.ts';
-import { findListingById, type Listing } from '../catalogue/listings.ts';
+import { allStores, findListingById, type Listing } from '../catalogue/listings.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
-import type { StoreCode } from '../../stores.ts';
+import type { StoreRef } from '../../stores.ts';
 import { refreshFromConnector } from '../offers/connector-refresh.ts';
 
 /** How long Validation and the Trip's Price check wait for each Store. */
@@ -31,7 +31,7 @@ export const listPriceCheckBudget: PriceCheckBudget = (batches) =>
 
 /** What one Store's Price check got through: Listings checked, and those left at their last known prices. */
 export interface StorePriceCheck {
-  store: StoreCode;
+  store: StoreRef;
   checked: number;
   unchecked: number;
 }
@@ -45,11 +45,12 @@ export async function checkPrices(
   refs: readonly ListingRef[],
   { budget = validationBudget(deps) }: { budget?: PriceCheckBudget } = {},
 ): Promise<StorePriceCheck[]> {
+  const names = new Map(allStores(deps.db).map((store) => [store.code, store.name]));
   return Promise.all(
     deps.priceSources.connectors.map(async (connector) => {
       const { checked, unchecked, error } = await refreshFromConnector(deps, connector, refs, { budgetMs: budget });
       if (error) console.warn(`Price check at ${connector.store} failed, using the last known prices: ${error}`);
-      return { store: connector.store, checked, unchecked };
+      return { store: { code: connector.store, name: names.get(connector.store) ?? connector.store }, checked, unchecked };
     }),
   );
 }

@@ -2,16 +2,8 @@ import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
-import {
-  checkListPrices,
-  countLeavingOpenTrip,
-  dropFromOpenTrip,
-  listComparisons,
-  rejectListSuggestion,
-  SuggestionNoLongerHoldsError,
-  syncQuantityToOpenTrip,
-  takeSuggestion,
-} from '../trips/trips.ts';
+import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
+import { checkListPrices, listComparisons, rejectListSuggestion, SuggestionNoLongerHoldsError, takeSuggestion } from '../trips/list-side.ts';
 import { autocomplete, sameItemCandidates } from './autocomplete.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
 import {

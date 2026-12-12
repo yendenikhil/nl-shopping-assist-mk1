@@ -90,7 +90,7 @@ export function tripRoutes(deps: AppDeps): Hono {
     }
   });
 
-  /** The Trip's Price check ("Check prices"), e.g. the morning you shop: unticked Items are planned again. */
+  /** The Trip's Price check ("Check prices"), e.g. the morning you shop: unticked Items are planned again -> the Trip with { checkedAt, stores }. */
   routes.post('/trips/:id/price-check', async (c) => {
     try {
       return c.json(await checkTripPrices(deps, tripId(c.req.param('id'))));
