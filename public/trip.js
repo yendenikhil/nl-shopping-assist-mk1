@@ -18,7 +18,7 @@ const storesEl = document.querySelector('#stores');
 const rejectedEl = document.querySelector('#rejected');
 const closeButton = document.querySelector('#close');
 const brokenEl = document.querySelector('#broken-connectors');
-const recheckButton = document.querySelector('#recheck');
+const checkPricesButton = document.querySelector('#check-prices');
 const stateEl = document.querySelector('#trip-state');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
@@ -63,18 +63,33 @@ backToDraftButton.addEventListener('click', async () => {
   backToDraftButton.disabled = false;
 });
 
-// The shopper may validate today and shop tomorrow: fetch live prices again and replan what is not ticked.
-recheckButton.addEventListener('click', async () => {
-  recheckButton.disabled = true;
-  status.textContent = 'Checking current prices…';
+// Check prices: the shopper may validate today and shop tomorrow, so a Price check of the Trip's
+// unticked Items, then the Trip replanned from it.
+checkPricesButton.addEventListener('click', async () => {
+  checkPricesButton.disabled = true;
+  status.textContent = 'Checking prices…';
   try {
-    render(await api('POST', `/api/trips/${trip.id}/recheck`));
-    status.textContent = `Prices re-checked ${new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}. ${status.textContent}`;
+    const checked = await api('POST', `/api/trips/${trip.id}/price-check`);
+    render(checked);
+    status.textContent = `${priceCheckMessage(checked)} ${status.textContent}`;
   } catch (error) {
-    status.textContent = `Could not re-check: ${error.message}`;
+    status.textContent = `Could not check prices: ${error.message}`;
   }
-  recheckButton.disabled = false;
+  checkPricesButton.disabled = false;
 });
+
+/**
+ * "Prices checked 14:02." by the server's clock, as on the List, then any Store whose prices were
+ * not all checked: "3 prices at Jumbo not checked."
+ */
+function priceCheckMessage({ checkedAt, stores }) {
+  const time = new Date(checkedAt).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const parts = [`Prices checked ${time}`];
+  for (const { store, unchecked } of stores) {
+    if (unchecked > 0) parts.push(`${unchecked} price${unchecked === 1 ? '' : 's'} at ${store.name} not checked`);
+  }
+  return `${parts.join(' · ')}.`;
+}
 
 /** Rejections and Store exclusions change this Trip only; the page shows the replanned Trip. */
 async function change(method, path, body) {
@@ -145,7 +160,7 @@ function render(next) {
   confirmButton.hidden = !draft || trip.items.length === 0;
   closeButton.hidden = !shopping;
   backToDraftButton.hidden = !shopping;
-  recheckButton.hidden = !(draft || shopping) || trip.items.length === 0;
+  checkPricesButton.hidden = !(draft || shopping) || trip.items.length === 0;
 }
 
 /** "Draft: not confirmed yet", "Shopping: 3 of 8 ticked", "Closed" (#44). */

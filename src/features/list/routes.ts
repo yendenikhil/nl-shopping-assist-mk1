@@ -3,6 +3,7 @@ import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
+import { checkListPrices, listComparisons, rejectListSuggestion, SuggestionNoLongerHoldsError, takeSuggestion } from '../trips/list-side.ts';
 import { autocomplete, sameItemCandidates } from './autocomplete.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
 import {
@@ -28,21 +29,7 @@ export function listRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /** The shared List: GET /api/list -> { items }, oldest first. */
-  routes.get('/list', (c) => {
-    const offerOf = listingOfferLookup(deps.db, deps.clock.now());
-    // Each Product an Item names carries its Listing's best running Offer for the Item's quantity.
-    const withOffer = (ref: ProductRef, quantity: number) => ({ ...ref, offer: offerOf({ id: ref.listingId, priceCents: ref.priceCents }, quantity) });
-    const items = listItems(deps.db).map((item) =>
-      item.kind === 'store_brand'
-        ? { ...item, listing: withOffer(item.listing, item.quantity) }
-        : {
-            ...item,
-            product: withOffer(item.product, item.quantity),
-            fallback: item.fallback && withOffer(item.fallback, item.quantity),
-          },
-    );
-    return c.json({ items });
-  });
+  routes.get('/list', (c) => c.json({ items: listView(deps) }));
 
   /**
    * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { candidates }.
@@ -141,6 +128,37 @@ export function listRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /**
+   * "Take it" on a List Suggestion (#66): validates this one Item with the Suggestion accepted, onto
+   * the open Trip or a new draft (201) -> { store, newStoreList, startedTrip, trip }. 409 when the
+   * Suggestion no longer holds or the Item is on the Trip already.
+   */
+  routes.post('/list/items/:id/suggestions/:suggestionId/take', async (c) => {
+    try {
+      const taken = await takeSuggestion(deps, itemId(c.req.param('id')), c.req.param('suggestionId'));
+      return c.json(taken, taken.startedTrip ? 201 : 200);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  /**
+   * "Check prices" on the List (#68): a Price check of every Item's Listings, then the open Trip's
+   * unticked part replanned -> { checkedAt, trip: { id, changedItems } | null, stores: [{ store, checked, unchecked }] }.
+   */
+  routes.post('/list/price-check', async (c) => c.json(await checkListPrices(deps)));
+
+  /** "No thanks" on a List Suggestion: rejected for good, as on the Trip -> the Item as the List shows it. */
+  routes.post('/list/items/:id/suggestions/:suggestionId/reject', (c) => {
+    try {
+      const id = itemId(c.req.param('id'));
+      rejectListSuggestion(deps.db, deps.clock, id, c.req.param('suggestionId'));
+      return c.json(listView(deps).find((item) => item.id === id));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
   /** Item settings: forget the suggestions rejected for this Item, so they can be made again. */
   routes.delete('/list/items/:id/rejected-suggestions', (c) => {
     try {
@@ -194,11 +212,34 @@ export function listRoutes(deps: AppDeps): Hono {
   return routes;
 }
 
+/**
+ * The List as the List page shows it: each Item with its Products' running Offers, and an Item not on
+ * the Trip with its `comparison` (best option, cheaper Store, Suggestions), as Validation would make them.
+ */
+function listView(deps: AppDeps) {
+  const offerOf = listingOfferLookup(deps.db, deps.clock.now());
+  // Each Product an Item names carries its Listing's best running Offer for the Item's quantity.
+  const withOffer = (ref: ProductRef, quantity: number) => ({ ...ref, offer: offerOf({ id: ref.listingId, priceCents: ref.priceCents }, quantity) });
+  // An Item not on the Trip also carries its best option and Suggestions, as Validation would make them.
+  const comparisons = listComparisons(deps.db, deps.clock.now());
+  return listItems(deps.db).map((item) => {
+    const comparison = comparisons.get(item.id) ?? null;
+    return item.kind === 'store_brand'
+      ? { ...item, listing: withOffer(item.listing, item.quantity), comparison }
+      : {
+          ...item,
+          product: withOffer(item.product, item.quantity),
+          fallback: item.fallback && withOffer(item.fallback, item.quantity),
+          comparison,
+        };
+  });
+}
+
 class BadRequestError extends Error {}
 
 function errorResponse(error: unknown): Response {
   if (error instanceof UnknownItemError) return Response.json({ error: error.message }, { status: 404 });
-  if (error instanceof ItemOnTripError) return Response.json({ error: error.message }, { status: 409 });
+  if (error instanceof ItemOnTripError || error instanceof SuggestionNoLongerHoldsError) return Response.json({ error: error.message }, { status: 409 });
   if (error instanceof UnknownProductError || error instanceof InvalidItemError || error instanceof BadRequestError) {
     return Response.json({ error: error.message }, { status: 400 });
   }

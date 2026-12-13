@@ -1,6 +1,10 @@
 // List page: the shared running List. Type to get autocomplete candidates (Products added before
 // first) and tap one to add it (check "Store brand" for an own label); tap an Item's name to swap its
 // variant; "+ fallback" chooses a fallback Product the same way; change quantities or remove.
+// An Item not on the Trip shows its best option (Store, Effective price, Offer, On Offer) and its
+// Suggestions, with Take it (puts that one Item on the Trip) and No thanks.
+import { CARD } from '/loyalty-card.js';
+
 const form = document.querySelector('#add-form');
 const input = document.querySelector('#add-input');
 const addStatus = document.querySelector('#add-status');
@@ -11,6 +15,7 @@ const itemCount = document.querySelector('#item-count');
 const pickAllLabel = document.querySelector('#pick-all-label');
 const pickAll = document.querySelector('#pick-all');
 const validateButton = document.querySelector('#validate');
+const checkPricesButton = document.querySelector('#check-prices');
 const clearAllButton = document.querySelector('#clear-all');
 const clearAllConfirm = document.querySelector('#clear-all-confirm');
 const clearAllText = document.querySelector('#clear-all-text');
@@ -29,8 +34,8 @@ let latestQuery = '';
 let picking = null;
 // The (at most two) add-search results marked to link as the same item.
 let linkMarks = [];
-// Each Item's option on the latest open Trip (draft or confirmed), by Item id: the Store and live
-// price Validation chose, shown instead of the Store the Item was chosen at.
+// Each Item's option and quantity on the latest open Trip (draft or confirmed), by Item id: the Store
+// and live price Validation chose, shown instead of the Store the Item was chosen at.
 let tripOptions = new Map();
 
 input.addEventListener('input', () => {
@@ -290,6 +295,7 @@ async function loadList() {
     ]);
     tripOptions = optionsOnTrip(trip);
     validateButton.hidden = items.length === 0;
+    checkPricesButton.hidden = items.length === 0;
     pickAllLabel.hidden = items.length === 0;
     clearAllButton.hidden = items.length === 0;
     if (items.length === 0) clearAllConfirm.hidden = true;
@@ -299,7 +305,7 @@ async function loadList() {
     pickAll.indeterminate = pickedCount > 0 && pickedCount < pickable.length;
     itemCount.textContent = items.length ? `(${items.length})` : '';
     listStatus.textContent = items.length ? '' : 'The List is empty. Search above to add something.';
-    itemsEl.replaceChildren(...items.map(renderItem));
+    itemsEl.replaceChildren(...items.flatMap((item) => [renderItem(item), ...suggestionRows(item)]));
   } catch (error) {
     listStatus.textContent = `Could not load the List: ${error.message}`;
   }
@@ -340,10 +346,12 @@ function renderItem(item) {
   if (item.rejectedSuggestions > 0) name.append(rejectedSuggestionsNote(item));
 
   const onTrip = tripOptions.get(item.id);
-  name.append(priceNote(item, product, onTrip));
+  const best = item.comparison?.best;
+  name.append(onTrip ? tripNote(onTrip) : best ? bestNote(item.comparison) : priceNote(item, product));
   if (item.onTrip && !onTrip) name.append(note('on the Trip'));
   if (item.onTrip) name.append(note('− and + change it on the Trip'));
-  li.append(picked, storeBadge(onTrip ? onTrip.store : product.store), name, quantity, remove);
+  const store = onTrip ? onTrip.option.store : best ? best.store : product.store;
+  li.append(picked, storeBadge(store), name, quantity, remove);
   return li;
 }
 
@@ -375,21 +383,135 @@ function onTripMark(product) {
   return mark;
 }
 
-/** Item id -> the option the latest Trip assigned it, while that Trip is open. */
+/** Item id -> { option, quantity } the latest Trip assigned it, while that Trip is open. */
 function optionsOnTrip(trip) {
   if (!trip || trip.status === 'closed') return new Map();
   const assigned = trip.status === 'draft'
-    ? trip.items.map((item) => [item.itemId, item.best])
-    : trip.storeLists.flatMap((list) => list.items.map((item) => [item.itemId, item.option]));
+    ? trip.items.map((item) => [item.itemId, { option: item.best, quantity: item.quantity }])
+    : trip.storeLists.flatMap((list) => list.items.map((item) => [item.itemId, { option: item.option, quantity: item.quantity }]));
   return new Map(assigned);
 }
 
-/** "€4,79 at AH on the Trip" (the Trip's live price), or the chosen Listing's price without a Trip. */
-function priceNote(item, product, onTrip) {
-  if (!onTrip) return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
-  const el = note(`${euro.format(onTrip.effectivePriceCents / 100)} at ${onTrip.store.name} on the Trip`);
-  if (onTrip.offer) el.append(` · ${onTrip.offer.description}`);
+/** "€2,38 for 2 at Dirk on the Trip · 1+1 gratis": the Trip's live price for the quantity it buys. */
+function tripNote({ option, quantity }) {
+  const forQuantity = quantity > 1 ? ` for ${quantity}` : '';
+  const el = note(`${euro.format(option.effectivePriceCents / 100)}${forQuantity} at ${option.store.name} on the Trip`);
+  if (option.offer) el.append(` · ${option.offer.description}`);
   return el;
+}
+
+/** The chosen Listing's last known price, for an Item the List does not compare (a Store brand item). */
+function priceNote(item, product) {
+  return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
+}
+
+/**
+ * An Item not on the Trip: "€6,00 at Dirk", its Offer, On Offer (with the Usual price) or Usual price,
+ * and "€0,21 less at Lidl" when a Store not on the confirmed Trip is cheaper.
+ */
+function bestNote({ best, cheapest }) {
+  const el = document.createElement('span');
+  el.className = 'list-option';
+  el.append(note(`${euro.format(best.effectivePriceCents / 100)} at ${best.store.name}`));
+  if (best.priceStatus === 'on_offer') {
+    const badge = document.createElement('span');
+    badge.className = 'offer-badge';
+    badge.textContent = best.offer ? `On Offer · ${best.offer.description}` : 'On Offer';
+    el.append(badge, note(`Usual price ${euro.format(best.usualPriceCents / 100)} each`));
+  } else {
+    el.append(note('Usual price'));
+  }
+  if (best.offer) el.append(note(offerText(best.offer)));
+  if (cheapest) {
+    const less = best.effectivePriceCents - cheapest.effectivePriceCents;
+    el.append(note(`${euro.format(less / 100)} less at ${cheapest.store.name}`));
+  }
+  return el;
+}
+
+/** e.g. "1+1 gratis · Bonuskaart · until 13 Dec" */
+function offerText(offer) {
+  return [offer.description, CARD[offer.loyaltyCard], `until ${shortDate(offer.validUntil)}`].filter(Boolean).join(' · ');
+}
+
+/** YYYY-MM-DD as "13 Dec". */
+function shortDate(day) {
+  return new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+/**
+ * An Item's Suggestions, worded as on the Trip page ("Multi-buy suggestion: take 2 × … (1+1 gratis)
+ * at AH, save €1,42"), each with Take it and No thanks.
+ */
+function suggestionRows(item) {
+  return (item.comparison?.suggestions ?? []).map((suggestion) => renderSuggestion(item, suggestion));
+}
+
+function renderSuggestion(item, suggestion) {
+  const li = document.createElement('li');
+  li.className = 'result suggestion list-suggestion';
+  const { option } = suggestion;
+  const name = itemListing(item).name;
+  const multibuy = suggestion.kind === 'multibuy';
+  const label = multibuy ? 'Multi-buy suggestion' : 'Upsize suggestion';
+  const size = option.packSize ? ` ${option.packSize.text}` : '';
+  const what = multibuy
+    ? `take ${suggestion.quantity} × ${option.name}${size} (${option.offer.description})`
+    : `${option.name}${size}`;
+  const text = document.createElement('span');
+  text.className = 'name';
+  text.textContent = `${label}: ${what} at ${option.store.name}`;
+  const total = `${euro.format(option.effectivePriceCents / 100)}${multibuy ? ` for ${suggestion.quantity}` : ''}`;
+  const onOffer = option.priceStatus === 'on_offer' ? ' on Offer' : ' at the Usual price';
+  const detail = document.createElement('span');
+  detail.className = 'size';
+  detail.textContent = `save ${euro.format(suggestion.savingsCents / 100)} · ${total},${onOffer}`;
+  text.append(detail);
+  const path = `/api/list/items/${item.id}/suggestions/${encodeURIComponent(suggestion.id)}`;
+  const actions = document.createElement('span');
+  actions.className = 'suggestion-actions';
+  actions.append(
+    actionButton('Take it', `Take the ${label.toLowerCase()} for ${name}: put it on the Trip`, () => takeSuggestion(path)),
+    actionButton('No thanks', `Don't suggest this again for ${name}`, () => rejectSuggestion(path, name)),
+  );
+  li.append(text, actions);
+  return li;
+}
+
+function actionButton(text, label, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link';
+  button.textContent = text;
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+/** Take it: that one Item goes onto the open Trip (or a new draft); the page stays on the List. */
+async function takeSuggestion(path) {
+  listStatus.textContent = 'Checking current prices…';
+  let message;
+  try {
+    const { store, newStoreList } = await api('POST', `${path}/take`);
+    message = `Added to the Trip at ${store.name}${newStoreList ? ' (new Store list)' : ''}`;
+  } catch (error) {
+    message = `Could not take it: ${error.message}`;
+  }
+  await loadList(); // redraws the row with the cart and the Trip's price, and clears the status line
+  listStatus.textContent = message;
+}
+
+/** No thanks: rejected for good, as on the Trip; counted in "N suggestions turned down · reset". */
+async function rejectSuggestion(path, name) {
+  try {
+    await api('POST', `${path}/reject`);
+  } catch (error) {
+    await loadList();
+    listStatus.textContent = `Could not turn down the suggestion for ${name}: ${error.message}`;
+    return;
+  }
+  await loadList();
 }
 
 /** The Listing an Item stands for: its chosen Product, or its Store brand Listing. */
@@ -544,6 +666,40 @@ validateButton.addEventListener('click', async () => {
     validateButton.disabled = false;
   }
 });
+
+// Check prices: a Price check of every Item's Listings, which also replans the open Trip's unticked part.
+checkPricesButton.addEventListener('click', async () => {
+  checkPricesButton.disabled = true;
+  listStatus.textContent = 'Checking prices…';
+  let message;
+  try {
+    message = priceCheckMessage(await api('POST', '/api/list/price-check'));
+  } catch (error) {
+    message = [`Could not check prices: ${error.message}`];
+  }
+  await loadList(); // redraws every row at the new prices, and clears the status line
+  listStatus.replaceChildren(...message);
+  checkPricesButton.disabled = false;
+});
+
+/**
+ * "Prices checked 14:02 · the Trip changed for 2 Items" (a link to the Trip), then any Store whose
+ * prices were not all checked: "3 prices at Jumbo not checked".
+ */
+function priceCheckMessage({ checkedAt, trip, stores }) {
+  const time = new Date(checkedAt).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const parts = [`Prices checked ${time}`];
+  if (trip && trip.changedItems > 0) {
+    const link = document.createElement('a');
+    link.href = `/trip.html?id=${trip.id}`;
+    link.textContent = `the Trip changed for ${trip.changedItems} Item${trip.changedItems === 1 ? '' : 's'}`;
+    parts.push(' · ', link);
+  }
+  for (const { store, unchecked } of stores) {
+    if (unchecked > 0) parts.push(` · ${unchecked} price${unchecked === 1 ? '' : 's'} at ${store.name} not checked`);
+  }
+  return parts;
+}
 
 // The Trip page links a not matched Item here as /list.html?swap=<itemId> to choose a substitute.
 async function start() {

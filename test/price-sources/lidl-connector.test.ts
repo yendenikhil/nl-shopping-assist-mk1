@@ -17,6 +17,12 @@ describe('Lidl Connector', () => {
     expect(sent.map((r) => r.url)).toEqual([OFFERS_PAGE]);
   });
 
+  it('answers a Price check in one batch, since one page has every Listing', async () => {
+    const { connector } = fakeLidl();
+
+    expect(connector.batchSize).toBe(Infinity);
+  });
+
   it('makes no request when none of the refs are Lidl Listings', async () => {
     const { connector, sent } = fakeLidl();
 

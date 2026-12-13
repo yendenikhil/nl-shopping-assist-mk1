@@ -1,3 +1,4 @@
+import type { FakeClock } from '../../src/clock.ts';
 import type { StoreCode } from '../../src/stores.ts';
 import type {
   Connector,
@@ -69,11 +70,46 @@ export class FakePriceSource implements PriceSource {
 export class FakeConnector extends FakePriceSource implements Connector {
   readonly store: StoreCode;
   readonly requestedRefs: ListingRef[][] = [];
+  /** How many Listings it answers for in one batch; all at once unless set with `inBatchesOf`. */
+  batchSize = Infinity;
 
   constructor(store: StoreCode, listings: SourceListing[] = [], offers: SourceOffer[] = []) {
     super(listings, offers);
     this.store = store;
   }
+
+  /** Declares the Connector's batch size, as a real Connector declares its Store's. */
+  inBatchesOf(size: number): this {
+    this.batchSize = size;
+    return this;
+  }
+
+  /**
+   * After answering `batches` batches the Connector stalls: every later batch takes an hour on
+   * the clock before it answers, long past any Price check's time budget.
+   */
+  stallingAfter(batches: number, clock: FakeClock): this {
+    this.stall = { after: batches, clock };
+    return this;
+  }
+
+  private stall: { after: number; clock: FakeClock } | undefined;
+
+  /** Every batch takes `seconds` on the clock before it answers, like a slow Store's server. */
+  takingSecondsPerBatch(seconds: number, clock: FakeClock): this {
+    this.slow = { seconds, clock };
+    return this;
+  }
+
+  private slow: { seconds: number; clock: FakeClock } | undefined;
+
+  /** After answering `batches` batches, every later one fails with `error` (a Store that starts blocking). */
+  failingAfter(batches: number, error: Error): this {
+    this.failure = { after: batches, error };
+    return this;
+  }
+
+  private failure: { after: number; error: Error } | undefined;
 
   /** Set by `serveFolder`: a Connector without it has no Offer folder, like one that cannot read it. */
   fetchOfferFolder: (() => Promise<FolderOffer[]>) | undefined;
@@ -94,6 +130,15 @@ export class FakeConnector extends FakePriceSource implements Connector {
 
   override async fetchListings(refs?: readonly ListingRef[]): Promise<SourceListing[]> {
     this.requestedRefs.push([...(refs ?? [])]);
+    if (this.failure && this.requestedRefs.length > this.failure.after) throw this.failure.error;
+    if (this.stall && this.requestedRefs.length > this.stall.after) {
+      const { clock } = this.stall;
+      clock.set(new Date(clock.now().getTime() + 60 * 60 * 1000));
+    }
+    if (this.slow) {
+      const { seconds, clock } = this.slow;
+      clock.set(new Date(clock.now().getTime() + seconds * 1000));
+    }
     return super.fetchListings(refs);
   }
 }

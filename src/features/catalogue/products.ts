@@ -26,7 +26,7 @@ export function productListings(db: Database, listingId: number): Listing[] {
 
 /**
  * Whether the Store still sells this Listing: the latest Baseline catalogue import included it.
- * A Connector or live refresh that sees a Listing later only moves `updatedAt` forward, so this
+ * A Connector (the daily Offer fetch or a Price check) that sees a Listing later only moves `updatedAt` forward, so this
  * stays true for it. A hand-entered price counts as sold until the shopper replaces it.
  */
 export function isSoldNow(db: Database, listing: Listing): boolean {

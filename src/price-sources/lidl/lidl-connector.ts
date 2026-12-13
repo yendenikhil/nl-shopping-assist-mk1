@@ -26,6 +26,8 @@ export interface LidlConnectorOptions {
 export class LidlConnector implements Connector {
   readonly name = 'lidl-connector';
   readonly store = 'lidl' as const;
+  /** One offers page answers for every Listing: a single batch. */
+  readonly batchSize = Infinity;
   private readonly http: PoliteHttp;
   /** The last page, kept for the `fetchOffers` call that follows `fetchListings`. */
   private lastFetch: { key: string; parsed: LidlParsed } | undefined;
