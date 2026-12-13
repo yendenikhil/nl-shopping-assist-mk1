@@ -3,6 +3,12 @@ export const STORE_CODES = ['ah', 'jumbo', 'lidl', 'dirk', 'vomar'] as const;
 
 export type StoreCode = (typeof STORE_CODES)[number];
 
+/** A Store as the API names it: its code and its display name. */
+export interface StoreRef {
+  code: StoreCode;
+  name: string;
+}
+
 export function isStoreCode(value: string): value is StoreCode {
   return (STORE_CODES as readonly string[]).includes(value);
 }

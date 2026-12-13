@@ -18,7 +18,7 @@ export interface TestAppOptions {
   /** Start time of the injected clock (ISO 8601). */
   now?: string;
   /** Shortens how long Validation waits for a Connector, to test one that hangs. */
-  liveRefreshTimeoutMs?: number;
+  priceCheckTimeoutMs?: number;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
@@ -29,7 +29,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     db,
     clock,
     priceSources: { baseline: options.baseline ?? fakeBaseline, connectors: options.connectors ?? [] },
-    liveRefreshTimeoutMs: options.liveRefreshTimeoutMs,
+    priceCheckTimeoutMs: options.priceCheckTimeoutMs,
     // Waiting moves the injected clock instead of taking real time.
     sleep: async (ms) => clock.set(new Date(clock.now().getTime() + ms)),
   });

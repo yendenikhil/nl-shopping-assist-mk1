@@ -68,15 +68,19 @@ _Avoid_: flyer, leaflet
 What the household would actually pay for an Item's quantity at a Store, with any Offer applied.
 _Avoid_: Net price, final price
 
+**Price check**:
+Fetching current prices and Offers from the Stores for the List's Items. Validation starts with one; the List and the Trip each have a button for one.
+_Avoid_: Live refresh, recheck
+
 **Price history**:
 The recorded series of a Listing's prices over time.
 
 **Usual price**:
-What one item of a Listing normally costs, judged from its recent Price history; Validation marks an option On Offer when it costs clearly less.
+What one item of a Listing normally costs, judged from its recent Price history; an option is On Offer when it costs clearly less.
 _Avoid_: Normal price, average price
 
 **On Offer**:
-The status Validation gives an option whose Effective price for the Item's quantity is clearly below its Usual price (at least 5%), whether or not an Offer is known; otherwise the option is at the Usual price. An Offer alone does not make it On Offer.
+The status a price comparison, on the List or on the Trip, gives an option whose Effective price for the Item's quantity is clearly below its Usual price (at least 5%), whether or not an Offer is known; otherwise the option is at the Usual price. An Offer alone does not make it On Offer.
 _Avoid_: Deal, on sale
 
 ## Shopping
@@ -86,7 +90,7 @@ One shopping run: the Items Validation added to it, each assigned to a Store. On
 _Avoid_: Run, order
 
 **Validation**:
-Adding the Picked Items to the open Trip (starting one if none is open) and reviewing each one's best option, accepting or rejecting it.
+Adding the Picked Items to the open Trip (starting one if none is open) and reviewing each one's best option, accepting or rejecting it. Taking a Suggestion on the List validates that one Item.
 _Avoid_: Checkout, confirmation
 
 **Store list**:
@@ -94,7 +98,7 @@ The part of a Trip to be bought at one Store, ticked off in the shop.
 _Avoid_: Sub-list, shop list
 
 **Suggestion**:
-A proposal during Validation to buy an Item another way that saves money: an Upsize suggestion or a Multi-buy suggestion. Accepted for one Trip only, or rejected for good.
+A proposal, on the List or during Validation, to buy an Item another way that saves money: an Upsize suggestion or a Multi-buy suggestion. Accepted for one Trip only, or rejected for good.
 _Avoid_: Using it for autocomplete results (those are Candidates)
 
 **Upsize suggestion**:

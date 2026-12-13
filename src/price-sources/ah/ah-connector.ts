@@ -38,6 +38,7 @@ export interface AhConnectorOptions {
 export class AhConnector implements Connector {
   readonly name = 'ah-connector';
   readonly store = 'ah' as const;
+  readonly batchSize = BATCH_SIZE;
   private readonly http: PoliteHttp;
   private token: string | undefined;
   /** The last products response, kept for the `fetchOffers` call that follows `fetchListings`. */

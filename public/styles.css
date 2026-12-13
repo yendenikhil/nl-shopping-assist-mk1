@@ -574,6 +574,38 @@ a.name {
   white-space: nowrap;
 }
 
+/* A List Item's best option (#66), with its "On Offer · 1+1 gratis" badge. */
+.list-option {
+  display: block;
+}
+
+.offer-badge {
+  display: inline-block;
+  margin: 0.15rem 0;
+  padding: 0.05rem 0.45rem;
+  border-radius: 0.5rem;
+  background: #fbe9e7;
+  color: #b3261e;
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* A Suggestion under a List Item. Phone: its text gets the whole width, Take it / No thanks under it. */
+.list-suggestion {
+  grid-template-columns: 1fr;
+}
+
+.list-suggestion .suggestion-actions {
+  gap: 0.5rem;
+}
+
+.list-suggestion .suggestion-actions .link {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0.25rem 0.6rem;
+}
+
 /* Settings page */
 .settings-form {
   display: grid;
@@ -827,5 +859,9 @@ a.name {
 
   .same-item-bar {
     bottom: 0;
+  }
+
+  .list-suggestion {
+    grid-template-columns: 1fr auto;
   }
 }

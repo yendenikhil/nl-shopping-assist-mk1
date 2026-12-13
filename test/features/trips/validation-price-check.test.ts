@@ -26,7 +26,7 @@ async function addToList(api: Api, query: string): Promise<number> {
   return (await api.post('/api/list/items', { listingId: await listingId(api, query) })).body.id;
 }
 
-describe('Live refresh on Validation', () => {
+describe('The Price check on Validation', () => {
   it("asks the Connectors only about the List's Items, and plans on the fetched prices and Offers", async () => {
     const ah = new FakeConnector(
       'ah',
@@ -123,7 +123,7 @@ describe('A failing Connector', () => {
     const draft = await api.post('/api/trips');
 
     ah.failWith = undefined;
-    const res = await api.post(`/api/trips/${draft.body.id}/recheck`);
+    const res = await api.post(`/api/trips/${draft.body.id}/price-check`);
 
     expect(res.body.brokenConnectors).toEqual([]);
     expect(res.body.items[0].best.priceFrom).toBeNull();
@@ -137,7 +137,7 @@ describe('A failing Connector', () => {
 
     api.clock.set('2026-12-09T09:00:00Z');
     ah.failWith = new Error('AH: HTTP 500');
-    const res = await api.post(`/api/trips/${draft.body.id}/recheck`);
+    const res = await api.post(`/api/trips/${draft.body.id}/price-check`);
 
     expect(res.body.brokenConnectors).toEqual([
       expect.objectContaining({ since: '2026-12-08T09:00:00.000Z', error: 'AH: HTTP 500' }),
@@ -212,7 +212,7 @@ class HangingAh extends FakeConnector {
 describe('A Connector that hangs', () => {
   it('is given up on, so Validation still completes on the last known price', async () => {
     const dirk = new FakeConnector('dirk', [{ ...dirkBoter, priceCents: 319 }]);
-    const api = await aShopper([new HangingAh(), dirk], { liveRefreshTimeoutMs: 20 });
+    const api = await aShopper([new HangingAh(), dirk], { priceCheckTimeoutMs: 20 });
     await addToList(api, 'roomboter');
 
     const res = await api.post('/api/trips');

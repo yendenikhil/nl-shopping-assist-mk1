@@ -28,7 +28,7 @@ import {
   type Option,
   planTrip,
 } from './comparison-engine.ts';
-import { refreshListingsLive } from './live-refresh.ts';
+import { checkPrices, type StorePriceCheck } from './price-check.ts';
 import { openTripId } from './open-trip.ts';
 import { type PriceStatus, priceStatus } from './price-status.ts';
 import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
@@ -185,39 +185,40 @@ export function pickedItems(db: Database): Item[] {
 }
 
 /**
- * Validation: refreshes the List's prices live (best effort), then takes the Picked Items onto the
+ * Validation: a Price check of the Picked Items' prices (best effort), then takes the Picked Items onto the
  * open Trip, and unpicks them. With no Trip open it starts a draft; with an open draft it adds to
  * it; with an open confirmed Trip it adds to that, priced and assigned under the Trip's Stores
  * while ticks and assignments stay as they are. Nothing is asked.
  */
 export async function validateList(deps: AppDeps): Promise<TripView> {
   const items = pickedItems(deps.db);
-  const openId = openTripId(deps.db);
-  if (openId !== undefined && tripRow(deps.db, openId).status === 'confirmed') {
-    return extendTrip(deps, openId, { add: items });
-  }
+  const open = openTrip(deps.db);
+  if (open?.status === 'confirmed') return extendTrip(deps, open.id, { add: items });
 
-  try {
-    await refreshListingsLive(deps, listingRefsOf(deps.db, items));
-  } catch (error) {
-    console.warn(`Live refresh failed, using the last known prices: ${(error as Error).message}`);
-  }
-
-  const tripId = transaction(deps.db, () => {
-    const id =
-      openId ??
-      Number(
-        deps.db.prepare("INSERT INTO trips (status, created_at) VALUES ('draft', ?)").run(deps.clock.now().toISOString())
-          .lastInsertRowid,
-      );
-    const insert = deps.db.prepare('INSERT INTO trip_items (trip_id, item_id, quantity, list_quantity) VALUES (?, ?, ?, ?)');
-    for (const item of items) {
-      insert.run(id, item.id, item.quantity, item.quantity);
-      setPicked(deps.db, item.id, false);
-    }
-    return id;
-  });
+  await checkPrices(deps, listingRefsOf(deps.db, items));
+  const tripId = transaction(deps.db, () => putOnTrip(deps.db, deps.clock.now(), open?.id, items));
   return getTrip(deps.db, tripId, deps.clock.now());
+}
+
+/**
+ * Puts these Items on the Trip at their List quantity, starting a draft when no `tripId` is given,
+ * and unpicks them. Returns the Trip's id. Runs inside the caller's transaction.
+ */
+export function putOnTrip(db: Database, now: Date, tripId: number | undefined, items: readonly Item[]): number {
+  const id =
+    tripId ?? Number(db.prepare("INSERT INTO trips (status, created_at) VALUES ('draft', ?)").run(now.toISOString()).lastInsertRowid);
+  const insert = db.prepare('INSERT INTO trip_items (trip_id, item_id, quantity, list_quantity) VALUES (?, ?, ?, ?)');
+  for (const item of items) {
+    insert.run(id, item.id, item.quantity, item.quantity);
+    setPicked(db, item.id, false);
+  }
+  return id;
+}
+
+/** The open Trip, draft or confirmed, or undefined when none is open. */
+export function openTrip(db: Database): { id: number; status: TripStatus } | undefined {
+  const id = openTripId(db);
+  return id === undefined ? undefined : { id, status: tripRow(db, id).status };
 }
 
 /**
@@ -312,18 +313,26 @@ export function acceptSuggestion(
   now: Date,
 ): TripView {
   offeredSuggestion(db, tripId, itemId, suggestionId, now);
-  transaction(db, () => {
-    db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
-      tripId,
-      itemId,
-      suggestionId,
-    );
-    const quantity = multibuyQuantity(suggestionId);
-    if (quantity !== undefined) {
-      db.prepare('UPDATE trip_items SET quantity = ? WHERE trip_id = ? AND item_id = ?').run(quantity, tripId, itemId);
-    }
-  });
+  transaction(db, () => recordAcceptedSuggestion(db, tripId, itemId, suggestionId));
   return getTrip(db, tripId, now);
+}
+
+/** Stores the Trip's acceptance of a suggestion; a multi-buy Offer suggestion also raises the Item's quantity. */
+export function recordAcceptedSuggestion(db: Database, tripId: number, itemId: number, suggestionId: string): void {
+  db.prepare('INSERT INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(
+    tripId,
+    itemId,
+    suggestionId,
+  );
+  const quantity = multibuyQuantity(suggestionId);
+  if (quantity !== undefined) {
+    db.prepare('UPDATE trip_items SET quantity = ? WHERE trip_id = ? AND item_id = ?').run(quantity, tripId, itemId);
+  }
+}
+
+/** The option the Item is bought as on this Trip, draft or confirmed; undefined when it is not matched or not on it. */
+export function optionOnTrip(trip: TripView, itemId: number): OptionView | undefined {
+  return trip.items.find((item) => item.itemId === itemId)?.best;
 }
 
 /** Rejects a suggestion: remembered on the Item, so it is not made again on any later Trip. */
@@ -392,7 +401,7 @@ export function getTrip(db: Database, tripId: number, now: Date): TripView {
 }
 
 /** At a broken Store, each price is the last known one, from the day it was last seen. */
-function lastKnownPriceDays(broken: readonly BrokenConnector[]): PriceFrom {
+export function lastKnownPriceDays(broken: readonly BrokenConnector[]): PriceFrom {
   const stores = new Set(broken.map((b) => b.store.code));
   return (listing) =>
     stores.has(listing.store.code) && listing.usedPrice === 'fetched' ? householdDay(new Date(listing.updatedAt)) : null;
@@ -570,16 +579,21 @@ function itemName(item: Item): string {
 }
 
 /**
- * The Listings the live refresh should update: those of each Item's Product and fallback Product,
- * and the other Pack sizes of the good, which Upsize suggestions compare with.
+ * The Listings a Price check of these Items asks about, in the order to ask: each Item's Product
+ * and fallback Product, Item by Item, then the other Pack sizes of the goods, which only Upsize
+ * suggestions compare with, so they are the first to go when a Store runs out of time.
  */
-function listingRefsOf(db: Database, items: readonly Item[]): ListingRef[] {
-  const listings = items.flatMap((item) => {
+export function listingRefsOf(db: Database, items: readonly Item[]): ListingRef[] {
+  const own = items.flatMap((item) => {
     const { productListings, fallbackListings } = toEngineItem(db, item, item.quantity);
-    const productId = item.kind === 'product' ? (productListings[0]?.productId ?? null) : null;
-    const otherPacks = productId === null ? [] : otherPackSizeListings(db, productId);
-    return [...productListings, ...fallbackListings, ...otherPacks];
+    return [...productListings, ...fallbackListings];
   });
+  const otherPacks = items.flatMap((item) => {
+    if (item.kind !== 'product') return [];
+    const productId = toEngineItem(db, item, item.quantity).productListings[0]?.productId ?? null;
+    return productId === null ? [] : otherPackSizeListings(db, productId);
+  });
+  const listings = [...own, ...otherPacks];
   const byId = new Map(
     listings
       // A hand-entered price has no source to refresh it from.
@@ -694,7 +708,7 @@ function toStoreLists(items: readonly TripItemView[], tickedAt: ReadonlyMap<numb
   return STORE_CODES.flatMap((code) => byStore.get(code) ?? []);
 }
 
-function toSuggestionView(
+export function toSuggestionView(
   suggestion: Suggestion,
   usualPriceOf: UsualPriceOf,
   priceFrom: PriceFrom,
@@ -705,10 +719,10 @@ function toSuggestionView(
 }
 
 /** The usual price of one item of a Listing, to judge an option against. */
-type UsualPriceOf = (listing: Listing) => number;
+export type UsualPriceOf = (listing: Listing) => number;
 
 /** `quantity` is how many items the option's Effective price buys. */
-function toOptionView(
+export function toOptionView(
   option: Option,
   quantity: number,
   usualPriceOf: UsualPriceOf,
@@ -753,69 +767,94 @@ function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-/** How the List now differs from an open confirmed Trip, for extending it (#34). */
-interface TripChanges {
-  /** Unticked Trip Items whose List quantity is not the one the Trip took. */
-  changed: Array<{ row: TripItemRow; item: Item }>;
-  /** Unticked Trip Items to plan again: changed ones, not matched ones, and ones whose frozen Listing no longer fits. */
-  replan: TripItemRow[];
-  /** Unticked Trip Items no longer on the List. */
-  removed: TripItemRow[];
+/** Plans one Item, not on the Trip, as Validating it alone now would. */
+export function oneItemPlanner(db: Database, now: Date): (item: Item) => Assignment {
+  const openId = openTripId(db);
+  const open = openId === undefined ? undefined : tripRow(db, openId);
+  const excludedStores = open ? tripChoices(db, open.id).view.excludedStores.map((s) => s.code) : [];
+  const established = open?.status === 'confirmed' ? establishedTrip(tripItemRows(db, open.id)) : undefined;
+  const { moveThresholdCents, storeCap } = getSettings(db);
+  const offers = runningOffersByListing(db, now);
+  return (item) =>
+    planTrip({
+      items: [atComparisonPrices(withSuggestionInputs(db, toEngineItem(db, item, item.quantity), []), now)],
+      rules: { moveThresholdCents, storeCap },
+      excludedStores,
+      offers,
+      established,
+    }).assignments[0]!;
 }
 
-function tripChanges(db: Database, tripId: number): TripChanges {
-  const rows = tripItemRows(db, tripId);
+/** Which Items of a confirmed Trip to plan again, as extending it to the List would (#34). */
+interface Replan {
+  /** Unticked Trip Items whose List quantity is not the one the Trip took: their accepted suggestions go. */
+  changed: Item[];
+  /** Unticked Trip Items to plan again. */
+  replan: TripItemRow[];
+  /** Unticked Trip Items no longer on the List: they drop out. */
+  removed: TripItemRow[];
+  /** The Items the engine plans: those replanned, then those added. */
+  toPlan: Item[];
+}
+
+/** What extending a confirmed Trip does besides keeping it up with the List. */
+interface ExtendOptions {
+  /** Plan every unticked Item again, not just the changed ones: the Trip's Price check. */
+  repriceAll?: boolean;
+  /** Items to put on the Trip, e.g. Validation's Picked Items (unpicked as they go on). */
+  add?: readonly Item[];
+}
+
+/**
+ * The Items to plan again: unticked Items whose quantity changed, not matched ones, and ones whose
+ * frozen Listing no longer fits (every unticked Item with `repriceAll`), and the added ones.
+ */
+function replanOf(db: Database, tripId: number, { repriceAll = false, add = [] }: ExtendOptions): Replan {
   const list = new Map(listItems(db).map((item) => [item.id, item]));
-  const changes: TripChanges = {
-    changed: [],
-    replan: [],
-    removed: [],
-  };
-  for (const row of rows) {
+  const replan: Replan = { changed: [], replan: [], removed: [], toPlan: [] };
+  for (const row of tripItemRows(db, tripId)) {
     if (row.ticked_at !== null) continue; // a tick is final: ticked Items are never changed
     const item = list.get(row.item_id);
     if (!item) {
-      changes.removed.push(row);
+      replan.removed.push(row);
       continue;
     }
     const quantityChanged = item.quantity !== (row.list_quantity ?? row.quantity);
-    if (quantityChanged) changes.changed.push({ row, item });
+    if (quantityChanged) replan.changed.push(item);
     const { productListings, fallbackListings } = toEngineItem(db, item, item.quantity);
     const frozenStillFits = [...productListings, ...fallbackListings].some((l) => l.id === row.listing_id);
-    if (quantityChanged || !frozenStillFits) changes.replan.push(row);
+    if (repriceAll || quantityChanged || !frozenStillFits) {
+      replan.replan.push(row);
+      replan.toPlan.push(item);
+    }
   }
-  return changes;
+  replan.toPlan.push(...add);
+  return replan;
 }
 
 /**
  * Brings the open confirmed Trip up to the List (#34, see the README) and adds the Items in `add`
- * (Validation's Picked Items, which it unpicks). Existing assignments and ticks stay as frozen.
- * New Items, and unticked Items whose quantity changed or
- * that need another go, are planned by the engine under the Trip's Stores and main Store; Items
- * that left the List unticked drop out.
+ * (Validation's Picked Items, which it unpicks), after a Price check of the Items it plans.
+ * Existing assignments and ticks stay as frozen. New Items, and unticked Items whose quantity
+ * changed or that need another go, are planned by the engine under the Trip's Stores and main
+ * Store; Items that left the List unticked drop out.
  */
-export async function extendTrip(
-  deps: AppDeps,
-  tripId: number,
-  { repriceAll = false, add: added = [] }: { repriceAll?: boolean; add?: readonly Item[] } = {},
-): Promise<TripView> {
-  const { db, clock } = deps;
-  const trip = getTrip(db, tripId, clock.now());
-  if (trip.status !== 'confirmed') throw new TripNotConfirmedError(`Trip ${tripId} is ${trip.status}, not being shopped`);
-  const { changed, replan: needed, removed } = tripChanges(db, tripId);
-  // Re-checking prices plans every unticked Item again, so a Trip kept for days is priced as of now.
-  const gone = new Set(removed.map((row) => row.item_id));
-  const replan = repriceAll
-    ? tripItemRows(db, tripId).filter((row) => row.ticked_at === null && !gone.has(row.item_id))
-    : needed;
-  const toPlan = [...replan.map((row) => itemOf(db, row.item_id)), ...added];
+export async function extendTrip(deps: AppDeps, tripId: number, options: ExtendOptions = {}): Promise<TripView> {
+  const trip = confirmedTrip(deps.db, tripId, deps.clock.now());
+  const { toPlan, removed } = replanOf(deps.db, tripId, options);
   if (toPlan.length === 0 && removed.length === 0) return trip;
+  await checkPrices(deps, listingRefsOf(deps.db, toPlan));
+  return replanTrip(deps.db, deps.clock.now(), tripId, options);
+}
 
-  try {
-    await refreshListingsLive(deps, listingRefsOf(db, toPlan));
-  } catch (error) {
-    console.warn(`Live refresh failed, using the last known prices: ${(error as Error).message}`);
-  }
+/**
+ * Extends the confirmed Trip as `extendTrip` does, at the prices as they are now, with no Price
+ * check: for a caller that has just checked them, like the List's Price check.
+ */
+export function replanTrip(db: Database, now: Date, tripId: number, options: ExtendOptions = {}): TripView {
+  const trip = confirmedTrip(db, tripId, now);
+  const { changed, replan, removed, toPlan } = replanOf(db, tripId, options);
+  if (toPlan.length === 0 && removed.length === 0) return trip;
 
   transaction(db, () => {
     for (const row of removed) leaveTrip(db, tripId, row.item_id);
@@ -828,41 +867,63 @@ export async function extendTrip(
       const item = itemOf(db, row.item_id);
       unfreeze.run(item.quantity, item.quantity, tripId, row.item_id);
     }
-    for (const { item } of changed) {
+    for (const item of changed) {
       db.prepare('DELETE FROM trip_accepted_suggestions WHERE trip_id = ? AND item_id = ?').run(tripId, item.id);
     }
-    const insert = db.prepare('INSERT INTO trip_items (trip_id, item_id, quantity, list_quantity) VALUES (?, ?, ?, ?)');
-    for (const item of added) {
-      insert.run(tripId, item.id, item.quantity, item.quantity);
-      setPicked(db, item.id, false);
-    }
-
-    const rows = tripItemRows(db, tripId);
-    const ids = new Set(toPlan.map((item) => item.id));
-    const planned = rows.filter((row) => ids.has(row.item_id));
-    const established = establishedTrip(rows.filter((row) => !ids.has(row.item_id)));
-    const choices = tripChoices(db, tripId);
-    const assignments = planDraft(db, planned, choices, clock.now(), established);
-    const asDraft: TripRow = { ...tripRow(db, tripId), status: 'draft', confirmed_at: null };
-    const priceFrom = lastKnownPriceDays(brokenConnectors(db));
-    const view = toTripView(db, asDraft, planned, assignments, choices.accepted, clock.now(), priceFrom);
-    freezeAssignments(db, tripId, view.items);
+    putOnTrip(db, now, tripId, options.add ?? []);
+    planAndFreeze(db, tripId, new Set(toPlan.map((item) => item.id)), now);
   });
-  return getTrip(db, tripId, clock.now());
+  return getTrip(db, tripId, now);
+}
+
+function confirmedTrip(db: Database, tripId: number, now: Date): TripView {
+  const trip = getTrip(db, tripId, now);
+  if (trip.status !== 'confirmed') throw new TripNotConfirmedError(`Trip ${tripId} is ${trip.status}, not being shopped`);
+  return trip;
 }
 
 /**
- * Re-checks the prices of an open Trip (the shopper may shop tomorrow, not today): refreshes live
- * prices and Offers for its unticked Items, then plans them again. A draft is replanned from the new
- * prices as it is shown. Ticked Items keep what they were ticked as; the Store lists keep their Stores.
+ * Plans these Items of a confirmed Trip under its Stores and main Store (read from its other Items)
+ * and freezes their assignments. Returns the Items that were assigned; the rest are not matched.
  */
-export async function recheckTrip(deps: AppDeps, tripId: number): Promise<TripView> {
-  const trip = getTrip(deps.db, tripId, deps.clock.now());
+export function planAndFreeze(db: Database, tripId: number, ids: ReadonlySet<number>, now: Date): TripItemView[] {
+  const rows = tripItemRows(db, tripId);
+  const planned = rows.filter((row) => ids.has(row.item_id));
+  const established = establishedTrip(rows.filter((row) => !ids.has(row.item_id)));
+  const choices = tripChoices(db, tripId);
+  const assignments = planDraft(db, planned, choices, now, established);
+  const asDraft: TripRow = { ...tripRow(db, tripId), status: 'draft', confirmed_at: null };
+  const priceFrom = lastKnownPriceDays(brokenConnectors(db));
+  const view = toTripView(db, asDraft, planned, assignments, choices.accepted, now, priceFrom);
+  freezeAssignments(db, tripId, view.items);
+  return view.items;
+}
+
+/** The Trip after its Price check, with when it ran and what each Store answered. */
+export interface TripPriceCheckView extends TripView {
+  /** When the Price check ran (ISO 8601), by the app's clock. */
+  checkedAt: string;
+  /** For each Store with a Connector, how many Listings were checked and how many keep their last known prices. */
+  stores: StorePriceCheck[];
+}
+
+/**
+ * The Trip's Price check ("Check prices" on the Trip page; the shopper may shop tomorrow, not
+ * today): checks the prices and Offers of its unticked Items, then plans them again. A draft is
+ * replanned from the new prices as it is shown. Ticked Items keep what they were ticked as; the
+ * Store lists keep their Stores.
+ */
+export async function checkTripPrices(deps: AppDeps, tripId: number): Promise<TripPriceCheckView> {
+  const { db, clock } = deps;
+  const trip = getTrip(db, tripId, clock.now());
   if (trip.status === 'closed') throw new TripNotConfirmedError(`Trip ${tripId} is closed`);
-  if (trip.status === 'confirmed') return extendTrip(deps, tripId, { repriceAll: true });
-  const items = tripItemRows(deps.db, tripId).map((row) => itemOf(deps.db, row.item_id));
-  await refreshListingsLive(deps, listingRefsOf(deps.db, items));
-  return getTrip(deps.db, tripId, deps.clock.now());
+  const confirmed = trip.status === 'confirmed';
+  const items = confirmed
+    ? replanOf(db, tripId, { repriceAll: true }).toPlan
+    : tripItemRows(db, tripId).map((row) => itemOf(db, row.item_id));
+  const stores = await checkPrices(deps, listingRefsOf(db, items));
+  const checked = confirmed ? replanTrip(db, clock.now(), tripId, { repriceAll: true }) : getTrip(db, tripId, clock.now());
+  return { ...checked, checkedAt: clock.now().toISOString(), stores };
 }
 
 /**
