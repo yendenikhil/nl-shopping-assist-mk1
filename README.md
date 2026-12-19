@@ -345,7 +345,7 @@ npm run refresh:catalogue -- all     # every Store, one after another, a line fo
 npm run refresh:catalogue -- never-refreshed   # only Stores without a successful refresh, as an update does
 ```
 
-or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). `POST /api/catalogue/refresh` does every Store that can be and returns `{ refreshes }`, one entry per Store: its counts, `{ store, error, kind }`, or `{ store, skipped }`; one failing does not stop the rest. With `?only=never-refreshed` it does only the Stores without a successful refresh; one that another run is refreshing is waited for and reported as `{ store, listings, byAnotherRun: true }`, or with that run's error.
+or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). Every Store, or only those never refreshed, is for the command alone (`all`, `never-refreshed`): one failing does not stop the rest, and `never-refreshed` waits for a Store another run is refreshing and reports how that run went.
 
 - **One run per Store at a time**, across the server, the scheduler and the update script (`refresh-lock.ts`: an exclusive lock on `<database>.refresh-<store>.lock`, which goes with its process, so a killed run leaves nothing to clear up). A second run is refused (409; `skipped` when refreshing every Store). Do not delete those files while the app runs.
 

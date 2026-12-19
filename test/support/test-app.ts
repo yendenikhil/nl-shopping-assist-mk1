@@ -4,6 +4,7 @@
  */
 import { createApp } from '../../src/app.ts';
 import { FakeClock } from '../../src/clock.ts';
+import type { AppDeps } from '../../src/deps.ts';
 import { type Database, openDatabase } from '../../src/db/database.ts';
 import { upsertListing } from '../../src/features/catalogue/listings.ts';
 import type { Connector, SourceListing } from '../../src/price-sources/price-source.ts';
@@ -29,14 +30,15 @@ export function createTestApp(options: TestAppOptions = {}) {
   const clock = new FakeClock(options.now ?? '2026-12-08T09:00:00Z');
   const range = { listings: [...(options.listings ?? [])] };
   const priceSources = { connectors: options.connectors ?? [] };
-  const app = createApp({
+  const deps: AppDeps = {
     db,
     clock,
     priceSources,
     priceCheckTimeoutMs: options.priceCheckTimeoutMs,
     // Waiting moves the injected clock instead of taking real time.
     sleep: options.sleep ?? (async (ms) => clock.set(new Date(clock.now().getTime() + ms))),
-  });
+  };
+  const app = createApp(deps);
 
   async function request(method: string, path: string, body?: unknown) {
     const init: RequestInit = { method };
@@ -68,6 +70,8 @@ export function createTestApp(options: TestAppOptions = {}) {
   return {
     /** The app itself, for a request whose answer is not JSON (e.g. a route that does not exist). */
     app,
+    /** What the app runs on, for what only a command does (e.g. refreshing every Store). */
+    deps,
     clock,
     priceSources,
     /** The Listings the next `refreshCatalogue()` brings; assign or push to change it. */
