@@ -3,7 +3,14 @@ import type { AppDeps } from '../../deps.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import type { Listing } from './listings.ts';
 import { catalogueStatus } from './catalogue-freshness.ts';
-import { CatalogueRefreshError, NotRefreshableError, refreshAllCatalogues, refreshCatalogue } from './catalogue-refresh.ts';
+import {
+  CatalogueRefreshError,
+  NotRefreshableError,
+  refreshAllCatalogues,
+  refreshCatalogue,
+  refreshNeverRefreshed,
+  RefreshRunningError,
+} from './catalogue-refresh.ts';
 import { refreshStatuses } from './refresh-log.ts';
 import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
@@ -18,14 +25,21 @@ export function catalogueRoutes(deps: AppDeps): Hono {
     try {
       return c.json(await refreshCatalogue(deps, c.req.param('store')));
     } catch (error) {
+      if (error instanceof RefreshRunningError) return c.json({ error: error.message }, 409);
       if (error instanceof NotRefreshableError) return c.json({ error: error.message }, 400);
       if (error instanceof CatalogueRefreshError) return c.json({ error: error.message, kind: error.kind }, 502);
       throw error;
     }
   });
 
-  /** Refresh every Store that can be, one after another. */
-  routes.post('/catalogue/refresh', async (c) => c.json({ refreshes: await refreshAllCatalogues(deps) }));
+  /**
+   * Refresh every Store that can be, one after another. With `?only=never-refreshed`, only the
+   * Stores that have never had a successful refresh, as an update does.
+   */
+  routes.post('/catalogue/refresh', async (c) => {
+    const refresh = c.req.query('only') === 'never-refreshed' ? refreshNeverRefreshed : refreshAllCatalogues;
+    return c.json({ refreshes: await refresh(deps) });
+  });
 
   /** Each Store's last successful Catalogue refresh and last attempt. */
   routes.get('/catalogue/refreshes', (c) => c.json({ refreshes: refreshStatuses(deps.db) }));

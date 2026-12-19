@@ -58,6 +58,8 @@ function dueRefreshes() {
 
 async function tick(): Promise<void> {
   for (const store of dueRefreshes()) {
+    // Asked again: an update may have refreshed it, or be at it, since the Stores before it began.
+    if (!dueRefreshes().includes(store)) continue;
     const name = refreshRunName(store);
     // Recorded before it starts, so a run that is cut off is not started again at once.
     writeRuns(recordRun(readRuns(), name, systemClock.now(), false));

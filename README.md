@@ -34,7 +34,7 @@ git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-sho
 git pull && ./deploy/install.sh   # every update
 ```
 
-`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs and the weekly Catalogue refresh (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. It then restarts both and waits until the server answers. Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never touched. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
+`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs and the weekly Catalogue refresh (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. An update first stops the scheduled jobs (they run from the checkout, so the new version of one would migrate the database) and backs up the database (see Backups); if the backup fails, it stops there. It then restarts the server, waits until it answers, restarts the scheduler and runs the first Catalogue refresh (see First refresh after an update). Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never overwritten. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
 
 ### Install with Docker
 
@@ -46,9 +46,44 @@ git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-sho
 git pull && ./deploy/docker-install.sh   # every update
 ```
 
-The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`) and starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs and the weekly Catalogue refresh), from the same image. The database is in the Docker volume `nl-shopping-assist_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
+The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`) backs up the database (see Backups; if that fails, it stops and the old version keeps running), starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs and the weekly Catalogue refresh), from the same image, and runs the first Catalogue refresh (see First refresh after an update). The database is in the Docker volume `nl-shopping-assist_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
 
 Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. Logs: `docker compose logs -f app scheduler`. A job by hand: `docker compose exec app node src/cli/fetch-offers.ts`.
+
+### First refresh after an update
+
+Both scripts end by running `refresh-catalogue.ts never-refreshed`: the first Catalogue refresh of every Store that has never had a successful one, so the app does not keep old prices until Friday. It takes about 25 minutes, mostly Jumbo, and the app can be used meanwhile. Each Store is printed as it finishes. One that fails is named with its reason, keeps its old prices and does not stop the update; the scheduler tries it again. Running the update again refreshes only the Stores still without one, so after a block, wait for the scheduler rather than running the update again. If the update is cut off during the refresh, run it again (or leave it to Friday). On a new install the scheduler fills the empty Stores at the same moment: only one of the two asks a Store, and the update waits for the other and says how it went.
+
+### Backups
+
+Every run of either script backs up the database before the new version can migrate it, and prints where. A backup is one consistent file, `backups/shopping-<time in UTC>.db` beside the database (`data/backups/`, under Docker in the volume), made by `node src/cli/backup.ts`, which is also safe to run by hand while the app is running. Nothing deletes old backups. To copy them off a Docker install: `docker compose cp app:/app/data/backups ./backups`.
+
+**Restoring** puts the database back as it was; what changed since the backup is lost. Stop the app first, and remove the `-wal` and `-shm` files: they belong to the database being replaced.
+
+**Rolling back to the previous version.** An older version cannot run on a database a newer one has migrated, so restore the backup made by the update *and* check out the version from before it, in one go: starting the new version on the restored database migrates it again. `git reflog` shows the commit you were on before `git pull`. Note these commands first: the older version's README may not have them.
+
+Under systemd:
+
+```sh
+sudo systemctl stop nl-shopping-assist nl-shopping-assist-scheduler
+ls data/backups                        # pick the one the update printed
+cp data/backups/<backup>.db data/shopping.db
+rm -f data/shopping.db-wal data/shopping.db-shm
+git checkout <commit>                  # rolling back only
+./deploy/install.sh                    # rolling back only; to restore only: sudo systemctl start nl-shopping-assist nl-shopping-assist-scheduler
+```
+
+With Docker:
+
+```sh
+docker compose stop app scheduler
+docker compose run --rm --no-deps app ls data/backups
+docker compose run --rm --no-deps app sh -c 'cp data/backups/<backup>.db data/shopping.db && rm -f data/shopping.db-wal data/shopping.db-shm'
+git checkout <commit>                  # rolling back only
+./deploy/docker-install.sh             # rolling back only; to restore only: docker compose up -d
+```
+
+`git checkout main` returns to the newest version later. Under systemd, use the `DATABASE_PATH` of `/etc/nl-shopping-assist.env` if it is not `data/shopping.db`.
 
 ### Scheduled jobs
 
@@ -61,7 +96,7 @@ One scheduler, `src/cli/scheduler.ts` (`npm run scheduler`), runs the daily jobs
 | 07:00 | Connector health check (`check-connectors.ts`) | not retried: a Store that is down is not asked again and again |
 | 08:30 | Offer fetch (`fetch-offers.ts`) | retried every 20 min, 4 tries a day |
 
-The scheduler checks once a minute and runs each due job as its own process, one at a time. It records each day's runs in `scheduler.json` next to the database, so a restart neither repeats a run nor loses one, and a daily job missed while the machine was off is caught up when it is back. The jobs and the server share the SQLite file (WAL mode, 30 s busy timeout).
+The scheduler checks once a minute and runs each due job as its own process, one at a time. It records each day's runs in `scheduler.json` next to the database, so a restart neither repeats a run nor loses one, and a daily job missed while the machine was off is caught up when it is back. The jobs and the server share the SQLite file (WAL mode, 30 s busy timeout); a `transaction()` takes the write lock when it starts, so it waits for another process's write instead of failing.
 
 #### Weekly Catalogue refresh
 
@@ -73,6 +108,7 @@ On **Friday at 03:00** each Store is refreshed from the Store itself, one after 
 - **A Store with no Listings** (a new install) is filled at once, whatever the time, with the same 3 retries after a network failure. Jumbo is left out until the Catalogue has Jumbo Listings, as its refresh only re-prices those. So a new install fills itself from the Stores, except Jumbo, which starts empty.
 - **One Store failing** does not stop the Stores after it.
 - **A restart** neither repeats nor loses a run: what each refresh brought is in the database, and `scheduler.json` holds when each was started. A run cut off midway has written nothing; it is started again 20 minutes later if it is still before 04:00, otherwise at the next 03:00. No Store is started more than 4 times a day.
+- **A Store being refreshed** by an update or by hand is left alone until that run is done.
 
 ## Stack
 
@@ -101,7 +137,7 @@ src/
   deps.ts                   AppDeps: { db, clock, priceSources, priceCheckTimeoutMs?, sleep? } (the last two only let tests shorten waits)
   clock.ts                  Clock interface, systemClock, FakeClock
   stores.ts                 the Store codes in scope, and the order Stores are shown in
-  db/                       openDatabase(), transaction(), migration runner
+  db/                       openDatabase(), transaction(), migration runner, the backup
   price-sources/
     price-source.ts         THE price source interface, the Offer model, Connector, PriceSources, block and network errors
     store-answers.ts        tells a block from a network error in a Store's answer
@@ -113,7 +149,7 @@ src/
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
-  cli/                      one-off commands (refresh-catalogue.ts, fetch-offers.ts, check-connectors.ts) and scheduler.ts (runs the daily jobs and the weekly refresh)
+  cli/                      one-off commands (refresh-catalogue.ts, fetch-offers.ts, check-connectors.ts, backup.ts) and scheduler.ts (runs the daily jobs and the weekly refresh)
   scheduler/                the daily jobs, the weekly Catalogue refresh, and when they are due (pure)
 test/
   support/                  test-app.ts, fake-price-source.ts, recordings.ts
@@ -306,9 +342,12 @@ A Store's whole range and current prices, from the Store itself (GLOSSARY, spec 
 ```sh
 npm run refresh:catalogue -- vomar   # or ah, dirk or jumbo; prints "vomar: 6389 Listings, … new, … updated"
 npm run refresh:catalogue -- all     # every Store, one after another, a line for each
+npm run refresh:catalogue -- never-refreshed   # only Stores without a successful refresh, as an update does
 ```
 
-or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). `POST /api/catalogue/refresh` does every Store that can be and returns `{ refreshes }`, one entry per Store: its counts, `{ store, error, kind }`, or `{ store, skipped }`; one failing does not stop the rest.
+or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). `POST /api/catalogue/refresh` does every Store that can be and returns `{ refreshes }`, one entry per Store: its counts, `{ store, error, kind }`, or `{ store, skipped }`; one failing does not stop the rest. With `?only=never-refreshed` it does only the Stores without a successful refresh; one that another run is refreshing is waited for and reported as `{ store, listings, byAnotherRun: true }`, or with that run's error.
+
+- **One run per Store at a time**, across the server, the scheduler and the update script (`refresh-lock.ts`: an exclusive lock on `<database>.refresh-<store>.lock`, which goes with its process, so a killed run leaves nothing to clear up). A second run is refused (409; `skipped` when refreshing every Store). Do not delete those files while the app runs.
 
 - **Jumbo** is refreshed only once the Catalogue has Jumbo Listings: its range may not be crawled, so a refresh re-prices known Listings and there is nothing to start from.
 
