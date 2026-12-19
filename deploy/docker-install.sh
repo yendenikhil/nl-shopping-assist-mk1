@@ -63,7 +63,7 @@ port=$(docker compose port app 3000 | sed 's/.*://')
 cat <<DONE
 
 Running on port ${port}. Open http://<this machine's Tailscale name or IP>:${port}/
-  logs           docker compose logs -f app scheduler   (jobs: 07:00 health check, 08:00 import, 08:30 Offers)
+  logs           docker compose logs -f app scheduler   (jobs: 07:00 health check, 08:00 import, 08:30 Offers, Fri 03:00 refresh)
   status         docker compose ps
   run a job now  docker compose exec app node src/cli/import-baseline.ts   (or fetch-offers.ts, check-connectors.ts)
   update         git pull && ./deploy/docker-install.sh

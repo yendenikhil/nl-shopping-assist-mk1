@@ -1,0 +1,73 @@
+/**
+ * When each Store's Catalogue refresh runs (#76): Friday at 03:00 Amsterdam time. A missed run
+ * waits for the next 03:00, whatever the day. A network failure is retried the same night, any
+ * other failure waits for the next Friday, and a Store with no Listings is filled at once. Pure:
+ * src/cli/scheduler.ts runs it beside the daily jobs, with the same record of runs.
+ */
+import { householdDay } from '../features/catalogue/price-history.ts';
+import type { RefreshErrorKind } from '../features/catalogue/refresh-log.ts';
+import type { StoreCode } from '../stores.ts';
+import { type JobRuns, MAX_TRIES, RETRY_AFTER_MS } from './daily-jobs.ts';
+
+/** What the schedule needs to know of one Store. */
+export interface StoreRefreshState {
+  store: StoreCode;
+  /** The Catalogue has no Listing of this Store. */
+  empty: boolean;
+  /** The latest recorded refresh of the Store, by the schedule or by hand; `kind` is null when it succeeded. */
+  lastAttempt: { at: string; kind: RefreshErrorKind | null } | null;
+}
+
+export const REFRESH_WEEKDAY = 5; // Friday, as Date.getUTCDay counts.
+export const REFRESH_AT = '03:00';
+/** A run not begun by now has been missed, and waits for the next night. */
+const START_BEFORE = '04:00';
+/** Retries end here: after it the day has begun. */
+const NIGHT_ENDS = '06:00';
+
+/** The name a Store's runs are recorded under, beside the daily jobs'. */
+export const refreshRunName = (store: StoreCode): string => `refresh-${store}`;
+
+const timeFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Amsterdam',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** Amsterdam's "YYYY-MM-DD HH:MM" at the moment, which sorts in time order. */
+const localTime = (at: Date): string => `${householdDay(at)} ${timeFormat.format(at)}`;
+
+/** The Friday 03:00 that began the week `now` is in, as `localTime` writes it. */
+function weekStart(now: Date): string {
+  const today = Date.parse(`${householdDay(now)}T00:00:00Z`);
+  let daysSince = (new Date(today).getUTCDay() - REFRESH_WEEKDAY + 7) % 7;
+  if (daysSince === 0 && timeFormat.format(now) < REFRESH_AT) daysSince = 7;
+  return `${new Date(today - daysSince * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)} ${REFRESH_AT}`;
+}
+
+const isNight = (at: Date): boolean => {
+  const time = timeFormat.format(at);
+  return time >= REFRESH_AT && time < NIGHT_ENDS;
+};
+
+/** The Stores to refresh at `now`, in the order given. */
+export function refreshesDue(stores: readonly StoreRefreshState[], runs: JobRuns, now: Date): StoreCode[] {
+  return stores.filter((store) => isDue(store, runs[refreshRunName(store.store)], now)).map(({ store }) => store);
+}
+
+function isDue({ empty, lastAttempt }: StoreRefreshState, run: JobRuns[string] | undefined, now: Date): boolean {
+  const today = householdDay(now);
+  // However a run ended, or if it was cut off unrecorded: 20 minutes apart, 4 a day at most.
+  if (run?.day === today && (run.tries >= MAX_TRIES || now.getTime() - Date.parse(run.lastTryAt) < RETRY_AFTER_MS)) return false;
+  if (empty && !lastAttempt) return true;
+
+  const time = timeFormat.format(now);
+  const startsNow = time >= REFRESH_AT && time < START_BEFORE;
+  const attemptedAt = lastAttempt && new Date(lastAttempt.at);
+  if (!attemptedAt || localTime(attemptedAt) < weekStart(now)) return startsNow;
+  if (lastAttempt.kind !== 'network') return false;
+  if (householdDay(attemptedAt) === today) return empty || isNight(now);
+  // A try by hand, or a fill, in the daytime does not use up the week's run.
+  return !isNight(attemptedAt) && startsNow;
+}

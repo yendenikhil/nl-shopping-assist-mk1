@@ -4,7 +4,7 @@ import { BaselineImportError, importBaselineCatalogue } from './baseline-import.
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import type { Listing } from './listings.ts';
 import { catalogueStatus } from './catalogue-freshness.ts';
-import { CatalogueRefreshError, NotRefreshableError, refreshCatalogue } from './catalogue-refresh.ts';
+import { CatalogueRefreshError, NotRefreshableError, refreshAllCatalogues, refreshCatalogue } from './catalogue-refresh.ts';
 import { refreshStatuses } from './refresh-log.ts';
 import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
@@ -34,6 +34,9 @@ export function catalogueRoutes(deps: AppDeps): Hono {
       throw error;
     }
   });
+
+  /** Refresh every Store that can be, one after another. */
+  routes.post('/catalogue/refresh', async (c) => c.json({ refreshes: await refreshAllCatalogues(deps) }));
 
   /** Each Store's last successful Catalogue refresh and last attempt. */
   routes.get('/catalogue/refreshes', (c) => c.json({ refreshes: refreshStatuses(deps.db) }));

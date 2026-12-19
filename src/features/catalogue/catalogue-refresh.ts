@@ -13,7 +13,14 @@ import { attachFolderOffers } from '../offers/offer-folder.ts';
 import { forgetStoreFingerprint } from './catalogue-freshness.ts';
 import { countListings, listingRefsOfStore, upsertListing } from './listings.ts';
 import { forgetCataloguePriceHistory, recordPricePoint } from './price-history.ts';
-import { lastSuccessfulRefresh, type RefreshErrorKind, recordRefreshFailure, recordRefreshSuccess } from './refresh-log.ts';
+import {
+  lastSuccessfulRefresh,
+  type RefreshErrorKind,
+  recordRefreshFailure,
+  recordRefreshSuccess,
+  refreshStatuses,
+  type StoreRefreshStatus,
+} from './refresh-log.ts';
 
 /** An answer with fewer than this share of the last successful refresh's Listings is refused. */
 const MIN_SHARE_OF_LAST = 0.8;
@@ -23,6 +30,12 @@ const MIN_SHARE_OF_LAST = 0.8;
  * prices look On Offer, so their first refresh drops that Price history. Jumbo's prices did change.
  */
 const FROZEN_PRICE_STORES: readonly StoreCode[] = ['ah', 'dirk', 'vomar'];
+
+/**
+ * The Stores whose range may not be crawled: their refresh only re-prices the Listings the
+ * Catalogue has, so there is nothing to refresh until it has some.
+ */
+const KNOWN_LISTINGS_ONLY: readonly StoreCode[] = ['jumbo'];
 
 export interface RefreshedCatalogue {
   store: StoreCode;
@@ -42,8 +55,10 @@ export class CatalogueRefreshError extends Error {
   }
 }
 
-/** The app cannot refresh this Store: it has no Connector that gives a whole range. */
+/** The app cannot refresh this Store: no Connector gives its range, or there is nothing to re-price. */
 export class NotRefreshableError extends Error {}
+
+const nothingToRefresh = (store: StoreCode, known: number): boolean => KNOWN_LISTINGS_ONLY.includes(store) && known === 0;
 
 export async function refreshCatalogue(
   { db, clock, priceSources }: Pick<AppDeps, 'db' | 'clock' | 'priceSources'>,
@@ -51,9 +66,13 @@ export async function refreshCatalogue(
 ): Promise<RefreshedCatalogue> {
   const connector = priceSources.connectors.find((c) => c.store === store);
   if (!connector?.fetchRange) throw new NotRefreshableError(`No Catalogue refresh for "${store}"`);
+  const known = listingRefsOfStore(db, connector.store);
+  if (nothingToRefresh(connector.store, known.length)) {
+    throw new NotRefreshableError(`No Listings of "${store}" to re-price yet`);
+  }
 
   try {
-    const answer = oncePerListing(await connector.fetchRange(listingRefsOfStore(db, connector.store)));
+    const answer = oncePerListing(await connector.fetchRange(known));
     refuseShortAnswer(db, connector.store, answer.length);
     const refreshed = write(db, connector.store, answer, clock.now());
     markConnectorWorking(db, connector.store);
@@ -65,6 +84,45 @@ export async function refreshCatalogue(
     markConnectorBroken(db, connector.store, message, clock.now());
     throw new CatalogueRefreshError(message, kind);
   }
+}
+
+/** How one Store's part in a refresh of every Store went. */
+export type StoreRefreshResult =
+  | RefreshedCatalogue
+  | { store: StoreCode; error: string; kind: RefreshErrorKind }
+  | { store: StoreCode; skipped: string };
+
+/** Refreshes every Store that can be, one after another; one that fails does not stop the rest. */
+export async function refreshAllCatalogues(
+  deps: Pick<AppDeps, 'db' | 'clock' | 'priceSources'>,
+): Promise<StoreRefreshResult[]> {
+  const results: StoreRefreshResult[] = [];
+  for (const { store, fetchRange } of deps.priceSources.connectors) {
+    if (!fetchRange) continue;
+    try {
+      results.push(await refreshCatalogue(deps, store));
+    } catch (error) {
+      if (error instanceof NotRefreshableError) results.push({ store, skipped: error.message });
+      else if (error instanceof CatalogueRefreshError) results.push({ store, error: error.message, kind: error.kind });
+      else throw error;
+    }
+  }
+  return results;
+}
+
+/** The Stores that can be refreshed now, in the Connectors' order, with what the schedule asks of each. */
+export function refreshableStores({ db, priceSources }: Pick<AppDeps, 'db' | 'priceSources'>): Array<{
+  store: StoreCode;
+  empty: boolean;
+  lastAttempt: StoreRefreshStatus['lastAttempt'];
+}> {
+  const statuses = refreshStatuses(db);
+  return priceSources.connectors.flatMap(({ store, fetchRange }) => {
+    const known = listingRefsOfStore(db, store).length;
+    if (!fetchRange || nothingToRefresh(store, known)) return [];
+    const lastAttempt = statuses.find((status) => status.store === store)?.lastAttempt ?? null;
+    return [{ store, empty: known === 0, lastAttempt }];
+  });
 }
 
 function oncePerListing(listings: readonly SourceListing[]): SourceListing[] {
