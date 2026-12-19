@@ -112,6 +112,7 @@ describe("Dirk Connector, Dirk's whole range", () => {
     { what: '403', kind: StoreBlockedError, answer: () => new Response('Access denied', { status: 403 }) },
     { what: '429', kind: StoreBlockedError, answer: () => new Response('slow down', { status: 429 }) },
     { what: 'a block page with status 200', kind: StoreBlockedError, answer: blockPage },
+    { what: 'a block page with status 503', kind: StoreBlockedError, answer: () => new Response(readRecording('ah-blocked-403.html'), { status: 503 }) },
     { what: '503', kind: StoreNetworkError, answer: () => new Response('down', { status: 503 }) },
     {
       what: 'no answer at all',

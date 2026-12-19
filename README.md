@@ -191,7 +191,7 @@ These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g
 | `healthCheck()` | one cheap real request: `{ ok: true }` or `{ ok: false, error }` |
 | `fetchRange?(known)` | a `Connector` only, and optional: the Store's whole range, for the Catalogue refresh. `known` is every Listing of the Store the catalogue has, for a Store that cannot list everything. A Listing left out counts as no longer sold. Complete, or it throws |
 
-**Block or network error.** A Connector's failure says which it was, because only a network error is worth retrying: `StoreBlockedError` (403, 429, a challenge or block page, an answer without the data that is certainly there) or `StoreNetworkError` (no complete answer, or HTTP 5xx). Anything else is a plain `Error`. `PoliteHttp` throws `StoreNetworkError` itself; `store-answers.ts` has `statusError` and `parseStoreJson` for the rest.
+**Block or network error.** A Connector's failure says which it was, because only a network error is worth retrying: `StoreBlockedError` (403, 429, a challenge or block page whatever its status, an answer without the data that is certainly there) or `StoreNetworkError` (no complete answer, or HTTP 5xx). Anything else is a plain `Error`. `PoliteHttp` throws `StoreNetworkError` itself; `store-answers.ts` has `statusError` and `parseStoreJson` for the rest.
 
 The app receives its sources as `deps.priceSources`: `{ connectors }` (`PriceSources` in the same file). A `Connector` is a `PriceSource` with a `store`; add yours to `connectors` in `productionDeps()` (`src/config.ts`). Nothing outside `src/price-sources/` and `src/config.ts` imports a concrete source. Prices are integer euro cents throughout. Offers and Connectors: see the Offers and Connectors sections.
 

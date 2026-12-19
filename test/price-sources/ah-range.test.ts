@@ -91,6 +91,7 @@ describe('AH Connector: a block told apart from a network error in a refresh', (
       ['a 403', () => new Response(blockPage(), { status: 403 })],
       ['a 429', () => new Response('', { status: 429 })],
       ['a block page served as 200', () => new Response(blockPage())],
+      ['a block page served as 503', () => new Response(blockPage(), { status: 503 })],
       ['JSON without the data', () => Response.json({ message: 'no' })],
     ])('calls %s a block', async (_, answer) => {
       expect(await failureAt(step, answer)).toBeInstanceOf(StoreBlockedError);

@@ -209,7 +209,7 @@ export class AhConnector implements Connector {
       this.token = undefined;
       res = await this.http.request(API + path, { headers: { ...APP_HEADERS, authorization: `Bearer ${await this.accessToken()}` } });
     }
-    if (!res.ok) throw statusError(res.status, `AH ${path.split('?')[0]}: HTTP ${res.status}`);
+    if (!res.ok) throw await statusError(res, `AH ${path.split('?')[0]}: HTTP ${res.status}`);
     return res.text();
   }
 
@@ -220,7 +220,7 @@ export class AhConnector implements Connector {
       headers: APP_HEADERS,
       body: JSON.stringify({ clientId: 'appie-ios' }),
     });
-    if (!res.ok) throw statusError(res.status, `AH anonymous token: HTTP ${res.status}`);
+    if (!res.ok) throw await statusError(res, `AH anonymous token: HTTP ${res.status}`);
     const { access_token: token } = parseStoreJson(await res.text(), 'AH') as { access_token?: string };
     if (!token) throw new StoreBlockedError('AH anonymous token: no access_token');
     this.token = token;
