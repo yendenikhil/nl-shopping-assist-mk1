@@ -140,7 +140,7 @@ export class JumboConnector implements Connector {
   }
 }
 
-/** The Jumbo skus among the refs (`698702PAK`), without duplicates, in order. Hand-entered ids are not skus. */
+/** The Jumbo skus among the refs (`698702PAK`), without duplicates, in order. */
 function jumboSkus(refs: readonly ListingRef[] | undefined): string[] {
   const skus = (refs ?? []).filter((ref) => ref.store === 'jumbo' && /^\d+[A-Z]+$/.test(ref.storeListingId));
   return [...new Set(skus.map((ref) => ref.storeListingId))];

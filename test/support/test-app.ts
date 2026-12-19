@@ -4,11 +4,13 @@
  */
 import { createApp } from '../../src/app.ts';
 import { FakeClock } from '../../src/clock.ts';
-import { openDatabase } from '../../src/db/database.ts';
+import { type Database, openDatabase } from '../../src/db/database.ts';
 import type { Connector, PriceSource, SourceListing } from '../../src/price-sources/price-source.ts';
 import { FakePriceSource } from './fake-price-source.ts';
 
 export interface TestAppOptions {
+  /** An existing database, e.g. one holding data from before a migration. A fresh one by default. */
+  db?: Database;
   /** Listings the fake Baseline catalogue serves. Ignored when `baseline` is given. */
   listings?: SourceListing[];
   /** Substitute a different Baseline catalogue source, e.g. Checkjebon over a recording. */
@@ -22,7 +24,7 @@ export interface TestAppOptions {
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
-  const db = openDatabase(':memory:');
+  const db = options.db ?? openDatabase(':memory:');
   const clock = new FakeClock(options.now ?? '2026-12-08T09:00:00Z');
   const fakeBaseline = new FakePriceSource(options.listings ?? []);
   const app = createApp({
@@ -46,6 +48,8 @@ export function createTestApp(options: TestAppOptions = {}) {
   }
 
   return {
+    /** The app itself, for a request whose answer is not JSON (e.g. a route that does not exist). */
+    app,
     clock,
     /** The fake Baseline catalogue (only meaningful when `baseline` was not overridden). */
     baseline: fakeBaseline,

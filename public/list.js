@@ -400,8 +400,12 @@ function tripNote({ option, quantity }) {
   return el;
 }
 
-/** The chosen Listing's last known price, for an Item the List does not compare (a Store brand item). */
+/**
+ * The chosen Listing's last known price, for an Item the List does not compare (a Store brand item,
+ * or one no Store sells). A Listing left without a price has none to show.
+ */
 function priceNote(item, product) {
+  if (!product.priceCents) return note(`No price at ${product.store.name}`);
   return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
 }
 

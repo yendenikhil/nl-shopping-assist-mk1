@@ -10,7 +10,7 @@
  * Pairs the user rejected are never proposed again. A Listing keeps its Product on later imports.
  */
 import type { Database } from '../../db/database.ts';
-import { findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
+import { findListingsOfProducts, type Listing, RETIRED_ID_PREFIX, setListingProduct } from '../catalogue/listings.ts';
 import type { StoreCode } from '../../stores.ts';
 import { fuzzyMatcher } from './fuzzy-matcher.ts';
 import { isAutoLink, type MatchableListing, type Matcher, type MatchVerdict, REVIEW_THRESHOLD } from './matcher.ts';
@@ -62,7 +62,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
     .prepare(
       `SELECT l.id, l.store, l.name, l.size_text, l.ean, l.product_id, p.brand
        FROM listings l JOIN products p ON p.id = l.product_id
-       WHERE l.store_listing_id NOT LIKE 'hand:%' ORDER BY l.id`,
+       WHERE l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%' ORDER BY l.id`,
     )
     .all() as unknown as Array<ListingRow & { product_id: number; brand: string }>;
   for (const row of matched) {

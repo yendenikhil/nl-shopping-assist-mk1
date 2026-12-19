@@ -47,11 +47,11 @@ describe('Dirk Connector', () => {
     for (let i = 1; i < sent.length; i++) expect(sent[i]!.at - sent[i - 1]!.at).toBeGreaterThanOrEqual(1000);
   });
 
-  it("ignores other Stores' refs and hand-entered ids, and asks nothing without refs", async () => {
+  it("ignores other Stores' refs and ids that are not Dirk's, and asks nothing without refs", async () => {
     const { connector, sent } = fakeDirk();
 
     expect(await connector.fetchListings([{ store: 'ah', storeListingId: 'wi3834' }])).toEqual([]);
-    expect(await connector.fetchListings(dirkRefs('hand:12'))).toEqual([]);
+    expect(await connector.fetchListings(dirkRefs('retired:12'))).toEqual([]);
     expect(await connector.fetchOffers()).toEqual([]);
     expect(await connector.fetchListings()).toEqual([]);
     expect(sent).toEqual([]);
