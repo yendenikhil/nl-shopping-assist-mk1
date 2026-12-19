@@ -49,8 +49,9 @@ export const LIVE_PRICE_KEPT_MS = 24 * 60 * 60 * 1000;
  * Inserts the Listing, or updates the existing one for the same Store and store listing id.
  * `live`: the price was just fetched about this Listing, so its `live_at` is set. `refresh`: it
  * comes from a Catalogue refresh. Both are the Store's own price now, and win. A Baseline
- * catalogue price does not overwrite a price fetched live within LIVE_PRICE_KEPT_MS. Returns the
- * price the Listing now has.
+ * catalogue price does not overwrite a price fetched live within LIVE_PRICE_KEPT_MS. An answer
+ * without a size text says nothing about the size: the one the Listing has stays, and so does its
+ * Pack size. Returns the price the Listing now has.
  */
 export function upsertListing(
   db: Database,
@@ -66,7 +67,7 @@ export function upsertListing(
      ON CONFLICT (store, store_listing_id) DO UPDATE SET
        name = excluded.name,
        price_cents = CASE WHEN listings.live_at > ? THEN listings.price_cents ELSE excluded.price_cents END,
-       size_text = excluded.size_text,
+       size_text = CASE WHEN trim(excluded.size_text) = '' THEN listings.size_text ELSE excluded.size_text END,
        url = excluded.url,
        search_text = excluded.search_text,
        updated_at = excluded.updated_at,
