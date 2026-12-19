@@ -4,6 +4,7 @@ import { upsertListing } from '../../../src/features/catalogue/listings.ts';
 import { recordPricePoint } from '../../../src/features/catalogue/price-history.ts';
 import { type SourceListing, StoreBlockedError, StoreNetworkError } from '../../../src/price-sources/price-source.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
+import { databaseFromBeforeTheSwitch } from '../../support/before-the-switch.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
 const havermout = aListing({
@@ -224,66 +225,96 @@ describe('Sold now after a Catalogue refresh', () => {
 // The prices an install got from Checkjebon for AH, Dirk and Vomar stood still for months, so their
 // Price history would make real prices look On Offer (#72). The owner agreed to deleting it (#75).
 describe('Price history at a first Catalogue refresh', () => {
-  const at = (store: 'ah' | 'dirk' | 'vomar' | 'jumbo', storeListingId: string, priceCents = 100) =>
+  type Store = 'ah' | 'dirk' | 'vomar' | 'jumbo';
+  const at = (store: Store, storeListingId: string, priceCents = 100) =>
     aListing({ store, storeListingId, name: `Product ${storeListingId}`, priceCents });
   const listings = [at('ah', 'wi1'), at('dirk', '1'), at('dirk', '2'), at('jumbo', '1PAK'), at('vomar', '1'), at('vomar', '2')];
 
-  /** Price history points from 1 and 2 December; nothing refreshed yet. */
+  /**
+   * An install from before the switch with price history from 1 and 2 December; nothing refreshed
+   * yet. Dirk's "Product 3" was fetched live on the 2nd.
+   */
   function twoDaysOfHistory(connectors: FakeConnector[]) {
-    const db = openDatabase(':memory:');
-    holding(db, listings, '2026-12-01T07:00:00Z');
-    holding(db, listings, '2026-12-02T07:00:00Z');
+    const history = ['2026-12-01', '2026-12-02'];
+    const db = databaseFromBeforeTheSwitch((before) => {
+      for (const listing of [...listings, at('ah', '9'), at('dirk', '9'), at('vomar', '9')]) {
+        before.listing({ ...listing, updatedAt: '2026-12-02T07:00:00.000Z', history });
+      }
+      before.listing({ ...at('dirk', '3'), updatedAt: '2026-12-02T09:00:00.000Z', liveAt: '2026-12-02T09:00:00.000Z', history });
+      before.imported('2026-12-02T07:00:00.000Z');
+    });
     return { db, api: createTestApp({ db, connectors, now: '2026-12-11T02:00:00Z' }) };
   }
 
-  async function idOf(api: TestApp, store: string, name: string): Promise<number> {
-    const found = await search(api, name);
-    return found.find((l: { store: { code: string }; name: string }) => l.store.code === store && l.name === name).id;
-  }
+  /** By the database: search does not find what a Store no longer sells. */
+  const idOf = (db: Database, store: string, name: string) =>
+    db.prepare('SELECT id FROM listings WHERE store = ? AND name = ?').get(store, name)!.id as number;
 
   const days = async (api: TestApp, id: number) =>
     (await api.get(`/api/listings/${id}/price-history`)).body.points.map((p: { date: string }) => p.date);
 
   it.each(['ah', 'dirk', 'vomar'] as const)("drops %s's earlier points, also of Listings the answer lacks", async (store) => {
     const first = listings.find((l) => l.store === store)!;
-    const gone = at(store, '9');
     const connector = new FakeConnector(store).serveRange([first]);
     const { db, api } = twoDaysOfHistory([connector]);
-    holding(db, [gone], '2026-12-03T07:00:00Z');
 
-    // Looked up before: search no longer finds what the answer lacks.
-    const [kept, dropped] = [await idOf(api, store, first.name), await idOf(api, store, gone.name)];
     await api.post(`/api/catalogue/refresh/${store}`);
 
-    expect(await days(api, kept)).toEqual(['2026-12-11']);
-    expect(await days(api, dropped)).toEqual([]);
+    expect(await days(api, idOf(db, store, first.name))).toEqual(['2026-12-11']);
+    expect(await days(api, idOf(db, store, 'Product 9'))).toEqual([]);
   });
 
-  it("keeps the history of a Listing ever fetched live, and every other Store's", async () => {
-    const dirk = new FakeConnector('dirk', [at('dirk', '2')]).serveRange([at('dirk', '1'), at('dirk', '2')]);
-    const { api } = twoDaysOfHistory([dirk]);
-    api.clock.set('2026-12-03T09:00:00Z');
-    await api.post('/api/listings/refresh', { listingIds: [await idOf(api, 'dirk', 'Product 2')] });
-    api.clock.set('2026-12-11T02:00:00Z');
+  it("keeps the history of a Listing fetched live before the switch, and every other Store's", async () => {
+    const dirk = new FakeConnector('dirk').serveRange([at('dirk', '1'), at('dirk', '3')]);
+    const { db, api } = twoDaysOfHistory([dirk]);
 
     await api.post('/api/catalogue/refresh/dirk');
 
-    expect(await days(api, await idOf(api, 'dirk', 'Product 2'))).toEqual(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-11']);
-    expect(await days(api, await idOf(api, 'vomar', 'Product 1'))).toEqual(['2026-12-01', '2026-12-02']);
+    expect(await days(api, idOf(db, 'dirk', 'Product 3'))).toEqual(['2026-12-01', '2026-12-02', '2026-12-11']);
+    expect(await days(api, idOf(db, 'vomar', 'Product 1'))).toEqual(['2026-12-01', '2026-12-02']);
+  });
+
+  it('of a Listing first fetched live after the switch, keeps only what was fetched since', async () => {
+    const vomar = new FakeConnector('vomar', [at('vomar', '1', 80)]).serveRange([at('vomar', '1', 90)]);
+    const { db, api } = twoDaysOfHistory([vomar]);
+    const id = idOf(db, 'vomar', 'Product 1');
+    api.clock.set('2026-12-03T09:00:00Z');
+    await api.post('/api/listings/refresh', { listingIds: [id] });
+    api.clock.set('2026-12-11T02:00:00Z');
+
+    await api.post('/api/catalogue/refresh/vomar');
+
+    expect((await api.get(`/api/listings/${id}/price-history`)).body.points).toEqual([
+      { date: '2026-12-03', priceCents: 80 },
+      { date: '2026-12-11', priceCents: 90 },
+    ]);
+  });
+
+  it('keeps a point a Connector replaced on the day of the switch', async () => {
+    const vomar = new FakeConnector('vomar', [at('vomar', '1', 80)]).serveRange([at('vomar', '1', 90)]);
+    const { db, api } = twoDaysOfHistory([vomar]);
+    const id = idOf(db, 'vomar', 'Product 1');
+    api.clock.set('2026-12-02T12:00:00Z');
+    await api.post('/api/listings/refresh', { listingIds: [id] });
+    api.clock.set('2026-12-11T02:00:00Z');
+
+    await api.post('/api/catalogue/refresh/vomar');
+
+    expect(await days(api, id)).toEqual(['2026-12-02', '2026-12-11']);
   });
 
   it("keeps Jumbo's", async () => {
-    const { api } = twoDaysOfHistory([new FakeConnector('jumbo').serveRange([at('jumbo', '1PAK')])]);
+    const { db, api } = twoDaysOfHistory([new FakeConnector('jumbo').serveRange([at('jumbo', '1PAK')])]);
 
     await api.post('/api/catalogue/refresh/jumbo');
 
-    expect(await days(api, await idOf(api, 'jumbo', 'Product 1PAK'))).toEqual(['2026-12-01', '2026-12-02', '2026-12-11']);
+    expect(await days(api, idOf(db, 'jumbo', 'Product 1PAK'))).toEqual(['2026-12-01', '2026-12-02', '2026-12-11']);
   });
 
   it('drops nothing at a later refresh, or when the first one fails', async () => {
     const vomar = new FakeConnector('vomar').serveRange([at('vomar', '1')]);
-    const { api } = twoDaysOfHistory([vomar]);
-    const id = await idOf(api, 'vomar', 'Product 1');
+    const { db, api } = twoDaysOfHistory([vomar]);
+    const id = idOf(db, 'vomar', 'Product 1');
 
     vomar.failWith = new Error('boom');
     await api.post('/api/catalogue/refresh/vomar');

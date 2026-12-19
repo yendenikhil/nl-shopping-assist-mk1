@@ -16,7 +16,7 @@ import { markConnectorBroken, markConnectorWorking } from '../connector-status/c
 import { matchUnmatchedListings } from '../matching/products.ts';
 import { attachFolderOffers } from '../offers/offer-folder.ts';
 import { countListings, listingRefsOfStore, upsertListing } from './listings.ts';
-import { forgetCataloguePriceHistory, recordPricePoint } from './price-history.ts';
+import { forgetFrozenPriceHistory, recordPricePoint } from './price-history.ts';
 import { lockStoreRefresh } from './refresh-lock.ts';
 import {
   attemptMark,
@@ -32,13 +32,6 @@ import {
 
 /** An answer with fewer than this share of the last successful refresh's Listings is refused. */
 const MIN_SHARE_OF_LAST = 0.8;
-
-/**
- * The Stores whose prices stood still for months in Checkjebon's dataset, where the Catalogue came
- * from before (ADR-0007). Kept, those would make real prices look On Offer, so their first refresh
- * drops that Price history. Jumbo's prices did change.
- */
-const FROZEN_PRICE_STORES: readonly StoreCode[] = ['ah', 'dirk', 'vomar'];
 
 /**
  * The Stores whose range may not be crawled: their refresh only re-prices the Listings the
@@ -237,8 +230,7 @@ function errorKind(error: unknown): RefreshErrorKind {
 /** The whole answer in one transaction. */
 function write(db: Database, store: StoreCode, listings: readonly SourceListing[], seenAt: Date): RefreshedCatalogue {
   return transaction(db, () => {
-    const first = lastSuccessfulRefresh(db, store) === undefined;
-    if (first && FROZEN_PRICE_STORES.includes(store)) forgetCataloguePriceHistory(db, store);
+    forgetFrozenPriceHistory(db, store);
     const before = countListings(db);
     for (const listing of listings) {
       upsertListing(db, listing, seenAt);

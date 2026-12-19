@@ -64,6 +64,7 @@ export function upsertListing(db: Database, listing: SourceListing, seenAt: Date
        search_text = excluded.search_text,
        updated_at = excluded.updated_at,
        ean = coalesce(excluded.ean, listings.ean),
+       dropped_by_import = 0,
        live_at = coalesce(excluded.live_at, listings.live_at),
        refreshed_at = coalesce(excluded.refreshed_at, listings.refreshed_at)
      WHERE coalesce(listings.live_at, '') <= excluded.updated_at`,
@@ -93,6 +94,14 @@ export function findListingIdByStoreId(db: Database, store: StoreCode, storeList
     | { id: number }
     | undefined;
   return row?.id;
+}
+
+/**
+ * Whether the last import of Checkjebon's dataset, before the app stopped using it, left the Listing
+ * out and nothing has seen it since.
+ */
+export function wasDroppedByImport(db: Database, listingId: number): boolean {
+  return db.prepare('SELECT 1 FROM listings WHERE id = ? AND dropped_by_import = 1').get(listingId) !== undefined;
 }
 
 /** Every Listing of the Store the catalogue has, sold or not; retired ones are left out. */
@@ -164,17 +173,9 @@ export function toListing(row: ListingRow): Listing {
   };
 }
 
-/** A live price older than this was overwritten by a later import of Checkjebon's dataset. */
-const OVERWRITTEN_AFTER_MS = 24 * 60 * 60 * 1000;
-
-/**
- * A Catalogue refresh replaces a live price fetched before it. So did an import of Checkjebon's
- * dataset (before #80) once the live price was a day old: a Listing it did that to has an
- * `updated_at` that much later than its `live_at`.
- */
+/** A Catalogue refresh replaces a live price fetched before it. */
 function isLivePrice(row: ListingRow): row is ListingRow & { live_at: string } {
-  if (row.live_at === null || (row.refreshed_at !== null && row.refreshed_at >= row.live_at)) return false;
-  return Date.parse(row.updated_at) - Date.parse(row.live_at) < OVERWRITTEN_AFTER_MS;
+  return row.live_at !== null && (row.refreshed_at === null || row.refreshed_at < row.live_at);
 }
 
 function escapeLike(text: string): string {

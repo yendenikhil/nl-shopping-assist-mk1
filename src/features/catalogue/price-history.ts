@@ -28,17 +28,19 @@ export function recordPricePoint(db: Database, listing: SourceListing, seenAt: D
      SELECT id, ?, ?, ? FROM listings WHERE store = ? AND store_listing_id = ?
      ON CONFLICT (listing_id, price_date) DO UPDATE SET
        price_cents = excluded.price_cents,
-       recorded_at = excluded.recorded_at
+       recorded_at = excluded.recorded_at,
+       frozen = 0
      WHERE excluded.recorded_at >= price_history.recorded_at`,
   ).run(householdDay(seenAt), listing.priceCents, seenAt.toISOString(), listing.store, listing.storeListingId);
 }
 
 /**
- * Deletes the Price history of the Store's Listings, except those a Connector has ever fetched
- * live: what is left to them came from Checkjebon's dataset. Cannot be undone.
+ * Deletes the Store's points marked as Checkjebon's frozen prices when the app stopped using that
+ * dataset (migration remove-checkjebon): there are none left after its first Catalogue refresh.
+ * Cannot be undone.
  */
-export function forgetCataloguePriceHistory(db: Database, store: StoreCode): void {
-  db.prepare('DELETE FROM price_history WHERE listing_id IN (SELECT id FROM listings WHERE store = ? AND live_at IS NULL)').run(store);
+export function forgetFrozenPriceHistory(db: Database, store: StoreCode): void {
+  db.prepare('DELETE FROM price_history WHERE frozen = 1 AND listing_id IN (SELECT id FROM listings WHERE store = ?)').run(store);
 }
 
 /** The Listing's Price history, oldest first. */
