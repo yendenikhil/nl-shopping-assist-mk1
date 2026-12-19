@@ -7,7 +7,7 @@ const blueBand = (priceCents: number) =>
   aListing({ store: 'ah', storeListingId: 'wi3834', name: 'Blue Band Bakken en braden', priceCents, sizeText: '250 g' });
 
 interface Scenario {
-  /** Injected Price history: the shelf price imported on each earlier day, oldest first, ending yesterday. */
+  /** Injected Price history: the shelf price refreshed on each earlier day, oldest first, ending yesterday. */
   earlier?: number[];
   /** The shelf price today, Wednesday 2026-12-09 of the Bonus week. */
   today: number;
@@ -16,18 +16,18 @@ interface Scenario {
   quantity?: number;
 }
 
-/** A shopper with the Item on the List, after `earlier.length` days of imports and today's fetches. */
+/** A shopper with the Item on the List, after `earlier.length` days of refreshes and today's fetches. */
 async function shopper({ earlier = [], today, offer, quantity = 1 }: Scenario) {
   const ah = new FakeConnector('ah', [blueBand(today)], offer ? [anOffer(blueBand(today), { mechanism: offer })] : []);
   const api = createTestApp({ now: '2026-12-09T09:00:00Z', connectors: [ah] });
-  const importOn = async (daysAgo: number, priceCents: number) => {
+  const refreshOn = async (daysAgo: number, priceCents: number) => {
     api.clock.set('2026-12-09T09:00:00Z');
     api.clock.advanceDays(-daysAgo);
-    api.baseline.listings = [blueBand(priceCents)];
-    await api.post('/api/catalogue/import');
+    api.range.listings = [blueBand(priceCents)];
+    await api.refreshCatalogue();
   };
-  for (const [index, priceCents] of earlier.entries()) await importOn(earlier.length - index, priceCents);
-  await importOn(0, today);
+  for (const [index, priceCents] of earlier.entries()) await refreshOn(earlier.length - index, priceCents);
+  await refreshOn(0, today);
   const [found] = (await api.get('/api/search?q=blue+band')).body.results;
   await api.post('/api/list/items', { listingId: found.id, quantity });
   await api.post('/api/offers/fetch');
@@ -105,7 +105,7 @@ describe('Validation marks a price normal or on Offer, judged against Price hist
 
     for (let day = 0; day < 10; day++) {
       api.clock.advanceDays(1);
-      await api.post('/api/catalogue/import'); // 1.79 is now the common price
+      await api.refreshCatalogue(); // 1.79 is now the common price
     }
     const confirmed = await api.get(`/api/trips/${trip.id}`);
 
@@ -122,10 +122,10 @@ describe('Every option in Validation is marked', () => {
       now: '2026-12-08T09:00:00Z',
       listings: [peanutButter('dirk', 349), peanutButter('jumbo', 349), peanutButter('dirk', 435, 650)],
     });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     api.clock.advanceDays(1);
-    api.baseline.listings = [peanutButter('dirk', 299), peanutButter('jumbo', 349), peanutButter('dirk', 435, 650)];
-    await api.post('/api/catalogue/import');
+    api.range.listings = [peanutButter('dirk', 299), peanutButter('jumbo', 349), peanutButter('dirk', 435, 650)];
+    await api.refreshCatalogue();
     const results = (await api.get('/api/search?q=pindakaas')).body.results;
     const small = results.find((l: { priceCents: number }) => l.priceCents === 299);
     await api.post('/api/list/items', { listingId: small.id });

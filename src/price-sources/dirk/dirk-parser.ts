@@ -87,7 +87,7 @@ function readProducts({ data, errors }: DirkResponse): DirkProduct[] {
   throw new StoreBlockedError('Dirk: response has no products');
 }
 
-/** The storeListingId is the productId, the same id the Baseline catalogue has for Dirk. */
+/** The storeListingId is the productId, the last part of a Dirk product URL. */
 function toListing({ productId, price, information }: DirkProduct): SourceListing | undefined {
   if (!information.headerText || !price.normalPrice || price.normalPrice <= 0) return undefined;
   const storeListingId = String(productId);

@@ -54,7 +54,7 @@ describe("A Catalogue refresh of Vomar's", () => {
   it("keeps an existing Vomar Listing's id, Product and Matches, and matches new ones to Products", async () => {
     const { connector } = fakeVomar(rangeWithHavermout);
     const api = createTestApp({ connectors: [connector], listings: [checkjebonHavermout, dirkHavermout, ahServetten] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const before = await atVomar(api, 'havermout');
     const dirk = (await search(api, 'havermout')).find((l) => l.store.code === 'dirk')!;
     await api.post('/api/matches/link', { listingId: dirk.id, otherListingId: before.id });

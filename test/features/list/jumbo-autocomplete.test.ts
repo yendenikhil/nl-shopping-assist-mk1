@@ -49,7 +49,7 @@ describe('Autocomplete asks Jumbo', () => {
     const atAh = aListing({ store: 'ah', name: 'Oatly Haverdrank', priceCents: 249, sizeText: '1 l' });
     const jumbo = new FakeConnector('jumbo', [atJumbo('1PAK', 'Oatly Haverdrank', 229)]);
     const api = createTestApp({ connectors: [jumbo], listings: [atAh] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const [shown] = await local(api, 'oatly');
 
     const [found] = await fromJumbo(api, 'oatly');
@@ -69,7 +69,7 @@ describe('Autocomplete asks Jumbo', () => {
   it("takes Jumbo's current price for a Listing it already knows", async () => {
     const jumbo = new FakeConnector('jumbo', [atJumbo('1PAK', 'Oatly Haverdrank', 209)]);
     const api = createTestApp({ connectors: [jumbo], listings: [atJumbo('1PAK', 'Oatly Haverdrank', 229)], now: '2026-12-07T09:00:00Z' });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     api.clock.advanceDays(1);
 
     await fromJumbo(api, 'oatly');
@@ -80,6 +80,21 @@ describe('Autocomplete asks Jumbo', () => {
       { date: '2026-12-07', priceCents: 229 },
       { date: '2026-12-08', priceCents: 209 },
     ]);
+  });
+
+  // Its range is never listed, so only a refresh of Jumbo's own can say a Listing is no longer sold.
+  it('counts what it found as sold while Jumbo has never been refreshed, whatever other Stores are', async () => {
+    const atAh = aListing({ store: 'ah', name: 'Alpro Sojadrank', priceCents: 249, sizeText: '1 l' });
+    const jumbo = new FakeConnector('jumbo', [atJumbo('1PAK', 'Oatly Haverdrank'), atJumbo('2PAK', 'Alpro Sojadrank')]);
+    const api = createTestApp({ connectors: [jumbo], listings: [atAh] });
+    const [oatly] = await fromJumbo(api, 'oatly');
+    await api.post('/api/list/items', { listingId: oatly!.id });
+
+    api.clock.advanceDays(7);
+    await api.refreshCatalogue();
+    await fromJumbo(api, 'alpro');
+
+    expect((await api.get('/api/list')).body.items[0].comparison.best.store.code).toBe('jumbo');
   });
 
   it('asks nothing for a very short search text', async () => {
@@ -122,7 +137,7 @@ describe('Autocomplete asks Jumbo', () => {
   it('answers the local Candidates without asking Jumbo', async () => {
     const jumbo = new FakeConnector('jumbo', [atJumbo('2PAK', 'Oatly Barista')]);
     const api = createTestApp({ connectors: [jumbo], listings: [atJumbo('1PAK', 'Oatly Haverdrank')] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     expect(names(await local(api, 'oatly'))).toEqual(['Oatly Haverdrank']);
     expect(jumbo.searches).toEqual([]);
@@ -131,7 +146,7 @@ describe('Autocomplete asks Jumbo', () => {
   it('adds nothing when Jumbo fails, and says its Connector is broken until it answers again', async () => {
     const jumbo = new FakeConnector('jumbo', [atJumbo('2PAK', 'Oatly Barista')]);
     const api = createTestApp({ connectors: [jumbo], listings: [atJumbo('1PAK', 'Oatly Haverdrank')] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const broken = async () => (await api.get('/api/connectors')).body.broken.map((b: { store: { code: string } }) => b.store.code);
     jumbo.failWith = new Error('Jumbo: HTTP 500');
 
@@ -170,7 +185,7 @@ describe('Autocomplete asks Jumbo', () => {
     const unknown = Array.from({ length: 3 }, (_, i) => atJumbo(`${i + 100}PAK`, `Oatly nieuwe smaak ${i + 1}`));
     const jumbo = new FakeConnector('jumbo', [...known, ...unknown]);
     const api = createTestApp({ connectors: [jumbo], listings: known });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const shown = await local(api, 'oatly');
     expect(shown).toHaveLength(8);
 

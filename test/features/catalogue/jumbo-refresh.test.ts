@@ -28,7 +28,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
     const now = Object.fromEntries(known.map((l, i) => [l.storeListingId, 200 + i]));
     const { connector } = fakeJumbo(jumboSelling(now));
     const api = createTestApp({ connectors: [connector], listings: known });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const res = await api.post('/api/catalogue/refresh/jumbo');
 
@@ -46,7 +46,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
     const { connector } = fakeJumbo((query, variables) => jumboSelling(selling)(query, variables));
     const otherListings = Object.keys(others).map((sku) => atJumbo(sku, `Other ${sku}`));
     const api = createTestApp({ connectors: [connector], listings: [jumbo, dirk, ...otherListings] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.post('/api/catalogue/refresh/jumbo');
     const listingId = (await search(api, 'rendang')).find((l) => l.storeListingId === '1PAK')!.id;
     await api.post('/api/list/items', { listingId });
@@ -69,7 +69,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
       variables.s0 === '1PAK' ? selling(query, variables) : new Response('Access Denied', { status: 403 }),
     );
     const api = createTestApp({ connectors: [connector], listings: known });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const res = await api.post('/api/catalogue/refresh/jumbo');
 
@@ -83,7 +83,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
   it("keeps Jumbo's Price history from before the refresh", async () => {
     const { connector } = fakeJumbo(jumboSelling({ '1PAK': 200 }));
     const api = createTestApp({ connectors: [connector], listings: many(1), now: '2026-12-01T07:00:00Z' });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     api.clock.set('2026-12-11T02:00:00Z');
 
     await api.post('/api/catalogue/refresh/jumbo');

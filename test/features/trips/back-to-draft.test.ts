@@ -18,7 +18,7 @@ async function addToList(api: Api, query: string, quantity = 1): Promise<number>
 
 async function pindakaasTrip(confirm = true) {
   const api = createTestApp({ listings: [pindakaas('jumbo', 299), pindakaas('ah', 319), pindakaas('dirk', 339)] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   await api.patch('/api/settings', { moveThresholdCents: 0 });
   const itemId = await addToList(api, 'pindakaas');
   const draft = (await api.post('/api/trips')).body;
@@ -29,7 +29,7 @@ async function pindakaasTrip(confirm = true) {
 /** The 250 g butter on the List, validated: the 500 g pack is suggested as an Upsize. */
 async function boterTrip() {
   const api = createTestApp({ listings: [boter250, boter500] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const small = (await api.get('/api/search?q=botergoud')).body.results.find((r: { sizeText: string }) => r.sizeText === '250 g');
   const itemId = (await api.post('/api/list/items', { listingId: small.id })).body.id as number;
   const draft = (await api.post('/api/trips')).body;
@@ -39,8 +39,8 @@ async function boterTrip() {
 describe('Back to draft', () => {
   it('releases the frozen Store assignments and recomputes them from current prices', async () => {
     const { api, tripId } = await pindakaasTrip();
-    api.baseline.listings = [pindakaas('jumbo', 349), pindakaas('ah', 319), pindakaas('dirk', 339)];
-    await api.post('/api/catalogue/import');
+    api.range.listings = [pindakaas('jumbo', 349), pindakaas('ah', 319), pindakaas('dirk', 339)];
+    await api.refreshCatalogue();
     const frozen = (await api.get(`/api/trips/${tripId}`)).body;
     expect(frozen.storeLists.map((l: { store: { code: string } }) => l.store.code)).toEqual(['jumbo']);
 

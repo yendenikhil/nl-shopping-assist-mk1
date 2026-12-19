@@ -2,12 +2,12 @@
  * Products and Matches (GLOSSARY, ADR-0002). Every Listing that is not a Store brand item
  * belongs to exactly one Product, and a Product has at most one Listing per Store.
  *
- * `matchUnmatchedListings` runs after each catalogue import. Each new Listing is compared with
+ * `matchUnmatchedListings` runs after each Catalogue refresh. Each new Listing is compared with
  * the Products of the same brand that have no Listing at its Store yet:
  * - same EAN, or a verdict passing `isAutoLink` → it joins that Product (an 'auto' Match);
  * - otherwise it founds a new Product, and if the best candidate scored at least
  *   REVIEW_THRESHOLD a 'pending' Match to that candidate waits for the user (#15).
- * Pairs the user rejected are never proposed again. A Listing keeps its Product on later imports.
+ * Pairs the user rejected are never proposed again. A Listing keeps its Product on later refreshes.
  */
 import type { Database } from '../../db/database.ts';
 import { findListingsOfProducts, type Listing, RETIRED_ID_PREFIX, setListingProduct } from '../catalogue/listings.ts';

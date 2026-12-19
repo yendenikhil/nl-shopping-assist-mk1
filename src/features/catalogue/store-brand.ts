@@ -2,7 +2,7 @@
  * Store brand detection (GLOSSARY: Store brand item). A Store's own-label Listing is never
  * compared or matched, so the List (#13) and the Matcher (#14) both ask this module.
  *
- * Checkjebon has no brand field: the brand starts the name. A Listing is a Store brand Listing
+ * A Listing has no brand field: the brand starts the name. A Listing is a Store brand Listing
  * when its name starts with one of its own Store's labels, as a whole word or phrase
  * (`AH Biologisch …`, `Jumbo's roodmerk …`, `1 de Beste …`). Labels are per Store: `G'woon` at
  * Vomar is own label, but `AH …` sold at Jumbo would not be.

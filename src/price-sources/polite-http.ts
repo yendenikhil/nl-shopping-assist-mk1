@@ -1,5 +1,5 @@
 /**
- * The only way a Connector talks to its Store (ADR-0001, spec "polite fetching"): requests go out
+ * The only way a Connector talks to its Store (ADR-0007, spec "polite fetching"): requests go out
  * one at a time, at least `minIntervalMs` (1 s) apart, over a plain direct connection. No proxies,
  * no retries in a loop, nothing that gets around bot protection. A request the Store has not
  * answered within `timeoutMs` is aborted, so a hanging Store never blocks the queue. A request

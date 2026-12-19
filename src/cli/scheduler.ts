@@ -12,7 +12,6 @@ import { dirname, join } from 'node:path';
 import { systemClock } from '../clock.ts';
 import { config, productionDeps } from '../config.ts';
 import { refreshableStores } from '../features/catalogue/catalogue-refresh.ts';
-import { countListings } from '../features/catalogue/listings.ts';
 import { DAILY_JOBS, type JobRuns, jobsDue, recordRun } from '../scheduler/daily-jobs.ts';
 import { REFRESH_AT, refreshesDue, refreshRunName } from '../scheduler/weekly-refresh.ts';
 
@@ -47,27 +46,18 @@ async function run(name: string, args: string[]): Promise<boolean> {
   return ok;
 }
 
-/**
- * The Stores whose Catalogue refresh is due, and whether this is a new install. The database is
- * opened (and migrated) as the server does.
- */
-function lookAtCatalogue() {
+/** The Stores whose Catalogue refresh is due. The database is opened (and migrated) as the server does. */
+function dueRefreshes() {
   const deps = productionDeps();
   try {
-    return {
-      due: refreshesDue(refreshableStores(deps), readRuns(), deps.clock.now()),
-      empty: countListings(deps.db) === 0,
-    };
+    return refreshesDue(refreshableStores(deps), readRuns(), deps.clock.now());
   } finally {
     deps.db.close();
   }
 }
 
 async function tick(): Promise<void> {
-  // Emptiness is judged before the refreshes: on a new install the import still runs at once, after
-  // them, and fills only what they could not (it skips a refreshed Store).
-  const { due, empty } = lookAtCatalogue();
-  for (const store of due) {
+  for (const store of dueRefreshes()) {
     const name = refreshRunName(store);
     // Recorded before it starts, so a run that is cut off is not started again at once.
     writeRuns(recordRun(readRuns(), name, systemClock.now(), false));
@@ -75,7 +65,7 @@ async function tick(): Promise<void> {
     const runs = readRuns();
     writeRuns({ ...runs, [name]: { ...runs[name]!, succeeded } });
   }
-  for (const job of jobsDue(readRuns(), systemClock.now(), { catalogueEmpty: empty })) {
+  for (const job of jobsDue(readRuns(), systemClock.now())) {
     const succeeded = await run(job.name, [job.script]);
     writeRuns(recordRun(readRuns(), job.name, systemClock.now(), succeeded));
   }

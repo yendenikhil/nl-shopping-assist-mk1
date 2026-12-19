@@ -52,7 +52,7 @@ describe('Refreshing every Store', () => {
   it('re-prices Jumbo once the Catalogue has Jumbo Listings', async () => {
     const jumbo = new FakeConnector('jumbo').serveRange([melk('jumbo')]);
     const api = createTestApp({ connectors: [jumbo], listings: [melk('jumbo')] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const res = await api.post('/api/catalogue/refresh');
 

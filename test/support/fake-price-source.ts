@@ -19,8 +19,6 @@ export class FakePriceSource implements PriceSource {
   listings: SourceListing[];
   offers: SourceOffer[];
   failWith: Error | undefined;
-  /** What `datasetChangedAt` reports; an Error makes it reject. */
-  fileChangedAt: string | Error | undefined;
 
   constructor(listings: SourceListing[] = [], offers: SourceOffer[] = []) {
     this.listings = listings;
@@ -51,11 +49,6 @@ export class FakePriceSource implements PriceSource {
 
   async healthCheck(): Promise<HealthStatus> {
     return this.failWith ? { ok: false, error: this.failWith.message } : { ok: true };
-  }
-
-  async datasetChangedAt(): Promise<string | undefined> {
-    if (this.fileChangedAt instanceof Error) throw this.fileChangedAt;
-    return this.fileChangedAt;
   }
 
   private throwIfFailing(): void {
@@ -197,6 +190,16 @@ export function aFolderOffer(overrides: Partial<FolderOffer> & Pick<FolderOffer,
     loyaltyCard: store === 'ah' ? 'bonuskaart' : null,
     ...overrides,
   };
+}
+
+/**
+ * A Store's range once it no longer sells `gone`: each makes way for some other product, so that
+ * the Store's answer is not a short one, which a Catalogue refresh refuses.
+ */
+export function dropping(range: readonly SourceListing[], ...gone: SourceListing[]): SourceListing[] {
+  return range.map((listing) =>
+    gone.includes(listing) ? aListing({ store: listing.store, name: `Iets anders ${listing.storeListingId}` }) : listing,
+  );
 }
 
 /** Builds a SourceListing with sensible defaults, so tests only spell out what they care about. */

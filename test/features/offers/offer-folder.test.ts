@@ -45,7 +45,7 @@ describe('Offer folder, daily fetch', () => {
   it('stores the folder whatever the household buys, and running it twice does not duplicate it', async () => {
     const ah = new FakeConnector('ah').serveFolder([witlofVoor, kaki, roomboter]);
     const api = aShopper(ah);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const first = await api.post('/api/offers/fetch');
     await api.post('/api/offers/fetch');
@@ -57,7 +57,7 @@ describe('Offer folder, daily fetch', () => {
 
   it('shows the folder with its Store, name, link, text and dates, and whether it is on a Listing', async () => {
     const api = aShopper(new FakeConnector('ah').serveFolder([witlofVoor, kaki, roomboter]));
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.post('/api/offers/fetch');
 
     const offers = await folderOf(api);
@@ -82,7 +82,7 @@ describe('Offer folder, daily fetch', () => {
 
   it('puts an Offer on a catalogue Product on its Listing, and the Listing shows it in search, autocomplete and the List', async () => {
     const api = aShopper(new FakeConnector('ah').serveFolder([witlofVoor]));
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const [found] = (await api.get('/api/search?q=witlof')).body.results;
     await api.post('/api/list/items', { listingId: found.id });
 
@@ -109,7 +109,7 @@ describe('Offer folder, daily fetch', () => {
   it('shows an Offer on a Product the household never tracked, without asking AH about any Listing', async () => {
     const ah = new FakeConnector('ah').serveFolder([witlofVoor]);
     const api = aShopper(ah);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     await api.post('/api/offers/fetch');
 
@@ -125,22 +125,22 @@ describe('Offer folder, daily fetch', () => {
       description: '1+1 gratis',
     });
     const api = aShopper(new FakeConnector('ah').serveFolder([oneplusone]));
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.post('/api/offers/fetch');
 
     expect((await api.get('/api/search?q=witlof')).body.results[0].offer).toMatchObject({ description: '1+1 gratis', onOffer: false });
   });
 
-  it('stores an Offer on a Product the catalogue lacks without a Listing, and attaches it after an import adds the Product', async () => {
+  it('stores an Offer on a Product the catalogue lacks without a Listing, and attaches it after a refresh adds the Product', async () => {
     const kakiListing = aListing({ store: 'ah', storeListingId: 'wi197314', name: 'AH Kaki fruit', priceCents: 89, sizeText: '1 stuk' });
     const api = aShopper(new FakeConnector('ah').serveFolder([kaki]));
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.post('/api/offers/fetch');
     expect(await folderOf(api)).toEqual([expect.objectContaining({ name: 'AH Kaki fruit', listingId: null })]);
     expect((await api.get('/api/offers')).body.offers).toEqual([]);
 
-    api.baseline.listings = [witlof, kakiListing];
-    await api.post('/api/catalogue/import');
+    api.range.listings = [witlof, kakiListing];
+    await api.refreshCatalogue();
 
     const [found] = (await api.get('/api/search?q=kaki')).body.results;
     expect(await folderOf(api)).toEqual([expect.objectContaining({ name: 'AH Kaki fruit', listingId: found.id })]);
@@ -151,10 +151,10 @@ describe('Offer folder, daily fetch', () => {
   it('keeps a group Offer for browsing and attaches it to no Listing', async () => {
     const boter = aListing({ store: 'ah', storeListingId: 'wi5', name: 'AH Roomboter 250 gram', priceCents: 299, sizeText: '250 g' });
     const api = aShopper(new FakeConnector('ah').serveFolder([roomboter]), [boter]);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     await api.post('/api/offers/fetch');
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     expect(await folderOf(api)).toEqual([expect.objectContaining({ name: 'Alle AH Roomboter 250 gram', listingId: null })]);
     expect((await api.get('/api/offers')).body.offers).toEqual([]);
@@ -164,7 +164,7 @@ describe('Offer folder, daily fetch', () => {
   it('replaces the folder with the new one: an Offer AH stopped running goes', async () => {
     const ah = new FakeConnector('ah').serveFolder([witlofVoor, kaki]);
     const api = aShopper(ah);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.post('/api/offers/fetch');
 
     ah.folder = [kaki];
@@ -176,7 +176,7 @@ describe('Offer folder, daily fetch', () => {
 
   it('ignores Offers past their last day', async () => {
     const api = aShopper(new FakeConnector('ah').serveFolder([witlofVoor, kaki]));
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.post('/api/offers/fetch');
     expect(await folderOf(api)).toHaveLength(2);
 
@@ -203,7 +203,7 @@ describe('Offer folder, daily fetch', () => {
       ],
     ).serveFolder([witlofVoor]);
     const api = aShopper(ah);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const [found] = (await api.get('/api/search?q=witlof')).body.results;
     await api.post('/api/list/items', { listingId: found.id });
 
@@ -217,7 +217,7 @@ describe('Offer folder, daily fetch', () => {
     const dirkMelk = aListing({ store: 'dirk', storeListingId: '1', name: 'Dirk Melk', priceCents: 99 });
     const dirk = new FakeConnector('dirk').serveFolder([aFolderOffer({ store: 'dirk', name: 'Dirk Aanbieding' })]);
     const api = createTestApp({ now: NOW, listings: [witlof, dirkMelk], connectors: [ah, dirk] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.post('/api/offers/fetch');
 
     ah.folderFailWith = new Error('AH Bonus: HTTP 500');
@@ -241,7 +241,7 @@ describe('Offer folder, daily fetch', () => {
   it('stays "Connector broken" when the household refresh failed, even though the folder was fetched', async () => {
     const ah = new FakeConnector('ah', [witlof]).serveFolder([witlofVoor]);
     const api = aShopper(ah);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const [found] = (await api.get('/api/search?q=witlof')).body.results;
     await api.post('/api/list/items', { listingId: found.id });
 
@@ -253,7 +253,7 @@ describe('Offer folder, daily fetch', () => {
 
   it('a Connector without a folder is simply not asked for one', async () => {
     const api = aShopper(new FakeConnector('ah'));
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const fetched = await api.post('/api/offers/fetch');
 
@@ -266,7 +266,7 @@ describe('Offer folder, AH recording', () => {
     const { connector } = fakeAhFolder();
     const kakiListing = aListing({ store: 'ah', storeListingId: 'wi197314', name: 'AH Kaki fruit', priceCents: 89, sizeText: '1 stuk' });
     const api = createTestApp({ now: NOW, listings: [kakiListing], connectors: [connector] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const fetched = await api.post('/api/offers/fetch');
     await api.post('/api/offers/fetch');
@@ -288,7 +288,7 @@ describe('Offer folder, Dirk recording', () => {
   it("stores Dirk's real week of aanbiedingen once, however often it runs, and puts an Offer on a catalogue Product", async () => {
     const { connector } = fakeDirk();
     const api = createTestApp({ now: NOW, listings: [hak], connectors: [connector] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const first = await api.post('/api/offers/fetch');
     const second = await api.post('/api/offers/fetch');
@@ -318,7 +318,7 @@ describe('Offer folder, Jumbo recording', () => {
   it("stores Jumbo's real aanbiedingen, without Alleen online or delivery deals, once however often it runs", async () => {
     const { connector } = fakeJumbo();
     const api = createTestApp({ now: NOW, listings: [roerbakmix], connectors: [connector] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const first = await api.post('/api/offers/fetch');
     const second = await api.post('/api/offers/fetch');
@@ -337,7 +337,7 @@ describe('Offer folder, Jumbo recording', () => {
   it('applies a percentage off to the Listing it attaches to, since the folder itself has no shelf price', async () => {
     const { connector } = fakeJumbo();
     const api = createTestApp({ now: NOW, listings: [leffe], connectors: [connector] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     await api.post('/api/offers/fetch');
 
@@ -349,7 +349,7 @@ describe('Offer folder, Jumbo recording', () => {
     const sukade = aListing({ store: 'jumbo', storeListingId: '58366KGR', name: 'Jumbo Rund Sukadelappen 3 Stuks ca. 525 g', priceCents: 899 });
     const { connector } = fakeJumbo();
     const api = createTestApp({ now: NOW, listings: [sukade], connectors: [connector] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     await api.post('/api/offers/fetch');
 
@@ -370,7 +370,7 @@ describe('Offer folder, Stores fail on their own', () => {
       jumboDown && query.includes('OfferFolder') ? new Response('denied', { status: 403 }) : new Response(readRecording('jumbo-promotions.json')),
     ).connector;
     const api = createTestApp({ now: NOW, listings: [witlof], connectors: [ah, dirk, jumbo] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const first = await api.post('/api/offers/fetch');
     const before = await folderOf(api);
 

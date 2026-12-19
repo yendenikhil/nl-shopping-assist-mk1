@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { openDatabase } from '../../../src/db/database.ts';
-import { StoreBlockedError, StoreNetworkError } from '../../../src/price-sources/price-source.ts';
+import { type Database, openDatabase } from '../../../src/db/database.ts';
+import { upsertListing } from '../../../src/features/catalogue/listings.ts';
+import { recordPricePoint } from '../../../src/features/catalogue/price-history.ts';
+import { type SourceListing, StoreBlockedError, StoreNetworkError } from '../../../src/price-sources/price-source.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
@@ -20,6 +22,17 @@ const servetten = aListing({
 });
 
 type TestApp = ReturnType<typeof createTestApp>;
+
+/**
+ * Puts Listings, and a price point for the day, in the Catalogue without a refresh of their Store:
+ * what an install has from before it refreshed from the Stores.
+ */
+function holding(db: Database, listings: readonly SourceListing[], at: string): void {
+  for (const listing of listings) {
+    upsertListing(db, listing, new Date(at));
+    recordPricePoint(db, listing, new Date(at));
+  }
+}
 
 const search = async (api: TestApp, q: string) => (await api.get(`/api/search?q=${encodeURIComponent(q)}`)).body.results;
 
@@ -102,8 +115,9 @@ describe('Catalogue refresh', () => {
   });
 
   it("has no such limit at a Store's first refresh, however much the Catalogue holds", async () => {
-    const api = createTestApp({ listings: range(10), connectors: [new FakeConnector('vomar').serveRange(range(1))] });
-    await api.post('/api/catalogue/import');
+    const db = openDatabase(':memory:');
+    holding(db, range(10), '2026-12-07T09:00:00Z');
+    const api = createTestApp({ db, connectors: [new FakeConnector('vomar').serveRange(range(1))] });
 
     const res = await api.post('/api/catalogue/refresh/vomar');
 
@@ -188,7 +202,6 @@ describe('Sold now after a Catalogue refresh', () => {
     ah.failWith = new StoreBlockedError('AH: HTTP 403');
     await api.post('/api/catalogue/refresh/ah');
     await api.post('/api/catalogue/refresh/dirk');
-    await api.post('/api/catalogue/import');
 
     expect(await offeredAt(api)).toBe('vomar');
   });
@@ -208,59 +221,19 @@ describe('Sold now after a Catalogue refresh', () => {
   });
 });
 
-describe('A Baseline catalogue import after a Catalogue refresh', () => {
-  it('leaves a refreshed Store untouched and still updates the Stores not yet refreshed', async () => {
-    const boter = aListing({ store: 'dirk', storeListingId: '1341', name: 'Campina Botergoud gezouten', priceCents: 355 });
-    const api = createTestApp({ listings: [boter], connectors: [new FakeConnector('vomar').serveRange([havermout])], now: '2026-12-11T02:00:00Z' });
-    await api.post('/api/catalogue/refresh/vomar');
-
-    // Well over the day a live price is kept: only the refresh protects Vomar here.
-    api.clock.set('2026-12-15T07:00:00Z');
-    api.baseline.listings = [
-      { ...havermout, priceCents: 179, url: 'https://example.test/frozen' },
-      aListing({ store: 'vomar', storeListingId: '999', name: 'Brinta Havermout oud' }),
-      { ...boter, priceCents: 329 },
-    ];
-    const res = await api.post('/api/catalogue/import');
-
-    expect(res.body).toEqual({ listings: 1, created: 1, updated: 0 });
-    expect(await search(api, 'havermout')).toEqual([
-      expect.objectContaining({ priceCents: 239, url: havermout.url, updatedAt: '2026-12-11T02:00:00.000Z' }),
-    ]);
-    expect(await search(api, 'botergoud')).toEqual([expect.objectContaining({ priceCents: 329 })]);
-  });
-
-  it("no longer dates a refreshed Store's prices by when its Checkjebon part froze", async () => {
-    const vomar = new FakeConnector('vomar').serveRange([havermout]);
-    const api = createTestApp({ listings: [havermout], connectors: [vomar], now: '2026-11-01T07:00:00Z' });
-    await api.post('/api/catalogue/import');
-    api.clock.set('2026-12-10T07:00:00Z');
-    await api.post('/api/catalogue/import');
-    expect((await api.get('/api/catalogue/status')).body.frozenStores).toHaveLength(1);
-
-    api.clock.set('2026-12-11T02:00:00Z');
-    await api.post('/api/catalogue/refresh/vomar');
-
-    expect(await search(api, 'havermout')).toEqual([expect.objectContaining({ priceAt: '2026-12-11T02:00:00.000Z' })]);
-    expect((await api.get('/api/catalogue/status')).body.frozenStores).toEqual([]);
-  });
-});
-
-// Checkjebon's prices for AH, Dirk and Vomar stood still for months, so their Price history would
-// make real prices look On Offer (#72). The owner agreed to deleting it (#75).
+// The prices an install got from Checkjebon for AH, Dirk and Vomar stood still for months, so their
+// Price history would make real prices look On Offer (#72). The owner agreed to deleting it (#75).
 describe('Price history at a first Catalogue refresh', () => {
   const at = (store: 'ah' | 'dirk' | 'vomar' | 'jumbo', storeListingId: string, priceCents = 100) =>
     aListing({ store, storeListingId, name: `Product ${storeListingId}`, priceCents });
   const listings = [at('ah', 'wi1'), at('dirk', '1'), at('dirk', '2'), at('jumbo', '1PAK'), at('vomar', '1'), at('vomar', '2')];
 
-  /** Price history points from imports on 1 and 2 December; nothing refreshed yet. */
-  async function twoImports(connectors: FakeConnector[]) {
-    const api = createTestApp({ listings, connectors, now: '2026-12-01T07:00:00Z' });
-    await api.post('/api/catalogue/import');
-    api.clock.advanceDays(1);
-    await api.post('/api/catalogue/import');
-    api.clock.set('2026-12-11T02:00:00Z');
-    return api;
+  /** Price history points from 1 and 2 December; nothing refreshed yet. */
+  function twoDaysOfHistory(connectors: FakeConnector[]) {
+    const db = openDatabase(':memory:');
+    holding(db, listings, '2026-12-01T07:00:00Z');
+    holding(db, listings, '2026-12-02T07:00:00Z');
+    return { db, api: createTestApp({ db, connectors, now: '2026-12-11T02:00:00Z' }) };
   }
 
   async function idOf(api: TestApp, store: string, name: string): Promise<number> {
@@ -275,11 +248,8 @@ describe('Price history at a first Catalogue refresh', () => {
     const first = listings.find((l) => l.store === store)!;
     const gone = at(store, '9');
     const connector = new FakeConnector(store).serveRange([first]);
-    const api = await twoImports([connector]);
-    api.baseline.listings = [...listings, gone];
-    api.clock.set('2026-12-03T07:00:00Z');
-    await api.post('/api/catalogue/import');
-    api.clock.set('2026-12-11T02:00:00Z');
+    const { db, api } = twoDaysOfHistory([connector]);
+    holding(db, [gone], '2026-12-03T07:00:00Z');
 
     await api.post(`/api/catalogue/refresh/${store}`);
 
@@ -289,7 +259,7 @@ describe('Price history at a first Catalogue refresh', () => {
 
   it("keeps the history of a Listing ever fetched live, and every other Store's", async () => {
     const dirk = new FakeConnector('dirk', [at('dirk', '2')]).serveRange([at('dirk', '1'), at('dirk', '2')]);
-    const api = await twoImports([dirk]);
+    const { api } = twoDaysOfHistory([dirk]);
     api.clock.set('2026-12-03T09:00:00Z');
     await api.post('/api/listings/refresh', { listingIds: [await idOf(api, 'dirk', 'Product 2')] });
     api.clock.set('2026-12-11T02:00:00Z');
@@ -301,7 +271,7 @@ describe('Price history at a first Catalogue refresh', () => {
   });
 
   it("keeps Jumbo's", async () => {
-    const api = await twoImports([new FakeConnector('jumbo').serveRange([at('jumbo', '1PAK')])]);
+    const { api } = twoDaysOfHistory([new FakeConnector('jumbo').serveRange([at('jumbo', '1PAK')])]);
 
     await api.post('/api/catalogue/refresh/jumbo');
 
@@ -310,7 +280,7 @@ describe('Price history at a first Catalogue refresh', () => {
 
   it('drops nothing at a later refresh, or when the first one fails', async () => {
     const vomar = new FakeConnector('vomar').serveRange([at('vomar', '1')]);
-    const api = await twoImports([vomar]);
+    const { api } = twoDaysOfHistory([vomar]);
     const id = await idOf(api, 'vomar', 'Product 1');
 
     vomar.failWith = new Error('boom');
@@ -353,7 +323,7 @@ describe('What a Catalogue refresh tells the Store and the shopper', () => {
     const db = openDatabase(':memory:');
     const jumbo = new FakeConnector('jumbo').serveRange([aListing({ store: 'jumbo', storeListingId: '1PAK', name: 'Melk' })]);
     const api = createTestApp({ db, connectors: [jumbo], listings: [...jumbo.range, havermout] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     // A Listing kept from a hand-entered price (#73) is not one the Store knows.
     db.exec(`INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at)
              VALUES ('jumbo', 'retired:99', 'Kaas', 0, '', '', 'kaas', '2026-12-01T00:00:00.000Z')`);

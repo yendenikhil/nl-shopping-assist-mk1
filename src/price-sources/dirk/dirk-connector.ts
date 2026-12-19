@@ -1,5 +1,5 @@
 /**
- * The Dirk Connector (ADR-0001): Listings and Offers from the GraphQL gateway behind dirk.nl.
+ * The Dirk Connector (ADR-0007): Listings and Offers from the GraphQL gateway behind dirk.nl.
  * Endpoints and fields are in the README ("Dirk Connector").
  *
  * - Prices are NOT branch-specific: every request uses the website's own price store id (66). The

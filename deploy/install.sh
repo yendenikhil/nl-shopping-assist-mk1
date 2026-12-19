@@ -137,15 +137,15 @@ if [ "${UP:-0}" != 1 ]; then
 fi
 echo "  up"
 
-# A new install has an empty catalogue: the scheduler imports it at once (about 10 MB, a minute or
-# two), so there is nothing to do here.
+# A new install has an empty Catalogue: the scheduler fills it from the Stores at once (over ten
+# minutes; Jumbo starts empty), so there is nothing to do here.
 
 step "Done"
 cat <<EOF
   App:      http://$(hostname):${PORT}   (on this machine: http://127.0.0.1:${PORT})
   Settings: ${ENV_FILE}   (then: sudo systemctl restart ${SERVER_UNIT})
   Logs:     journalctl -u ${SERVER_UNIT} -f
-  Jobs:     journalctl -u ${SCHEDULER_UNIT} -f   (07:00 health check, 08:00 import, 08:30 Offers,
-            Fri 03:00 Catalogue refresh; a new install's empty catalogue is filled at once)
+  Jobs:     journalctl -u ${SCHEDULER_UNIT} -f   (07:00 health check, 08:30 Offers,
+            Fri 03:00 Catalogue refresh; a new install's empty Catalogue is filled at once)
   Update:   git pull && ./deploy/install.sh
 EOF

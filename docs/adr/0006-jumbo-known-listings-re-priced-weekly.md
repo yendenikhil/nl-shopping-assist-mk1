@@ -1,10 +1,10 @@
 # Jumbo via the website's GraphQL API, and its known Listings re-priced weekly
 
-The Jumbo mobile API that ADR-0001 planned on is gone: `mobileapi.jumbo.com` answered 404 on every version we tried (v17 to v20). On 2026-12-09 the owner decided to build the Jumbo Connector on the website's own GraphQL API, `POST https://www.jumbo.com/api/graphql`, **sending the headers the Jumbo website's own client sends**. With the Catalogue no longer coming from Checkjebon (#72), Jumbo prices have to come from Jumbo too, so the owner also decided that **every Jumbo Listing the app knows is re-priced in the weekly Catalogue refresh** (#79). This ADR replaces the earlier one on this API, which allowed far less use.
+The Jumbo mobile API that the first design planned on is gone: `mobileapi.jumbo.com` answered 404 on every version we tried (v17 to v20). On 2026-12-09 the owner decided to build the Jumbo Connector on the website's own GraphQL API, `POST https://www.jumbo.com/api/graphql`, **sending the headers the Jumbo website's own client sends**. With the Catalogue no longer coming from Checkjebon (#72), Jumbo prices have to come from Jumbo too, so the owner also decided that **every Jumbo Listing the app knows is re-priced in the weekly Catalogue refresh** (#79). This ADR replaces the earlier one on this API, which allowed far less use.
 
 ## Why this is a deviation
 
-The endpoint answers an Apollo CSRF-prevention error unless the request carries the web client's Apollo headers. Sending them is a way of identifying as the site's own front end, which is not what ADR-0001 meant by plain polite fetching. We accept that, for Jumbo only, because it is the one live route to Jumbo's prices and Offers. `robots.txt` does not disallow `/api/`.
+The endpoint answers an Apollo CSRF-prevention error unless the request carries the web client's Apollo headers. Sending them is a way of identifying as the site's own front end, which is not what plain polite fetching (ADR-0007) means. We accept that, for Jumbo only, because it is the one live route to Jumbo's prices and Offers. `robots.txt` does not disallow `/api/`.
 
 ## Exactly what is sent
 
@@ -52,4 +52,4 @@ To stop only the weekly re-pricing, remove `fetchRange` from `JumboConnector`: t
 - Jumbo's prices and Offers depend on an undocumented web API, and on the `master` client version header staying accepted. It may break at any time; the health check is how we find out.
 - A Listing Jumbo no longer returns is no longer sold.
 - Promotions marked "Alleen online" are not Offers (they do not apply in the shop), nor are delivery deals. Folder promotions marked "Alleen in de slijterij" are left out too: they apply in a separate liquor shop, as AH's Gall & Gall does (#59).
-- ADR-0001's no-bot-protection rule still holds for every other Store.
+- ADR-0007's no-bot-protection rule still holds for every other Store.

@@ -3,7 +3,7 @@ import type { SourceListing } from '../../../src/price-sources/price-source.ts';
 import { aListing } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
-// Same name and Pack size at several Stores: the import's Matching links them into one Product.
+// Same name and Pack size at several Stores: Matching links them into one Product.
 
 const pindakaas = (store: SourceListing['store'], priceCents: number) =>
   aListing({ store, name: 'Calvé Pindakaas', sizeText: '350 g', priceCents });
@@ -23,7 +23,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function aShopperWithList(): Promise<{ api: Api; pindakaasId: number; hagelId: number }> {
   const api = createTestApp({ listings: catalogue });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   // These prices differ by less than the move threshold. Without it every Item goes to its cheapest
   // Store, so these tests see rejections alone (the threshold: store-assignment.test.ts).
   await api.patch('/api/settings', { moveThresholdCents: 0 });
@@ -139,7 +139,7 @@ describe('Rejecting an option', () => {
 describe('Excluding a Store', () => {
   it('says an Item is not matched because its only Store is excluded', async () => {
     const api = createTestApp({ listings: [hagel('dirk', 289)] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const itemId = await addToList(api, 'hagelslag');
     const trip = (await api.post('/api/trips')).body;
 

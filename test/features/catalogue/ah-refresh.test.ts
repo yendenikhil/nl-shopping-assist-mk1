@@ -30,11 +30,11 @@ const search = async (api: TestApp, q: string): Promise<Found[]> =>
 const atAh = async (api: TestApp, q: string) => (await search(api, q)).find((l) => l.store.code === 'ah')!;
 
 /** An app with those Listings, each AH one linked to Dirk's. */
-async function imported(answer?: (path: string) => Response) {
+async function holdingAhListings(answer?: (path: string) => Response) {
   const { connector } = fakeAhRange(answer);
   const all = [popcorn, nurofen, pils, wortelen, spread];
   const api = createTestApp({ connectors: [connector], listings: [...all, ...all.map(atDirk)] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   for (const listing of all) {
     const found = await search(api, listing.name);
     const at = (store: string) => found.find((l) => l.store.code === store)!.id;
@@ -55,7 +55,7 @@ const offeredAt = async (api: TestApp) =>
 
 describe("A Catalogue refresh of AH's", () => {
   it('adds new products and updates known ones, which keep their id, Product and Matches', async () => {
-    const api = await imported();
+    const api = await holdingAhListings();
     const before = await atAh(api, 'popcorn');
     const nurofenBefore = await atAh(api, 'nurofen');
 
@@ -74,7 +74,7 @@ describe("A Catalogue refresh of AH's", () => {
   });
 
   it('offers a Listing AH still sells by id, and none that AH dropped or does not return', async () => {
-    const api = await imported();
+    const api = await holdingAhListings();
     for (const listing of [popcorn, nurofen, pils, wortelen, spread]) {
       await api.post('/api/list/items', { listingId: (await atAh(api, listing.name)).id });
     }
@@ -97,7 +97,7 @@ describe("A Catalogue refresh of AH's", () => {
   });
 
   it('changes nothing when AH blocks a request partway', async () => {
-    const api = await imported((path) => (path.includes('taxonomyId=1057&') ? new Response('', { status: 403 }) : recordedAh(path)));
+    const api = await holdingAhListings((path) => (path.includes('taxonomyId=1057&') ? new Response('', { status: 403 }) : recordedAh(path)));
 
     const res = await api.post('/api/catalogue/refresh/ah');
 
@@ -108,7 +108,7 @@ describe("A Catalogue refresh of AH's", () => {
 
   it("refuses an answer with fewer than 80% of the last refresh's Listings", async () => {
     let shrunk = false;
-    const api = await imported((path) => {
+    const api = await holdingAhListings((path) => {
       if (!shrunk || !path.includes('taxonomyId=')) return recordedAh(path);
       return categoryAnswer([{ webshopId: 54074, title: 'AH Komkommer', priceBeforeBonus: 0.89 }]);
     });

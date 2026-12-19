@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { BaselineImportError, importBaselineCatalogue } from './baseline-import.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import type { Listing } from './listings.ts';
 import { catalogueStatus } from './catalogue-freshness.ts';
@@ -13,16 +12,6 @@ import { pendingMatchesFor } from '../matching/review-queue.ts';
 
 export function catalogueRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
-
-  /** Import the Baseline catalogue now. Also run daily by the scheduler (see README). */
-  routes.post('/catalogue/import', async (c) => {
-    try {
-      return c.json(await importBaselineCatalogue(deps));
-    } catch (error) {
-      if (error instanceof BaselineImportError) return c.json({ error: error.message }, 502);
-      throw error;
-    }
-  });
 
   /** Refresh one Store's Catalogue from the Store now: POST /api/catalogue/refresh/vomar */
   routes.post('/catalogue/refresh/:store', async (c) => {
@@ -41,7 +30,7 @@ export function catalogueRoutes(deps: AppDeps): Hono {
   /** Each Store's last successful Catalogue refresh and last attempt. */
   routes.get('/catalogue/refreshes', (c) => c.json({ refreshes: refreshStatuses(deps.db) }));
 
-  /** How fresh the Baseline catalogue is: its file's date, the last import's, frozen Stores (#47, #48). */
+  /** The Stores whose prices may be old: not refreshed for more than 8 days, or never. */
   routes.get('/catalogue/status', (c) => c.json(catalogueStatus(deps.db, deps.clock.now())));
 
   /**

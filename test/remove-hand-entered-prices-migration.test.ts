@@ -142,12 +142,12 @@ describe('Removing hand-entered prices', () => {
 
   it('lets a real Vomar Listing join the Product', async () => {
     const { api } = migratedApp();
-    api.baseline.listings = [
+    api.range.listings = [
       aListing({ store: 'ah', storeListingId: 'wi1', name: BOTER, sizeText: '250 g', priceCents: 329 }),
       aListing({ store: 'vomar', storeListingId: '900', name: BOTER, sizeText: '250 g', priceCents: 349 }),
     ];
 
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const [product] = (await api.get('/api/search?q=botergoud')).body.products;
     expect(product.listings.map((l: { store: { code: string } }) => l.store.code)).toEqual(['ah', 'vomar']);

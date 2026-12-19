@@ -1,5 +1,5 @@
 /**
- * The price source interface. The Baseline catalogue and every Store Connector implement it,
+ * The price source interface. Every Store Connector implements it,
  * and the rest of the system depends only on this file, never on a concrete source.
  * It is also the test substitution point (see test/support/fake-price-source.ts).
  */
@@ -16,7 +16,7 @@ export interface SourceListing {
   /** The size string exactly as the source gives it, e.g. `6 x 1,5 l`; may be empty. */
   sizeText: string;
   url: string;
-  /** EAN barcode, when the source knows it (the Baseline catalogue never does). Used for Matching. */
+  /** EAN barcode, when the source knows it. Used for Matching. */
   ean?: string;
 }
 
@@ -83,28 +83,20 @@ export interface FolderOffer {
 export type HealthStatus = { ok: true } | { ok: false; error: string };
 
 export interface PriceSource {
-  /** Short stable name, e.g. `checkjebon`, `ah-connector`. */
+  /** Short stable name, e.g. `ah-connector`. */
   readonly name: string;
   /** Free-text search for Listings at the Store(s) this source covers. */
   search(query: string): Promise<SourceListing[]>;
-  /**
-   * Current Listings for the given refs. With no refs, every Listing the source can provide
-   * (the Baseline catalogue returns the whole dataset; a Connector may return none).
-   */
+  /** Current Listings for the given refs. With no refs, a Connector may return none. */
   fetchListings(refs?: readonly ListingRef[]): Promise<SourceListing[]>;
   /**
    * Offers currently running for the given refs. With no refs, every Offer the source can list
-   * on its own (a Store folder). The Baseline catalogue has none; AH can only look Offers up per
-   * Listing, so it returns none without refs.
+   * on its own (a Store folder). AH can only look Offers up per Listing, so it returns none
+   * without refs.
    */
   fetchOffers(refs?: readonly ListingRef[]): Promise<SourceOffer[]>;
   /** One cheap real request proving the source still works. */
   healthCheck(): Promise<HealthStatus>;
-  /**
-   * When the source's whole dataset last changed (ISO 8601), for a source that publishes one
-   * dataset file (the Baseline catalogue, #47). May reject; the caller treats that as unknown.
-   */
-  datasetChangedAt?(): Promise<string | undefined>;
 }
 
 /** A Connector (GLOSSARY): the price source for one Store, with Offers. */
@@ -143,7 +135,6 @@ export class StoreNetworkError extends Error {}
 
 /** All price sources the app is wired with. Each Store Connector is added to `connectors`. */
 export interface PriceSources {
-  baseline: PriceSource;
   /** At most one per Store. The daily Offer fetch visits them in this order. */
   connectors: readonly Connector[];
 }

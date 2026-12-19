@@ -6,15 +6,15 @@ import { createTestApp } from '../../support/test-app.ts';
 const pindakaas350 = aListing({ store: 'jumbo', storeListingId: 'j-350', name: 'Calvé Pindakaas 350 g', sizeText: '350 g' });
 const pindakaas650 = aListing({ store: 'dirk', storeListingId: 'd-650', name: 'Calvé Pindakaas', sizeText: '650 g' });
 
-async function importedApp(listings: SourceListing[]) {
+async function refreshedApp(listings: SourceListing[]) {
   const api = createTestApp({ listings });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
 describe('Match review queue', () => {
   it('queues a candidate Match that differs in Pack size, with the difference', async () => {
-    const api = await importedApp([pindakaas350, pindakaas650]);
+    const api = await refreshedApp([pindakaas350, pindakaas650]);
 
     const res = await api.get('/api/matches/review');
 
@@ -30,8 +30,8 @@ describe('Match review queue', () => {
     ]);
   });
 
-  it('confirming a pair makes it one Product, and it stays one after a later import', async () => {
-    const api = await importedApp([pindakaas350, pindakaas650]);
+  it('confirming a pair makes it one Product, and it stays one after a later refresh', async () => {
+    const api = await refreshedApp([pindakaas350, pindakaas650]);
     const [match] = (await api.get('/api/matches/review')).body.matches;
 
     const confirmed = await api.post(`/api/matches/${match.id}/confirm`);
@@ -42,13 +42,13 @@ describe('Match review queue', () => {
     expect((await api.get('/api/matches/review')).body).toEqual(expect.objectContaining({ total: 0, matches: [] }));
 
     api.clock.advanceDays(1);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     expect(await storesPerProduct(api)).toEqual([['dirk', 'jumbo']]);
     expect((await api.get('/api/matches/review')).body.total).toBe(0);
   });
 
-  it('rejecting a pair keeps the Products apart and never queues the pair again, even after later imports', async () => {
-    const api = await importedApp([pindakaas350, pindakaas650]);
+  it('rejecting a pair keeps the Products apart and never queues the pair again, even after later refreshes', async () => {
+    const api = await refreshedApp([pindakaas350, pindakaas650]);
     const [match] = (await api.get('/api/matches/review')).body.matches;
 
     const rejected = await api.post(`/api/matches/${match.id}/reject`);
@@ -58,12 +58,12 @@ describe('Match review queue', () => {
     expect((await api.get('/api/matches/review')).body.total).toBe(0);
 
     api.clock.advanceDays(1);
-    api.baseline.listings = [
+    api.range.listings = [
       { ...pindakaas350, priceCents: pindakaas350.priceCents + 10 },
       { ...pindakaas650, name: 'Calvé Pindakaas original' },
       aListing({ store: 'vomar', storeListingId: 'l-650', name: 'Calvé Pindakaas', sizeText: '650 g' }),
     ];
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const queue = (await api.get('/api/matches/review')).body.matches as Array<{
       listing: { id: number };
@@ -77,7 +77,7 @@ describe('Match review queue', () => {
   });
 
   it('answers each pair once: a decided Match cannot be decided again', async () => {
-    const api = await importedApp([pindakaas350, pindakaas650]);
+    const api = await refreshedApp([pindakaas350, pindakaas650]);
     const [match] = (await api.get('/api/matches/review')).body.matches;
     await api.post(`/api/matches/${match.id}/reject`);
 
@@ -87,16 +87,16 @@ describe('Match review queue', () => {
   });
 
   it('drops a pair once the candidate Product has a Listing at that Store, keeping one Listing per Store', async () => {
-    const api = await importedApp([pindakaas350, pindakaas650]);
+    const api = await refreshedApp([pindakaas350, pindakaas650]);
     const [match] = (await api.get('/api/matches/review')).body.matches;
 
     api.clock.advanceDays(1);
-    api.baseline.listings = [
+    api.range.listings = [
       pindakaas350,
       pindakaas650,
       aListing({ store: 'dirk', storeListingId: 'd-350', name: 'Calvé Pindakaas 350 g', sizeText: '350 g' }),
     ];
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     expect((await api.get('/api/matches/review')).body.total).toBe(0);
     expect((await api.post(`/api/matches/${match.id}/confirm`)).status).toBe(409);
@@ -104,7 +104,7 @@ describe('Match review queue', () => {
   });
 
   it('pages the queue with Matches for Products on the List first', async () => {
-    const api = await importedApp([
+    const api = await refreshedApp([
       pindakaas350,
       pindakaas650,
       aListing({ store: 'ah', storeListingId: 'ah-melk', name: 'Campina Halfvolle melk', sizeText: '1 l' }),
@@ -126,7 +126,7 @@ describe('Match review queue', () => {
 });
 
 /** The Stores of each Product group a search for the pindakaas finds. */
-async function storesPerProduct(api: Awaited<ReturnType<typeof importedApp>>) {
+async function storesPerProduct(api: Awaited<ReturnType<typeof refreshedApp>>) {
   const res = await api.get('/api/search?q=calve%20pindakaas');
   return (res.body.products as Array<{ listings: Array<{ store: { code: string } }> }>).map((g) =>
     g.listings.map((l) => l.store.code).sort(),

@@ -18,7 +18,7 @@ export interface UnitPrice {
   per: 'kg' | 'l' | 'piece';
 }
 
-/** Every unit spelling seen in the Baseline catalogue, lower-cased, to its base unit. */
+/** Every unit spelling seen in the Stores' size texts, lower-cased, to its base unit. */
 const UNITS = new Map<string, { unit: BaseUnit; factor: number }>();
 function spellings(names: string[], unit: BaseUnit, factor: number): void {
   for (const name of names) UNITS.set(name, { unit, factor });

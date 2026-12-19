@@ -46,7 +46,7 @@ describe("A Catalogue refresh of Dirk's", () => {
   it('checks a known Listing the sitemap leaves out by id, keeping its id, Product and Matches', async () => {
     const { connector } = fakeDirkRange();
     const api = createTestApp({ connectors: [connector], listings: [checkjebonKattenvoer, ahKattenvoer] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const at = async (code: string) => (await search(api, 'kattenvoer')).find((l) => l.store.code === code)!;
     await api.post('/api/matches/link', { listingId: (await at('ah')).id, otherListingId: (await at('dirk')).id });
     const linked = await at('dirk');
@@ -67,7 +67,7 @@ describe("A Catalogue refresh of Dirk's", () => {
   it('offers a known Listing no longer at Dirk only when Dirk does not sell it by id either', async () => {
     const { connector } = fakeDirkRange();
     const api = createTestApp({ connectors: [connector], listings: [checkjebonKattenvoer, checkjebonGone, ahKoek] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const dirkId = async (q: string) => (await search(api, q)).find((l) => l.store.code === 'dirk')!.id;
     const ahId = (await search(api, 'oude koek')).find((l) => l.store.code === 'ah')!.id;
     await api.post('/api/matches/link', { listingId: ahId, otherListingId: await dirkId('oude koek') });
@@ -90,7 +90,7 @@ describe("A Catalogue refresh of Dirk's", () => {
     // 60 known Listings, so that 1473 is in the second price request.
     const others = Array.from({ length: 60 }, (_, i) => aListing({ store: 'dirk', storeListingId: `${2000 + i}`, name: `Koek ${i}` }));
     const api = createTestApp({ connectors: [connector], listings: [...others, checkjebonKattenvoer] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const res = await api.post('/api/catalogue/refresh/dirk');
 
