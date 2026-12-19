@@ -23,7 +23,7 @@ The first four are what the endpoint needs. The User-Agent is ours and says so: 
 ## How much is asked
 
 - **Weekly Catalogue refresh**: the known Listings by sku, 20 per request, about 770 requests (15,443 Jumbo Listings from Checkjebon). Nothing is walked to find products, so new Jumbo products do not come in this way.
-- **A user's own search**: the GraphQL product search, first page only.
+- **A user's own search**: the GraphQL product search, first page only. Autocomplete asks it when the shopper pauses typing (#82), and keeps what it answers; this is how new Jumbo products come in. One request per pause, none for fewer than 3 characters, not again for the same text within 10 minutes, and none for an hour after a block.
 - **Daily**: the Offer fetch and the Price check ask about the Listings of the Products on the List; the health check is one search; the Offer folder is one `promotions` query, the one the website's aanbiedingen page is built from.
 
 ## What we still refuse

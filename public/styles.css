@@ -750,6 +750,11 @@ a.name {
   padding: 0.25rem 0.5rem;
 }
 
+/* A long word in the name must not widen the results: that would move the rows already shown. */
+.link-mark-row .product-link {
+  overflow-wrap: anywhere;
+}
+
 /*
  * Wider screens (tablet, desktop): the navigation goes back into the top bar with every page, and
  * rows put everything on one line.
