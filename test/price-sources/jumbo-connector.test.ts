@@ -62,13 +62,13 @@ describe('Jumbo Connector', () => {
     for (let i = 1; i < sent.length; i++) expect(sent[i]!.at - sent[i - 1]!.at).toBeGreaterThanOrEqual(1000);
   });
 
-  it("returns only the Listings asked for, ignores other Stores' refs and hand-entered ids, and asks nothing without refs", async () => {
+  it("returns only the Listings asked for, ignores other Stores' refs and ids that are not skus, and asks nothing without refs", async () => {
     const { connector, sent } = fakeJumbo();
 
     expect((await connector.fetchListings(jumboRefs('698702PAK'))).map((l) => l.storeListingId)).toEqual(['698702PAK']);
     sent.length = 0;
     expect(await connector.fetchListings([{ store: 'ah', storeListingId: 'wi3834' }])).toEqual([]);
-    expect(await connector.fetchListings(jumboRefs('hand:12'))).toEqual([]);
+    expect(await connector.fetchListings(jumboRefs('retired:12'))).toEqual([]);
     expect(await connector.fetchOffers()).toEqual([]);
     expect(await connector.fetchListings()).toEqual([]);
     expect(sent).toEqual([]);

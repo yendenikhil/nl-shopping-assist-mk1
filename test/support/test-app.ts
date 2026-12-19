@@ -9,6 +9,8 @@ import type { Connector, PriceSource, SourceListing } from '../../src/price-sour
 import { FakePriceSource } from './fake-price-source.ts';
 
 export interface TestAppOptions {
+  /** An existing database, e.g. one holding data from before a migration. A fresh one by default. */
+  db?: Database;
   /** Listings the fake Baseline catalogue serves. Ignored when `baseline` is given. */
   listings?: SourceListing[];
   /** Substitute a different Baseline catalogue source, e.g. Checkjebon over a recording. */
@@ -19,8 +21,6 @@ export interface TestAppOptions {
   now?: string;
   /** Shortens how long Validation waits for a Connector, to test one that hangs. */
   priceCheckTimeoutMs?: number;
-  /** An already migrated database, e.g. one holding data from before a migration. A fresh one by default. */
-  db?: Database;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
@@ -48,6 +48,8 @@ export function createTestApp(options: TestAppOptions = {}) {
   }
 
   return {
+    /** The app itself, for a request whose answer is not JSON (e.g. a route that does not exist). */
+    app,
     clock,
     /** The fake Baseline catalogue (only meaningful when `baseline` was not overridden). */
     baseline: fakeBaseline,

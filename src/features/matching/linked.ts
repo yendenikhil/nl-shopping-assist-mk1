@@ -36,14 +36,14 @@ export function linkedProducts(db: Database): LinkedProduct[] {
 
 /**
  * "Not the same": the Listing leaves its Product and becomes a Product of its own; the pair is
- * recorded as a rejected Match. CannotLinkError when it is alone on its Product or hand-entered.
+ * recorded as a rejected Match. CannotLinkError when it is alone on its Product.
  */
 export function unlinkListing(db: Database, listingId: number, now: Date): { productId: number; listings: Listing[] } {
   return transaction(db, () => {
     const listing = findListingById(db, listingId);
     if (!listing) throw new UnknownMatchError(`No Listing ${listingId}`);
-    if (listing.productId === null || listing.handEntered) {
-      throw new CannotLinkError('A Store brand item or hand-entered price is never matched to a Product');
+    if (listing.productId === null) {
+      throw new CannotLinkError('A Store brand item is never matched to a Product');
     }
     const oldProductId = listing.productId;
     if (findListingsOfProducts(db, [oldProductId]).length < 2) throw new CannotLinkError('It is not linked to another Listing');

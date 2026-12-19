@@ -51,7 +51,7 @@ export function autocomplete(db: Database, query: string, limit = CANDIDATE_LIMI
  * The picker behind "+ same item at another Store" (#61): Listings the Item's Product could be
  * linked to. Only Listings of a Product that sells at none of the Stores the Item's Product already
  * sells at (so not linked yet, not its own Store, and linking cannot clash), never a Store brand
- * item or a hand-entered price. Search order, at most CANDIDATE_LIMIT.
+ * item. Search order, at most CANDIDATE_LIMIT.
  */
 export function sameItemCandidates(db: Database, itemId: number, query: string, limit = CANDIDATE_LIMIT): Listing[] {
   const item = findItemOnList(db, itemId);
@@ -61,7 +61,7 @@ export function sameItemCandidates(db: Database, itemId: number, query: string, 
   const ownStores = new Set(findListingsOfProducts(db, [own.productId]).map((l) => l.store.code));
 
   const usable = searchListings(db, query, Number.POSITIVE_INFINITY).filter(
-    (l) => l.productId !== null && l.productId !== own.productId && !l.handEntered && !isStoreBrand(l.store.code, l.name),
+    (l) => l.productId !== null && l.productId !== own.productId && !isStoreBrand(l.store.code, l.name),
   );
   const storesOf = new Map<number, StoreCode[]>();
   for (const l of findListingsOfProducts(db, [...new Set(usable.map((l) => l.productId as number))])) {

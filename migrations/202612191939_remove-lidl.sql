@@ -13,18 +13,18 @@ WHERE store = 'lidl' AND trip_id IN (SELECT id FROM trips WHERE status != 'close
 -- Product, the latest seen. An Item on a Trip keeps it: the Trip shows the Item by that name.
 UPDATE items SET listing_id = (
   SELECT o.id FROM listings l JOIN listings o ON o.product_id = l.product_id
-  WHERE l.id = items.listing_id AND o.store != 'lidl' AND o.store_listing_id NOT LIKE 'hand:%'
+  WHERE l.id = items.listing_id AND o.store != 'lidl' AND o.store_listing_id NOT LIKE 'hand:%' AND o.store_listing_id NOT LIKE 'retired:%'
   ORDER BY o.updated_at DESC, o.price_cents, o.id LIMIT 1)
 WHERE kind = 'product'
   AND id NOT IN (SELECT item_id FROM trip_items)
   AND listing_id IN (
     SELECT l.id FROM listings l JOIN listings o ON o.product_id = l.product_id
-    WHERE l.store = 'lidl' AND o.store != 'lidl' AND o.store_listing_id NOT LIKE 'hand:%');
+    WHERE l.store = 'lidl' AND o.store != 'lidl' AND o.store_listing_id NOT LIKE 'hand:%' AND o.store_listing_id NOT LIKE 'retired:%');
 
 -- A fallback at Lidl moves the same way, or is cleared when no other Store sells it.
 UPDATE items SET fallback_listing_id = (
   SELECT o.id FROM listings l JOIN listings o ON o.product_id = l.product_id
-  WHERE l.id = items.fallback_listing_id AND o.store != 'lidl' AND o.store_listing_id NOT LIKE 'hand:%'
+  WHERE l.id = items.fallback_listing_id AND o.store != 'lidl' AND o.store_listing_id NOT LIKE 'hand:%' AND o.store_listing_id NOT LIKE 'retired:%'
     AND o.id != items.listing_id
   ORDER BY o.updated_at DESC, o.price_cents, o.id LIMIT 1)
 WHERE fallback_listing_id IN (SELECT id FROM listings WHERE store = 'lidl');
@@ -46,7 +46,8 @@ DELETE FROM matches
 WHERE listing_id IN (SELECT id FROM listings WHERE store = 'lidl')
    OR (product_id IN (SELECT product_id FROM listings WHERE store = 'lidl' AND product_id IS NOT NULL)
        AND product_id NOT IN (SELECT product_id FROM listings
-         WHERE store != 'lidl' AND store_listing_id NOT LIKE 'hand:%' AND product_id IS NOT NULL));
+         WHERE store != 'lidl' AND store_listing_id NOT LIKE 'hand:%' AND store_listing_id NOT LIKE 'retired:%'
+           AND product_id IS NOT NULL));
 
 DELETE FROM offers WHERE store = 'lidl' OR listing_id IN (SELECT id FROM listings WHERE store = 'lidl');
 DELETE FROM pushed_offers WHERE listing_id IN (SELECT id FROM listings WHERE store = 'lidl');
