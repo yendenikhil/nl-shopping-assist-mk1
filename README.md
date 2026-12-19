@@ -361,7 +361,7 @@ or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, creat
 
 ### Catalogue freshness
 
-`GET /api/catalogue/status`: `{ oldStores: [{ store: { code, name }, refreshedAt }] }` (`catalogue-freshness.ts`): the Stores whose last successful refresh is more than 8 days old (`OLD_AFTER_DAYS`), and those never refreshed (`refreshedAt: null`; Jumbo on a new install). Every page shows them in one line, "Prices may be old: Dirk (last refreshed 5 Dec)" (`public/banner.js`), which goes after the next successful refresh. It is separate from "Connector broken".
+`GET /api/catalogue/status`: `{ storesWithOldPrices: [{ store: { code, name }, refreshedAt }] }` (`catalogue-freshness.ts`): the Stores whose last successful refresh is more than 8 days old (`PRICES_OLD_AFTER_DAYS`), and those never refreshed (`refreshedAt: null`; Jumbo on a new install). Every page shows them in one line, "Prices may be old: Dirk (last refreshed 5 Dec)" (`public/banner.js`), which goes after the next successful refresh. It is separate from "Connector broken".
 
 A price is dated by when its Store last gave it (`listings.updated_at`), and is stale after 14 days (see Stale prices).
 

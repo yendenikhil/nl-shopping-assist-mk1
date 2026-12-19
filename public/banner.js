@@ -67,10 +67,10 @@ if (!document.querySelector('#broken-connectors')) {
 // One line naming the Stores whose prices may be old: not refreshed for over a week, or never.
 try {
   const res = await fetch('/api/catalogue/status');
-  const { oldStores } = await res.json();
+  const { storesWithOldPrices } = await res.json();
   const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  if (oldStores.length > 0) {
-    const named = oldStores.map(({ store, refreshedAt }) =>
+  if (storesWithOldPrices.length > 0) {
+    const named = storesWithOldPrices.map(({ store, refreshedAt }) =>
       refreshedAt ? `${store.name} (last refreshed ${day(refreshedAt)})` : store.name,
     );
     const warning = document.createElement('p');
