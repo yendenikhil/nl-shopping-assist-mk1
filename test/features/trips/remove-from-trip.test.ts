@@ -11,7 +11,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function aTrip(confirm: boolean) {
   const api: Api = createTestApp({ listings: [boter, melk] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const add = async (q: string) => {
     const [found] = (await api.get(`/api/search?q=${q}`)).body.results;
     return (await api.post('/api/list/items', { listingId: found.id })).body.id as number;

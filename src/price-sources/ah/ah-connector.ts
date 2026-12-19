@@ -1,5 +1,5 @@
 /**
- * The AH Connector (ADR-0001): Listings and national Bonus Offers from the AH mobile API
+ * The AH Connector (ADR-0007): Listings and national Bonus Offers from the AH mobile API
  * (api.ah.nl), with an anonymous token, so national prices only and never personal Bonus.
  * Reference: gwillem/appie-go. Endpoints and fields are in the README ("AH Connector").
  *

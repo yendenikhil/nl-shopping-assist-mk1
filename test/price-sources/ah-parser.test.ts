@@ -19,7 +19,7 @@ describe('AH parser: Listings', () => {
     });
   });
 
-  it('uses the same storeListingId as the Baseline catalogue (wi + webshopId), in input order', () => {
+  it('gives wi + webshopId as storeListingId, in input order', () => {
     expect(byIds.listings.map((l) => l.storeListingId)).toEqual([
       'wi3834',
       'wi127487',

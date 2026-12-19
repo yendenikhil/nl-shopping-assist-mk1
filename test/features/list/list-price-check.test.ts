@@ -6,7 +6,7 @@ import { createTestApp } from '../../support/test-app.ts';
 // The List's Price check (#68): "Check prices" on the List checks every Item's Listings, Picked or
 // not, on the Trip or not, and replans the unticked part of the open Trip from what it found.
 
-/** Goods only Jumbo sells, each at €1,00 in the catalogue imported on 8 December. */
+/** Goods only Jumbo sells, each at €1,00 in the Catalogue refreshed on 8 December. */
 function jumboGoods(count: number): SourceListing[] {
   return Array.from({ length: count }, (_, i) =>
     aListing({ store: 'jumbo', storeListingId: `${i + 1}PAK`, name: `Product ${String.fromCharCode(65 + i)}`, priceCents: 100 }),
@@ -21,7 +21,7 @@ type Api = ReturnType<typeof createTestApp>;
 /** A shopper with these goods on the List, in order, none of them Picked. */
 async function aShopperWith(goods: SourceListing[], connectors: FakeConnector[]): Promise<Api> {
   const api = createTestApp({ listings: goods, connectors });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   for (const listing of goods) {
     const found = (await api.get(`/api/search?q=${encodeURIComponent(listing.name)}`)).body.results as Array<{
       id: number;
@@ -91,7 +91,7 @@ describe('Check prices on the List', () => {
     const pinda = aListing({ store: 'jumbo', storeListingId: 'pinda-350', name: 'Calvé Pindakaas', priceCents: 339, sizeText: '350 g' });
     const jumbo = new FakeConnector('jumbo', [hagel, hagelXl, pinda]).inBatchesOf(1);
     const api = createTestApp({ listings: [hagel, hagelXl, pinda], connectors: [jumbo] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     for (const [query, size] of [['hagelslag', '400 g'], ['pindakaas', '350 g']]) {
       const found = (await api.get(`/api/search?q=${query}`)).body.results as Array<{ id: number; sizeText: string }>;
       await api.post('/api/list/items', { listingId: found.find((r) => r.sizeText === size)!.id });
@@ -167,7 +167,7 @@ async function aShopperOnATrip() {
   const ah = new FakeConnector('ah', [boterAh, melkAh, kaasAh]);
   const dirk = new FakeConnector('dirk', [boterDirk]);
   const api = createTestApp({ listings: [boterAh, boterDirk, melkAh, kaasAh], connectors: [ah, dirk] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   await api.patch('/api/settings', { storeCap: 2, moveThresholdCents: 0 });
   const ids: Record<string, number> = {};
   for (const query of ['botergoud', 'halfvolle melk', 'kaas belegen']) {

@@ -13,10 +13,10 @@ function aProductAt(name: string, sizeText: string, prices: Partial<Record<Store
   );
 }
 
-/** A fresh app with the catalogue imported. */
+/** A fresh app with a filled Catalogue. */
 async function aShopper(listings: SourceListing[]): Promise<Api> {
   const api = createTestApp({ listings });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 

@@ -17,7 +17,7 @@ const catalogue = [
 
 async function searchFor(query: string) {
   const api = createTestApp({ listings: catalogue });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const res = await api.get(`/api/search?q=${encodeURIComponent(query)}`);
   expect(res.status).toBe(200);
   return res.body.results as Array<{ store: { code: string }; name: string; priceCents: number }>;

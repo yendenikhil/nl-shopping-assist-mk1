@@ -10,7 +10,6 @@ import type { StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { matchUnmatchedListings } from '../matching/products.ts';
 import { attachFolderOffers } from '../offers/offer-folder.ts';
-import { forgetStoreFingerprint } from './catalogue-freshness.ts';
 import { countListings, listingRefsOfStore, upsertListing } from './listings.ts';
 import { forgetCataloguePriceHistory, recordPricePoint } from './price-history.ts';
 import {
@@ -26,8 +25,9 @@ import {
 const MIN_SHARE_OF_LAST = 0.8;
 
 /**
- * The Stores whose Baseline catalogue prices stood still for months. Kept, those would make real
- * prices look On Offer, so their first refresh drops that Price history. Jumbo's prices did change.
+ * The Stores whose prices stood still for months in Checkjebon's dataset, where the Catalogue came
+ * from before (ADR-0007). Kept, those would make real prices look On Offer, so their first refresh
+ * drops that Price history. Jumbo's prices did change.
  */
 const FROZEN_PRICE_STORES: readonly StoreCode[] = ['ah', 'dirk', 'vomar'];
 
@@ -150,13 +150,13 @@ function write(db: Database, store: StoreCode, listings: readonly SourceListing[
     if (first && FROZEN_PRICE_STORES.includes(store)) forgetCataloguePriceHistory(db, store);
     const before = countListings(db);
     for (const listing of listings) {
-      upsertListing(db, listing, seenAt, { refresh: true });
+      upsertListing(db, listing, seenAt);
       recordPricePoint(db, listing, seenAt);
     }
     const created = countListings(db) - before;
     matchUnmatchedListings(db, seenAt);
+    // Offer folders (#58): an Offer stored for a product the catalogue lacked attaches to its new Listing.
     attachFolderOffers(db);
-    forgetStoreFingerprint(db, store);
     recordRefreshSuccess(db, store, seenAt, listings.length);
     return { store, listings: listings.length, created, updated: listings.length - created };
   });

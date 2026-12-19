@@ -5,7 +5,7 @@
  * answer without data counts as a block (StoreBlockedError).
  *
  * Fields (recordings in test/recordings/jumbo-*.json):
- *   sku               the same id the Baseline catalogue has for Jumbo (`698702PAK`).
+ *   sku               Jumbo's product id, the storeListingId (`698702PAK`).
  *   price.price       the regular shelf price in euro cents → the Listing's price.
  *   price.promoPrice  the price of ONE item during a price promotion (25% korting, € korting),
  *                     null for multi-buys.

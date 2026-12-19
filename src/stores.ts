@@ -1,4 +1,4 @@
-/** The Stores in scope (GLOSSARY: Store). Codes match the Checkjebon store codes and the `stores` table. */
+/** The Stores in scope (GLOSSARY: Store). Codes match the `stores` table. */
 export const STORE_CODES = ['ah', 'jumbo', 'dirk', 'vomar'] as const;
 
 /**

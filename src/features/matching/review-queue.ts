@@ -1,5 +1,5 @@
 /**
- * The Match review queue (#15, ADR-0002). The import queues a 'pending' Match when its best
+ * The Match review queue (#15, ADR-0002). Matching queues a 'pending' Match when its best
  * candidate scored at least REVIEW_THRESHOLD but could not be linked automatically. The user
  * confirms or rejects each pair once; both decisions are remembered, and Matching never proposes
  * a rejected pair again.
@@ -134,7 +134,7 @@ export interface LinkedProduct {
 /**
  * "Same item" (#40): the shopper says two Listings are one Product, e.g. from search. The other
  * Listing's Product joins this Listing's Product with all its Listings, and the pair is recorded as
- * a confirmed Match, so later imports keep it. A Product has at most one Listing per Store, so two
+ * a confirmed Match, so later refreshes keep it. A Product has at most one Listing per Store, so two
  * Products that both sell at a Store cannot be linked (CannotLinkError).
  */
 export function linkListings(db: Database, listingId: number, otherListingId: number, now: Date): LinkedProduct {

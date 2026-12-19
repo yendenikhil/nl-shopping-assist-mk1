@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceListing } from '../../../src/price-sources/price-source.ts';
-import { aListing } from '../../support/fake-price-source.ts';
+import { aListing, dropping } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
 const boter = aListing({ store: 'dirk', name: 'Campina Botergoud gezouten', priceCents: 355, sizeText: '250 g' });
@@ -8,12 +8,12 @@ const melk = aListing({ store: 'ah', name: 'Campina Halfvolle melk', priceCents:
 
 type Api = ReturnType<typeof createTestApp>;
 
-/** A fresh app with the catalogue imported. */
+/** A fresh app with a filled Catalogue. */
 const hagel = aListing({ store: 'ah', name: 'De Ruijter Hagelslag puur', priceCents: 289, sizeText: '390 g' });
 
 async function aShopper(listings: SourceListing[] = [boter, melk, hagel]): Promise<Api> {
   const api = createTestApp({ listings });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -74,22 +74,12 @@ describe('Validation', () => {
     await addToList(api, 'halfvolle');
 
     api.clock.advanceDays(1);
-    api.baseline.listings = [melk];
-    await api.post('/api/catalogue/import');
+    api.range.listings = dropping([boter, melk, hagel], boter, hagel);
+    await api.refreshCatalogue();
     const res = await api.post('/api/trips');
 
     expect(res.body.notMatched).toEqual([{ itemId: boterId, name: 'Campina Botergoud gezouten', quantity: 2, reason: 'no_listing', soldAt: [] }]);
     expect(res.body.items.map((i: { name: string }) => i.name)).toEqual(['Campina Halfvolle melk']);
-  });
-
-  it('still validates on the last known prices when the price sources are unreachable', async () => {
-    const api = await aShopper();
-    await addToList(api, 'botergoud');
-    api.baseline.failWith = new Error('connection refused');
-
-    const res = await api.post('/api/trips');
-    expect(res.status).toBe(201);
-    expect(res.body.items[0].best).toMatchObject({ priceCents: 355 });
   });
 
   it('adds to an earlier draft when the List is validated again, it does not replace it', async () => {
@@ -134,8 +124,8 @@ describe('Validation of Store brand items and fallback Products', () => {
     const api = await aShopper([boter, ahMelk]);
     const itemId = await addToList(api, 'ah biologisch');
     api.clock.advanceDays(1);
-    api.baseline.listings = [boter];
-    await api.post('/api/catalogue/import');
+    api.range.listings = dropping([boter, ahMelk], ahMelk);
+    await api.refreshCatalogue();
 
     const res = await api.post('/api/trips');
     expect(res.body.notMatched).toEqual([expect.objectContaining({ itemId })]);
@@ -153,8 +143,8 @@ describe('Validation of Store brand items and fallback Products', () => {
     expect(withChosen.body.items[0].best).toMatchObject({ product: 'chosen', store: { code: 'dirk', name: 'Dirk' } });
 
     api.clock.advanceDays(1);
-    api.baseline.listings = [boterLiter];
-    await api.post('/api/catalogue/import');
+    api.range.listings = dropping([boter, boterLiter], boter);
+    await api.refreshCatalogue();
     const res = await api.get('/api/trips/latest'); // the open draft follows the catalogue
 
     expect(res.body.notMatched).toEqual([]);
@@ -176,8 +166,8 @@ describe('Validation of Store brand items and fallback Products', () => {
     await api.patch(`/api/list/items/${itemId}`, { fallbackListingId: fallbackId });
 
     api.clock.advanceDays(1);
-    api.baseline.listings = [melk];
-    await api.post('/api/catalogue/import');
+    api.range.listings = dropping([boter, boterLiter, melk], boter, boterLiter);
+    await api.refreshCatalogue();
     const res = await api.post('/api/trips');
 
     expect(res.body.notMatched).toEqual([{ itemId, name: 'Campina Botergoud gezouten', quantity: 1, reason: 'no_listing', soldAt: [] }]);
@@ -278,8 +268,8 @@ describe('Confirming a Trip', () => {
     await api.post(`/api/trips/${draft.body.id}/confirm`);
 
     api.clock.advanceDays(1);
-    api.baseline.listings = [{ ...boter, priceCents: 399 }];
-    await api.post('/api/catalogue/import');
+    api.range.listings = [{ ...boter, priceCents: 399 }];
+    await api.refreshCatalogue();
 
     const shown = await api.get(`/api/trips/${draft.body.id}`);
     expect(shown.body.storeLists[0].items[0].option).toMatchObject({ priceCents: 355, effectivePriceCents: 355 });
@@ -290,8 +280,8 @@ describe('Confirming a Trip', () => {
     const boterId = await addToList(api, 'botergoud');
     await addToList(api, 'halfvolle');
     api.clock.advanceDays(1);
-    api.baseline.listings = [melk];
-    await api.post('/api/catalogue/import');
+    api.range.listings = dropping([boter, melk, hagel], boter, hagel);
+    await api.refreshCatalogue();
     const draft = await api.post('/api/trips');
 
     const res = await api.post(`/api/trips/${draft.body.id}/confirm`);

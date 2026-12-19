@@ -7,10 +7,10 @@ const catalogue = [
   aListing({ store: 'ah', name: 'Campina Halfvolle melk', priceCents: 149, sizeText: '1 l' }),
 ];
 
-/** A fresh app with the catalogue imported. */
+/** A fresh app with a filled Catalogue. */
 async function aShopper() {
   const api = createTestApp({ listings: catalogue });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -135,7 +135,7 @@ describe('Running List', () => {
 
     async function withVariants() {
       const api = createTestApp({ listings: variants });
-      await api.post('/api/catalogue/import');
+      await api.refreshCatalogue();
       const results = (await api.get('/api/search?q=halfvolle%20melk')).body.results as Array<{
         id: number;
         name: string;

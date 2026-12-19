@@ -33,7 +33,7 @@ export function recordPricePoint(db: Database, listing: SourceListing, seenAt: D
 
 /**
  * Deletes the Price history of the Store's Listings, except those a Connector has ever fetched
- * live: what is left to them came from the Baseline catalogue. Cannot be undone.
+ * live: what is left to them came from Checkjebon's dataset. Cannot be undone.
  */
 export function forgetCataloguePriceHistory(db: Database, store: StoreCode): void {
   db.prepare('DELETE FROM price_history WHERE listing_id IN (SELECT id FROM listings WHERE store = ? AND live_at IS NULL)').run(store);

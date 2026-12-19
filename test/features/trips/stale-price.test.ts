@@ -4,10 +4,10 @@ import { createTestApp } from '../../support/test-app.ts';
 
 const boter = aListing({ store: 'dirk', name: 'Campina Botergoud gezouten', priceCents: 355, sizeText: '250 g' });
 
-/** Botergoud is imported and on the List. */
+/** Botergoud is in the Catalogue and on the List. */
 async function withBoterOnList() {
   const api = createTestApp({ listings: [boter] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const [hit] = (await api.get('/api/search?q=botergoud')).body.results;
   await api.post('/api/list/items', { listingId: hit.id });
   return { api, listingId: hit.id as number };

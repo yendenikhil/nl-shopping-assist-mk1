@@ -10,10 +10,10 @@ const hagelslag = aListing({ store: 'ah', storeListingId: 'wi3', name: 'Venco Ha
 
 type Api = ReturnType<typeof createTestApp>;
 
-/** A fresh app with the catalogue imported on 8 December. */
+/** A fresh app with the Catalogue refreshed on 8 December. */
 async function aShopper(connectors: Connector[], options: TestAppOptions = {}): Promise<Api> {
   const api = createTestApp({ listings: [ahBoter, dirkBoter, melk, hagelslag], connectors, ...options });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -50,7 +50,7 @@ describe('The Price check on Validation', () => {
       [anOffer(ahBoter500, { mechanism: { kind: 'straight_price', priceCents: 450 } })],
     );
     const api = createTestApp({ listings: [ahBoter, ahBoter500], connectors: [ah] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await addToList(api, 'roomboter');
 
     const res = await api.post('/api/trips');

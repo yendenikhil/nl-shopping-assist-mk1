@@ -10,7 +10,7 @@ const catalogue = [
 
 async function aShopper() {
   const api = createTestApp({ listings: catalogue });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -70,7 +70,7 @@ describe('Autocomplete', () => {
     const api = createTestApp({
       listings: [...catalogue, aListing({ store: 'dirk', name: 'Campina Botergoud gezouten', sizeText: '250 g' })],
     });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.post('/api/list/items', { listingId: await listingNamed(api, 'Campina Botergoud gezouten') });
 
     const suggestions = await autocomplete(api, 'halfvolle');
@@ -89,7 +89,7 @@ describe('Autocomplete', () => {
 
     it('offers the top few candidate Products across brands', async () => {
       const api = createTestApp({ listings: [...others, ...bioMilks] });
-      await api.post('/api/catalogue/import');
+      await api.refreshCatalogue();
 
       const suggestions = await autocomplete(api, 'melk bio');
       expect(suggestions).toHaveLength(8);
@@ -98,7 +98,7 @@ describe('Autocomplete', () => {
 
     it('adds the exact variant the shopper picks', async () => {
       const api = createTestApp({ listings: [...others, ...bioMilks] });
-      await api.post('/api/catalogue/import');
+      await api.refreshCatalogue();
 
       const picked = (await autocomplete(api, 'melk bio')).find((s) => s.name === 'Arla Biologische halfvolle melk');
       await api.post('/api/list/items', { listingId: picked?.id });
@@ -118,7 +118,7 @@ describe('Autocomplete', () => {
 
     it('offers one candidate per Product, with the Product\'s price at every Store', async () => {
       const api = createTestApp({ listings: nine });
-      await api.post('/api/catalogue/import');
+      await api.refreshCatalogue();
 
       const candidates = await autocomplete(api, 'halfvolle melk');
 
@@ -133,7 +133,7 @@ describe('Autocomplete', () => {
 
     it('counts a Product as added before when any of its Listings was added', async () => {
       const api = createTestApp({ listings: nine });
-      await api.post('/api/catalogue/import');
+      await api.refreshCatalogue();
       const [first] = (await api.get('/api/search?q=merk3')).body.results as Array<{ id: number; store: { code: string } }>;
       const ahListing = (await api.get('/api/search?q=merk3')).body.results.find((r: { store: { code: string } }) => r.store.code === 'ah');
       await api.post('/api/list/items', { listingId: ahListing.id });

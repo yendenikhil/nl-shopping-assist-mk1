@@ -1,6 +1,6 @@
 /**
  * The record of the Catalogue refreshes, per Store: every attempt, with what it brought or why it
- * failed. Apart from catalogue-refresh.ts so that "sold now" and the Baseline import can read it
+ * failed. Apart from catalogue-refresh.ts so that "sold now" and the freshness status can read it
  * without an import cycle.
  */
 import type { Database } from '../../db/database.ts';

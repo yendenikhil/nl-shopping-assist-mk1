@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { aListing } from '../../support/fake-price-source.ts';
+import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
 const butter = (priceCents: number) =>
   aListing({ store: 'dirk', storeListingId: '1341', name: 'Campina Botergoud gezouten', priceCents });
 
-/** Imports the Baseline catalogue, then returns the Price history of the one Listing found by `query`. */
+/** The Price history of the one Listing found by `query`. */
 async function priceHistoryOf(api: ReturnType<typeof createTestApp>, query: string) {
   const search = await api.get(`/api/search?q=${encodeURIComponent(query)}`);
   const [listing] = search.body.results;
   return api.get(`/api/listings/${listing.id}/price-history`);
 }
 
-describe('Price history from the Baseline catalogue import', () => {
-  it('records one Price history point per import day', async () => {
+describe('Price history from the Catalogue refresh', () => {
+  it('records one Price history point per refresh day', async () => {
     const api = createTestApp({ now: '2026-12-08T06:30:00Z', listings: [butter(355)] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     api.clock.advanceDays(1);
-    api.baseline.listings = [butter(329)];
-    await api.post('/api/catalogue/import');
+    api.range.listings = [butter(329)];
+    await api.refreshCatalogue();
 
     const res = await priceHistoryOf(api, 'botergoud');
     expect(res.status).toBe(200);
@@ -29,12 +29,12 @@ describe('Price history from the Baseline catalogue import', () => {
     ]);
   });
 
-  it('keeps one point when the import runs twice on the same day', async () => {
+  it('keeps one point when a Store is refreshed twice on the same day', async () => {
     const api = createTestApp({ now: '2026-12-08T06:30:00Z', listings: [butter(355)] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     api.clock.set('2026-12-08T21:00:00Z'); // 22:00 in Amsterdam, still the same day
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const res = await priceHistoryOf(api, 'botergoud');
     expect(res.body.points).toEqual([{ date: '2026-12-08', priceCents: 355 }]);
@@ -42,22 +42,23 @@ describe('Price history from the Baseline catalogue import', () => {
 
   it('counts the day in Amsterdam, not UTC', async () => {
     const api = createTestApp({ now: '2026-12-08T22:30:00Z', listings: [butter(355)] }); // 23:30 in Amsterdam
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     api.clock.set('2026-12-08T23:30:00Z'); // 00:30 on the 9th in Amsterdam
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const res = await priceHistoryOf(api, 'botergoud');
     expect(res.body.points.map((p: { date: string }) => p.date)).toEqual(['2026-12-08', '2026-12-09']);
   });
 
-  it('adds no point and keeps the last price when the download fails', async () => {
-    const api = createTestApp({ now: '2026-12-08T06:30:00Z', listings: [butter(355)] });
-    await api.post('/api/catalogue/import');
+  it('adds no point and keeps the last price when the refresh fails', async () => {
+    const dirk = new FakeConnector('dirk').serveRange([butter(355)]);
+    const api = createTestApp({ now: '2026-12-08T06:30:00Z', connectors: [dirk] });
+    await api.post('/api/catalogue/refresh/dirk');
 
     api.clock.advanceDays(1);
-    api.baseline.failWith = new Error('network down');
-    const failed = await api.post('/api/catalogue/import');
+    dirk.failWith = new Error('network down');
+    const failed = await api.post('/api/catalogue/refresh/dirk');
 
     expect(failed.status).toBe(502);
     const res = await priceHistoryOf(api, 'botergoud');

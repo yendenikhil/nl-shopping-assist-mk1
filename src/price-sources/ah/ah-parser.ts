@@ -98,7 +98,7 @@ export function parseAhCategoryPage(json: string): AhCategoryPage {
   };
 }
 
-/** `wi` + webshopId, the same id the Baseline catalogue derives from AH product URLs. */
+/** `wi` + webshopId, as in AH's product URLs. */
 export function ahStoreListingId(webshopId: number): string {
   return `wi${webshopId}`;
 }

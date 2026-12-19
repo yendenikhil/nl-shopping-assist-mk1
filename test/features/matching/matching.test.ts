@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceListing } from '../../../src/price-sources/price-source.ts';
-import { CheckjebonPriceSource } from '../../../src/price-sources/checkjebon/checkjebon-price-source.ts';
 import { aListing } from '../../support/fake-price-source.ts';
 import { readRecording } from '../../support/recordings.ts';
 import { createTestApp } from '../../support/test-app.ts';
@@ -11,10 +10,10 @@ interface ProductGroup {
   listings: Array<{ store: { code: string }; name: string; productId: number | null }>;
 }
 
-/** Imports the Listings, searches, and returns the search's Product groups. */
+/** Fills the Catalogue with the Listings, searches, and returns the search's Product groups. */
 async function productsFor(listings: SourceListing[], query: string) {
   const api = createTestApp({ listings });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const res = await api.get(`/api/search?q=${encodeURIComponent(query)}`);
   expect(res.status).toBe(200);
   return res.body.products as ProductGroup[];
@@ -138,7 +137,7 @@ describe('Matching the same Product across Stores', () => {
         aListing({ store: 'jumbo', name: jumboName, sizeText: '450 g' }),
       ],
     });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     const groups = (await api.get(`/api/search?q=${ahName.split(" ")[0]}`)).body.products as ProductGroup[];
     expect(storesPerProduct(groups)).toEqual([['ah'], ['jumbo']]);
@@ -213,12 +212,10 @@ describe('Matching the same Product across Stores', () => {
   });
 });
 
-describe('Matching the recorded Baseline catalogue', () => {
+describe('Matching a recorded Catalogue', () => {
   async function searchRecorded(query: string) {
-    const api = createTestApp({
-      baseline: new CheckjebonPriceSource({ download: async () => readRecording('checkjebon-sample.json') }),
-    });
-    await api.post('/api/catalogue/import');
+    const api = createTestApp({ listings: JSON.parse(readRecording('catalogue-sample.json')) as SourceListing[] });
+    await api.refreshCatalogue();
     return (await api.get(`/api/search?q=${encodeURIComponent(query)}`)).body.products as ProductGroup[];
   }
 
@@ -261,28 +258,28 @@ describe('Search grouped by Product', () => {
     ]);
   });
 
-  it('keeps Matches when the catalogue is imported again', async () => {
+  it('keeps Matches when the Catalogue is refreshed again', async () => {
     const api = createTestApp({
       listings: [
         aListing({ store: 'ah', name: 'Campina Roomboter gezouten 250g', sizeText: '250 g' }),
         aListing({ store: 'jumbo', name: 'Campina gezouten roomboter 250 gram' }),
       ],
     });
-    await api.post('/api/catalogue/import');
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
+    await api.refreshCatalogue();
 
     const res = await api.get('/api/search?q=campina%20roomboter');
 
     expect(storesPerProduct(res.body.products)).toEqual([['ah', 'jumbo']]);
   });
 
-  it('links a Listing that appears in a later import to the existing Product', async () => {
+  it('links a Listing that appears in a later refresh to the existing Product', async () => {
     const api = createTestApp({
       listings: [aListing({ store: 'ah', name: 'Campina Roomboter gezouten 250g', sizeText: '250 g' })],
     });
-    await api.post('/api/catalogue/import');
-    api.baseline.listings.push(aListing({ store: 'jumbo', name: 'Campina gezouten roomboter 250 gram' }));
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
+    api.range.listings.push(aListing({ store: 'jumbo', name: 'Campina gezouten roomboter 250 gram' }));
+    await api.refreshCatalogue();
 
     const res = await api.get('/api/search?q=campina%20roomboter');
 

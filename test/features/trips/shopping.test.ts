@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceListing } from '../../../src/price-sources/price-source.ts';
-import { aListing } from '../../support/fake-price-source.ts';
+import { aListing, dropping } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
 const boter = aListing({ store: 'dirk', name: 'Campina Botergoud gezouten', priceCents: 355, sizeText: '250 g' });
@@ -10,7 +10,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function aShopper(listings: SourceListing[] = [boter, melk]): Promise<Api> {
   const api = createTestApp({ listings });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -101,8 +101,8 @@ describe('Ticking off a Store list', () => {
     const boterId = await addToList(api, 'botergoud');
     await addToList(api, 'halfvolle');
     api.clock.advanceDays(1);
-    api.baseline.listings = [melk];
-    await api.post('/api/catalogue/import');
+    api.range.listings = dropping([boter, melk], boter);
+    await api.refreshCatalogue();
     const tripId = await aConfirmedTrip(api);
 
     expect((await api.patch(`/api/trips/${tripId}/items/${boterId}`, { ticked: true })).status).toBe(404);
@@ -144,8 +144,8 @@ describe('Closing a Trip', () => {
     const boterId = await addToList(api, 'botergoud');
     const melkId = await addToList(api, 'halfvolle');
     api.clock.advanceDays(1);
-    api.baseline.listings = [melk];
-    await api.post('/api/catalogue/import');
+    api.range.listings = dropping([boter, melk], boter);
+    await api.refreshCatalogue();
     const tripId = await aConfirmedTrip(api);
     await api.patch(`/api/trips/${tripId}/items/${melkId}`, { ticked: true });
 

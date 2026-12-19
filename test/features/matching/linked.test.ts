@@ -14,7 +14,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function anApp(): Promise<Api> {
   const api = createTestApp({ listings: [ah, jumbo, hagelAh, hagelDirk] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -64,7 +64,7 @@ describe('Linked tab data', () => {
         aListing({ store: 'jumbo', storeListingId: 'j1', name: 'Calvé Pindakaas', sizeText: '650 g' }),
       ],
     });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const a = await idOf(api, 'pindakaas', 'ah');
     const j = await idOf(api, 'pindakaas', 'jumbo');
     await api.post('/api/matches/link', { listingId: a, otherListingId: j });
@@ -102,13 +102,13 @@ describe('Not the same', () => {
     expect(stores(search)).toEqual(expect.arrayContaining([['ah'], ['jumbo']]));
   });
 
-  it('is never linked again by the next import', async () => {
+  it('is never linked again by the next refresh', async () => {
     const api = await anApp();
     await api.post('/api/list/items', { listingId: await idOf(api, 'botergoud', 'ah') });
     await api.post('/api/matches/unlink', { listingId: await idOf(api, 'botergoud', 'jumbo') });
 
     api.clock.advanceDays(1);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     expect((await api.get('/api/matches/linked')).body).toEqual({ products: [] });
     expect((await api.get('/api/matches/review')).body.total).toBe(0);
@@ -123,7 +123,7 @@ describe('Not the same', () => {
 
     expect((await api.get('/api/matches/linked')).body).toEqual({ products: [] });
     api.clock.advanceDays(1);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     expect((await api.get('/api/matches/linked')).body).toEqual({ products: [] });
   });
 

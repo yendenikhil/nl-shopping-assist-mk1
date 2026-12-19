@@ -1,5 +1,5 @@
 /**
- * The Jumbo Connector (ADR-0001, ADR-0006): Listings and Offers from the GraphQL API behind
+ * The Jumbo Connector (ADR-0006, ADR-0007): Listings and Offers from the GraphQL API behind
  * www.jumbo.com. The Jumbo mobile API no longer exists, so this sends the website's own client
  * headers (ADR-0006 lists exactly which, and what we still refuse).
  *
