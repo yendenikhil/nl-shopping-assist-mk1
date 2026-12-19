@@ -68,11 +68,11 @@ INSERT INTO broken_connectors (store, broken_since, error) VALUES ('lidl', '${SE
 INSERT INTO settings (key, value) VALUES ('homeBranches', '{"lidl":"Sierplein","ah":"Gelderlandplein"}'), ('storeCap', '5');
 `;
 
-function migratedDatabase(): DatabaseSync {
+function migratedDatabase(seed = SEED): DatabaseSync {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   apply(db, migrationFiles.filter((file) => file < REMOVAL));
-  db.exec(SEED);
+  db.exec(seed);
   apply(db, migrationFiles.filter((file) => file >= REMOVAL));
   return db;
 }
@@ -180,5 +180,43 @@ describe('removing Lidl from a database that used it', () => {
     expect(res.body.items).toEqual([expect.objectContaining({ itemId: 1, best: expect.objectContaining({ listingId: 1 }) })]);
     expect(res.body.notMatched).toEqual([expect.objectContaining({ itemId: 6, reason: 'no_listing' })]);
     expect(ah.requestedRefs.flat().every((ref) => ref.store === 'ah')).toBe(true);
+  });
+});
+
+/**
+ * Items on the List with a hand-entered price (#73) for a Product Lidl also sold. A closed Trip
+ * bought the Lidl Listings, so they outlive the Lidl removal, and they are the latest seen.
+ */
+const HAND_ENTERED_SEED = `
+INSERT INTO products (id, brand, good_key, created_at) VALUES (1,'hero','a','x'), (2,'venz','b','x');
+INSERT INTO listings (id, store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, product_id) VALUES
+  (1, 'lidl',  'l1',     'Hero Jam',       189, '340 g', 'https://lidl/1', 'hero jam',       '${SEEN}', 1),
+  (2, 'vomar', 'hand:1', 'Hero Jam',       199, '340 g', '',               'hero jam',       '${SEEN}', 1),
+  (3, 'lidl',  'l3',     'Venz Hagelslag', 179, '400 g', 'https://lidl/3', 'venz hagelslag', '${SEEN}', 2),
+  (4, 'vomar', 'hand:2', 'Venz Hagelslag', 189, '400 g', '',               'venz hagelslag', '${SEEN}', 2),
+  (5, 'ah',    'a5',     'Venz Hagelslag', 219, '400 g', 'https://ah/5',   'venz hagelslag', '2026-12-01T06:00:00.000Z', 2);
+INSERT INTO items (id, kind, listing_id, fallback_listing_id, quantity, picked, added_at, removed_at) VALUES
+  (1, 'product', 1, NULL, 1, 0, '2026-12-01T00:00:00Z', '2026-12-01T12:00:00Z'),
+  (2, 'product', 3, NULL, 1, 0, '2026-12-01T00:00:01Z', '2026-12-01T12:00:00Z'),
+  (3, 'product', 2, NULL, 1, 0, '2026-12-02T00:00:00Z', NULL),
+  (4, 'product', 4, 2,    1, 0, '2026-12-02T00:00:01Z', NULL);
+INSERT INTO trips (id, status, created_at, confirmed_at, closed_at) VALUES
+  (1, 'closed', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z', '2026-12-01T12:00:00Z');
+INSERT INTO trip_items (trip_id, item_id, quantity, list_quantity, listing_id, store, product, reason, price_cents, effective_price_cents, ticked_at) VALUES
+  (1, 1, 1, 1, 1, 'lidl', 'chosen', 'cheapest', 189, 189, '2026-12-01T11:00:00Z'),
+  (1, 2, 1, 1, 3, 'lidl', 'chosen', 'cheapest', 179, 179, '2026-12-01T11:00:00Z');
+`;
+
+describe('removing Lidl, then hand-entered prices', () => {
+  it('never moves a List Item or its fallback onto a Lidl Listing kept for a past Trip', async () => {
+    const api = createTestApp({ db: migratedDatabase(HAND_ENTERED_SEED) });
+
+    const { body } = await api.get('/api/list');
+
+    const items = new Map(body.items.map((item: { id: number }) => [item.id, item]));
+    // Only Lidl really sold the Product: the Item keeps the retired Listing, as with no real one.
+    expect(items.get(3)).toMatchObject({ product: { listingId: 2, store: { code: 'vomar' } }, comparison: null });
+    // AH still sells it, though Lidl's was seen later. The fallback keeps its retired Listing.
+    expect(items.get(4)).toMatchObject({ product: { listingId: 5, store: { code: 'ah' } }, fallback: { listingId: 2 } });
   });
 });
