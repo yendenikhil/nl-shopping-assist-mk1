@@ -857,9 +857,7 @@ export function replanTrip(db: Database, now: Date, tripId: number, options: Ext
   if (toPlan.length === 0 && removed.length === 0) return trip;
 
   transaction(db, () => {
-    for (const row of removed) {
-      db.prepare('DELETE FROM trip_items WHERE trip_id = ? AND item_id = ?').run(tripId, row.item_id);
-    }
+    for (const row of removed) leaveTrip(db, tripId, row.item_id);
     const unfreeze = db.prepare(
       `UPDATE trip_items SET quantity = ?, list_quantity = ?, listing_id = NULL, store = NULL, product = NULL,
          reason = NULL, price_cents = NULL, effective_price_cents = NULL, offer = NULL, price_from = NULL
@@ -959,7 +957,18 @@ export async function syncQuantityToOpenTrip(deps: AppDeps, itemId: number): Pro
 export function dropFromOpenTrip(db: Database, itemId: number): void {
   const tripId = openTripId(db);
   if (tripId === undefined) return;
-  db.prepare('DELETE FROM trip_items WHERE trip_id = ? AND item_id = ? AND ticked_at IS NULL').run(tripId, itemId);
+  const ticked = db.prepare('SELECT 1 FROM trip_items WHERE trip_id = ? AND item_id = ? AND ticked_at IS NOT NULL').get(tripId, itemId);
+  if (!ticked) leaveTrip(db, tripId, itemId);
+}
+
+/**
+ * Takes an Item off a Trip with what was decided for it there (accepted suggestions, rejected
+ * options), so the Item comes back fresh if it is validated onto the Trip again.
+ */
+export function leaveTrip(db: Database, tripId: number, itemId: number): void {
+  db.prepare('DELETE FROM trip_items WHERE trip_id = ? AND item_id = ?').run(tripId, itemId);
+  db.prepare('DELETE FROM trip_accepted_suggestions WHERE trip_id = ? AND item_id = ?').run(tripId, itemId);
+  db.prepare('DELETE FROM trip_rejected_options WHERE trip_id = ? AND item_id = ?').run(tripId, itemId);
 }
 
 /** How many of these Items are on the open Trip unticked, so would leave it if removed from the List. */

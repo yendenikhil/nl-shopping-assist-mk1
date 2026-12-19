@@ -238,3 +238,53 @@ describe('Deciding on a multi-buy Offer suggestion', () => {
     expect((await validate(api)).items[0].suggestions).toMatchObject([{ kind: 'multibuy', quantity: 2 }]);
   });
 });
+
+describe('An Item taken off the Trip and validated again', () => {
+  const offer = anOffer(blueBand, { mechanism: onePlusOne, description: '1+1 gratis' });
+
+  /** Accepts the 1+1 for the Item, then takes the Item off the Trip with `takeOff`. */
+  async function acceptedThenTakenOff(takeOff: (api: Api, tripId: number, itemId: number) => Promise<unknown>) {
+    const { api, itemId } = await aShopper([blueBand], [offer]);
+    const trip = await validate(api);
+    await api.post(`/api/trips/${trip.id}/items/${itemId}/suggestions/multibuy-2/accept`);
+    await takeOff(api, trip.id, itemId);
+    return { api, tripId: trip.id as number, itemId };
+  }
+
+  it('comes back without what was decided for it on the Trip, so its suggestion can be taken again', async () => {
+    const { api, tripId, itemId } = await acceptedThenTakenOff((api, tripId, itemId) =>
+      api.delete(`/api/trips/${tripId}/items/${itemId}`),
+    );
+    await api.patch(`/api/list/items/${itemId}`, { picked: true });
+
+    const again = (await api.post('/api/trips')).body;
+    expect(again.items[0]).toMatchObject({ itemId, quantity: 1, acceptedSuggestions: [] });
+    expect(again.items[0].suggestions).toMatchObject([{ id: 'multibuy-2' }]);
+
+    const res = await api.post(`/api/trips/${tripId}/items/${itemId}/suggestions/multibuy-2/accept`);
+    expect(res.status).toBe(200);
+    expect(res.body.items[0]).toMatchObject({ quantity: 2, acceptedSuggestions: ['multibuy-2'] });
+  });
+
+  it('forgets an option rejected for it on the Trip', async () => {
+    const { api, itemId } = await aShopper([blueBand], [offer]);
+    const trip = await validate(api);
+    await api.post(`/api/trips/${trip.id}/items/${itemId}/rejections`, { listingId: trip.items[0].best.listingId });
+    await api.delete(`/api/trips/${trip.id}/items/${itemId}`);
+    await api.patch(`/api/list/items/${itemId}`, { picked: true });
+
+    const again = (await api.post('/api/trips')).body;
+    expect(again.rejectedOptions).toEqual([]);
+    expect(again.items.map((i: { itemId: number }) => i.itemId)).toEqual([itemId]);
+  });
+
+  it('comes back fresh after being removed from the List and listed again', async () => {
+    const { api, tripId } = await acceptedThenTakenOff((api, _tripId, itemId) => api.delete(`/api/list/items/${itemId}`));
+    const itemId = await add(api, blueBand);
+
+    const again = (await api.post('/api/trips')).body;
+    expect(again.items[0]).toMatchObject({ itemId, quantity: 1, acceptedSuggestions: [] });
+    const res = await api.post(`/api/trips/${tripId}/items/${itemId}/suggestions/multibuy-2/accept`);
+    expect(res.status).toBe(200);
+  });
+});
