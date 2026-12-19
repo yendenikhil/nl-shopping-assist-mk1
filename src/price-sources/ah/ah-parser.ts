@@ -44,6 +44,8 @@ interface AhProduct {
 export interface AhParsed {
   listings: SourceListing[];
   offers: SourceOffer[];
+  /** The products AH sells but gives no price for, by storeListingId: they are no Listings. */
+  unpriced: string[];
 }
 
 export interface AhParseOptions {
@@ -74,7 +76,20 @@ function toParsed(products: readonly AhProduct[], options: AhParseOptions = {}):
     const offer = toOffer(product, listing);
     if (offer) offers.push(offer);
   }
-  return { listings, offers };
+  return { listings, offers, unpriced: unpricedIds(products) };
+}
+
+function unpricedIds(products: readonly AhProduct[]): string[] {
+  return products.flatMap((p) => (isSold(p) && !hasPrice(p) ? [ahStoreListingId(p.webshopId)] : []));
+}
+
+/** AH still lists a product it no longer sells, with its last price. */
+function isSold(product: AhProduct): boolean {
+  return typeof product.webshopId === 'number' && !GONE_STATUSES.has(product.orderAvailabilityStatus ?? '');
+}
+
+function hasPrice(product: AhProduct): product is AhProduct & { priceBeforeBonus: number } {
+  return typeof product.priceBeforeBonus === 'number' && product.priceBeforeBonus > 0;
 }
 
 /** One page of a category listing: the products AH reports on it, and how many pages there are. */
@@ -83,6 +98,7 @@ export interface AhCategoryPage {
   listings: SourceListing[];
   /** The webshopId of every product on the page, one that is no longer sold or has no price included. */
   webshopIds: number[];
+  unpriced: string[];
   totalPages: number;
 }
 
@@ -94,6 +110,7 @@ export function parseAhCategoryPage(json: string): AhCategoryPage {
   return {
     listings: products.flatMap((product) => toListing(product) ?? []),
     webshopIds: products.map((product) => product.webshopId),
+    unpriced: unpricedIds(products),
     totalPages: page.totalPages,
   };
 }
@@ -113,9 +130,7 @@ export function ahWebshopId(storeListingId: string): number | undefined {
 const GONE_STATUSES = new Set(['NOT_IN_ASSORTMENT', 'NO_LONGER_IN_ASSORTMENT']);
 
 function toListing(product: AhProduct): SourceListing | undefined {
-  if (typeof product.webshopId !== 'number' || typeof product.priceBeforeBonus !== 'number') return undefined;
-  // AH still lists such a product, with its last price.
-  if (GONE_STATUSES.has(product.orderAvailabilityStatus ?? '')) return undefined;
+  if (!isSold(product) || !hasPrice(product)) return undefined;
   const storeListingId = ahStoreListingId(product.webshopId);
   return {
     store: 'ah',

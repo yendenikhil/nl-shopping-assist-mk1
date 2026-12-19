@@ -57,6 +57,18 @@ describe("AH Connector: the whole range", () => {
     expect(askedIds(sent)).toEqual([]);
   });
 
+  it('names those AH sells but gives no price for, in a category or by id', async () => {
+    const byId = [{ webshopId: 210716, title: 'Nurofen', orderAvailabilityStatus: 'IN_ASSORTMENT' }];
+    const { connector } = fakeAhRange((path) => (path.includes('/product/search/v2/products') ? Response.json(byId) : recordedAh(path)));
+    const unpriced: string[] = [];
+
+    const listings = await connector.fetchRange(ahRefs('wi491171', 'wi806', 'wi210716', 'wi999999'), (id) => unpriced.push(id));
+
+    // 806 is gone and 999999 is not returned: neither is sold.
+    expect(unpriced.sort()).toEqual(['wi210716', 'wi491171']);
+    expect(listings.map((l) => l.storeListingId)).not.toContain('wi210716');
+  });
+
   it('asks about at most 50 ids per request', async () => {
     const { connector, sent } = fakeAhRange();
 

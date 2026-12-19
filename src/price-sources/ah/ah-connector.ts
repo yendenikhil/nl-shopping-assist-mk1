@@ -127,9 +127,11 @@ export class AhConnector implements Connector {
   /**
    * Every top-level category, all pages; then, by id, the known Listings no category returned,
    * because the categories are incomplete. Only the lookup by id shows that AH no longer sells one.
+   * One AH sells but gives no price for is named to `soldWithoutPrice`.
    */
-  async fetchRange(known: readonly ListingRef[]): Promise<SourceListing[]> {
+  async fetchRange(known: readonly ListingRef[], soldWithoutPrice: (storeListingId: string) => void = () => {}): Promise<SourceListing[]> {
     const range = new Map<string, SourceListing>();
+    const unpriced = new Set<string>();
     /** Products a category reported, sold or not: they need no lookup by id. */
     const reported = new Set<number>();
     for (const category of TOP_CATEGORIES) {
@@ -146,11 +148,16 @@ export class AhConnector implements Connector {
         if (page === 0 && answer.webshopIds.length === 0) throw new StoreBlockedError(`AH: category ${category} holds no products`);
         for (const listing of answer.listings) range.set(listing.storeListingId, listing);
         for (const id of answer.webshopIds) reported.add(id);
+        for (const id of answer.unpriced) unpriced.add(id);
         totalPages = answer.totalPages;
       }
     }
     const unreported = webshopIds(known).filter((id) => !reported.has(id));
-    return [...range.values(), ...(await this.fetchProducts(unreported)).listings];
+    const byId = await this.fetchProducts(unreported);
+    const listings = [...range.values(), ...byId.listings];
+    const priced = new Set(listings.map((listing) => listing.storeListingId));
+    for (const id of new Set([...unpriced, ...byId.unpriced])) if (!priced.has(id)) soldWithoutPrice(id);
+    return listings;
   }
 
   /**
@@ -190,7 +197,7 @@ export class AhConnector implements Connector {
   /** Listings and Offers for these products, keeping only the ones asked for. */
   private async fetchProducts(ids: readonly number[]): Promise<AhParsed> {
     const wanted = new Set(ids.map((id) => `wi${id}`));
-    const result: AhParsed = { listings: [], offers: [] };
+    const result: AhParsed = { listings: [], offers: [], unpriced: [] };
     for (let i = 0; i < ids.length; i += BATCH_SIZE) {
       const params = new URLSearchParams();
       for (const id of ids.slice(i, i + BATCH_SIZE)) params.append('ids', String(id));
@@ -198,6 +205,7 @@ export class AhConnector implements Connector {
       const parsed = parseAhProductsById(await this.get(`/mobile-services/product/search/v2/products?${params}`));
       result.listings.push(...parsed.listings.filter((l) => wanted.has(l.storeListingId)));
       result.offers.push(...parsed.offers.filter((o) => wanted.has(o.listing.storeListingId)));
+      result.unpriced.push(...parsed.unpriced.filter((id) => wanted.has(id)));
     }
     return result;
   }

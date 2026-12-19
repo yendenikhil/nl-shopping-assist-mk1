@@ -97,6 +97,23 @@ export function findListingIdByStoreId(db: Database, store: StoreCode, storeList
 }
 
 /**
+ * The Catalogue refresh found the Store still selling the Listing, but with no price. Its price and
+ * the date of that price stay as they are.
+ */
+export function markSoldWithoutPrice(db: Database, ref: ListingRef, seenAt: Date): void {
+  db.prepare('UPDATE listings SET unpriced_at = ?, dropped_by_import = 0 WHERE store = ? AND store_listing_id = ?').run(
+    seenAt.toISOString(),
+    ref.store,
+    ref.storeListingId,
+  );
+}
+
+/** Whether a refresh since `at` found the Store selling the Listing without a price. */
+export function soldWithoutPriceSince(db: Database, listingId: number, at: string): boolean {
+  return db.prepare('SELECT 1 FROM listings WHERE id = ? AND unpriced_at >= ?').get(listingId, at) !== undefined;
+}
+
+/**
  * Whether the last import of Checkjebon's dataset, before the app stopped using it, left the Listing
  * out and nothing has seen it since.
  */

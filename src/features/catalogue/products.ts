@@ -5,7 +5,14 @@
  */
 import type { Database } from '../../db/database.ts';
 import type { StoreCode } from '../../stores.ts';
-import { findListingById, findListingsOfProducts, isStoreListing, type Listing, wasDroppedByImport } from './listings.ts';
+import {
+  findListingById,
+  findListingsOfProducts,
+  isStoreListing,
+  type Listing,
+  soldWithoutPriceSince,
+  wasDroppedByImport,
+} from './listings.ts';
 import { lastSuccessfulRefresh, type SuccessfulRefresh } from './refresh-log.ts';
 
 /**
@@ -21,7 +28,7 @@ export function productListings(db: Database, listingId: number): Listing[] {
 
 /**
  * Whether the Store still sells this Listing: its Store's last successful Catalogue refresh
- * included it. A Connector (the daily Offer fetch, a Price check or the live Jumbo search) that
+ * included it, with a price or without one. A Connector (the daily Offer fetch, a Price check or the live Jumbo search) that
  * sees a Listing later only moves `updatedAt` forward, so this stays true for it. A Store never
  * refreshed has not said what it sells: all its Listings count, but for those the last import of
  * Checkjebon's dataset had already left out (#75). Retired Listings and Lidl's never count
@@ -39,7 +46,8 @@ export function soldNowCheck(db: Database): (listing: Listing) => boolean {
     const store = listing.store.code;
     if (!refreshes.has(store)) refreshes.set(store, lastSuccessfulRefresh(db, store));
     const refresh = refreshes.get(store);
-    return refresh ? listing.updatedAt >= refresh.at : !wasDroppedByImport(db, listing.id);
+    if (!refresh) return !wasDroppedByImport(db, listing.id);
+    return listing.updatedAt >= refresh.at || soldWithoutPriceSince(db, listing.id, refresh.at);
   };
 }
 

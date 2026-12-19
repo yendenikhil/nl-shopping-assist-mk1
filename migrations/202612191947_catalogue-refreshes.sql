@@ -18,3 +18,7 @@ CREATE TABLE catalogue_refreshes (
 -- When a Catalogue refresh last gave the Listing its price (ISO 8601). A price fetched live before
 -- that has been replaced, so it is no longer shown as live.
 ALTER TABLE listings ADD COLUMN refreshed_at TEXT;
+
+-- When a Catalogue refresh last found the Store selling the Listing without giving a price
+-- (ISO 8601). The Listing keeps its price and that price's date, and counts as sold.
+ALTER TABLE listings ADD COLUMN unpriced_at TEXT;

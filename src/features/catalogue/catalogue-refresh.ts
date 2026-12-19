@@ -15,7 +15,7 @@ import type { StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { matchUnmatchedListings } from '../matching/products.ts';
 import { attachFolderOffers } from '../offers/offer-folder.ts';
-import { countListings, listingRefsOfStore, upsertListing } from './listings.ts';
+import { countListings, listingRefsOfStore, markSoldWithoutPrice, upsertListing } from './listings.ts';
 import { forgetFrozenPriceHistory, recordPricePoint } from './price-history.ts';
 import { lockStoreRefresh } from './refresh-lock.ts';
 import {
@@ -91,9 +91,11 @@ async function refreshLocked({ db, clock }: RefreshDeps, connector: RangeConnect
   // Connector sees of a Listing meanwhile (a Price check, the live Jumbo search) is newer.
   const startedAt = clock.now();
   try {
-    const answer = oncePerListing(await connector.fetchRange(known));
+    const unpriced = new Set<string>();
+    const answer = oncePerListing(await connector.fetchRange(known, (id) => unpriced.add(id)));
+    // Only priced Listings count, so that a Store that stops giving prices is refused too.
     refuseShortAnswer(db, connector.store, answer.length);
-    const refreshed = write(db, connector.store, answer, startedAt);
+    const refreshed = write(db, connector.store, answer, unpriced, startedAt);
     markConnectorWorking(db, connector.store);
     return refreshed;
   } catch (error) {
@@ -228,7 +230,13 @@ function errorKind(error: unknown): RefreshErrorKind {
 }
 
 /** The whole answer in one transaction. */
-function write(db: Database, store: StoreCode, listings: readonly SourceListing[], seenAt: Date): RefreshedCatalogue {
+function write(
+  db: Database,
+  store: StoreCode,
+  listings: readonly SourceListing[],
+  unpriced: ReadonlySet<string>,
+  seenAt: Date,
+): RefreshedCatalogue {
   return transaction(db, () => {
     forgetFrozenPriceHistory(db, store);
     const before = countListings(db);
@@ -237,6 +245,7 @@ function write(db: Database, store: StoreCode, listings: readonly SourceListing[
       recordPricePoint(db, listing, seenAt);
     }
     const created = countListings(db) - before;
+    for (const storeListingId of unpriced) markSoldWithoutPrice(db, { store, storeListingId }, seenAt);
     matchUnmatchedListings(db, seenAt);
     // Offer folders (#58): an Offer stored for a product the catalogue lacked attaches to its new Listing.
     attachFolderOffers(db);
