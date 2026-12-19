@@ -210,6 +210,7 @@ Every Listing the API returns carries `packSize` (`{ amount, unit: 'g' | 'ml' | 
 - An empty size string falls back to a size at the very end of the name (Jumbo: `… Roomboter 250 g`).
 - If the name's size and the size string are both mass, or both volume, and they disagree (Jumbo's `8 x 1.5 liter` case named `… 1,5 L`), the Pack size is unknown.
 - Anything else (`per stuk`, `ca. 500 g`, `los per kilo`, `2 pers | 30 min`, `20 wasbeurten`, `. CL`, empty) gives `packSize: null`, `unitPrice: null`, `comparable: false`. The Listing still appears in search, marked "not comparable".
+- A refresh, Price check or import that brings no size string for a Listing the catalogue has keeps the one it had, so its Pack size is not lost (`upsertListing`).
 
 ## Products and Matching
 

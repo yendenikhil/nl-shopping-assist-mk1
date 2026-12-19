@@ -40,6 +40,27 @@ describe('Catalogue refresh', () => {
     ]);
   });
 
+  // A Store that leaves the size out of one answer (Jumbo's shampoos have none) says nothing about it.
+  it.each([
+    ['a Catalogue refresh', (api: TestApp) => api.post('/api/catalogue/refresh/vomar')],
+    ['a Price check', (api: TestApp) => api.post('/api/list/price-check')],
+  ])("keeps a Listing's Pack size when %s brings no size text", async (_, fetchPrices) => {
+    const vomar = new FakeConnector('vomar', [havermout]).serveRange([havermout]);
+    const api = createTestApp({ connectors: [vomar] });
+    await api.post('/api/catalogue/refresh/vomar');
+    const [found] = await search(api, 'havermout');
+    await api.post('/api/list/items', { listingId: found.id });
+
+    const noSize = { ...havermout, priceCents: 249, sizeText: '' };
+    vomar.listings = [noSize];
+    vomar.range = [noSize];
+    await fetchPrices(api);
+
+    expect(await search(api, 'havermout')).toEqual([
+      expect.objectContaining({ priceCents: 249, sizeText: '450 gram', packSize: found.packSize, comparable: true }),
+    ]);
+  });
+
   it.each([
     { kind: 'blocked', error: new StoreBlockedError('Vomar: HTTP 403') },
     { kind: 'network', error: new StoreNetworkError('fetch failed') },
