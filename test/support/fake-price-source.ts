@@ -78,6 +78,14 @@ export class FakeConnector extends FakePriceSource implements Connector {
     this.store = store;
   }
 
+  /** The texts it was searched for, one entry per request the Store's server would see. */
+  readonly searches: string[] = [];
+
+  override async search(query: string): Promise<SourceListing[]> {
+    this.searches.push(query);
+    return super.search(query);
+  }
+
   /** Declares the Connector's batch size, as a real Connector declares its Store's. */
   inBatchesOf(size: number): this {
     this.batchSize = size;

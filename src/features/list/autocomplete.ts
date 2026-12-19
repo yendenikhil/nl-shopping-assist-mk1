@@ -14,7 +14,7 @@ import type { StoreCode } from '../../stores.ts';
 import { findListingById, findListingsOfProducts, type Listing, listingIdsOfProduct } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { searchListings } from '../catalogue/search.ts';
-import { groupByProduct } from '../matching/products.ts';
+import { groupByProduct, type ProductGroup } from '../matching/products.ts';
 import { everAddedListingIds, findItemOnList, InvalidItemError } from './running-list.ts';
 
 /** How many candidate Products autocomplete offers: a phone screen's worth. */
@@ -33,9 +33,30 @@ export interface Candidate extends Listing {
 export function autocomplete(db: Database, query: string, limit = CANDIDATE_LIMIT): Candidate[] {
   const matches = searchListings(db, query, Number.POSITIVE_INFINITY);
   if (matches.length === 0) return [];
+  const candidates = toCandidates(db, groupByProduct(db, matches));
+  return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);
+}
 
+/**
+ * Candidates for the Listings in `found` that the `shown` ones leave out, in the order found (the
+ * live Jumbo search, #82). A Listing whose Product is shown already gets a Candidate of its own: a
+ * shown row is never changed.
+ */
+export function candidatesBeyond(db: Database, shown: readonly Candidate[], found: readonly Listing[], limit = CANDIDATE_LIMIT): Candidate[] {
+  const onShow = new Set(shown.flatMap((candidate) => candidate.listings.map((listing) => listing.id)));
+  const unshown = found.filter((listing) => !onShow.has(listing.id));
+  if (unshown.length === 0) return [];
+  const groups = groupByProduct(db, unshown).map((group) =>
+    group.listings.some((listing) => onShow.has(listing.id))
+      ? { ...group, listings: group.listings.filter((listing) => unshown.some((u) => u.id === listing.id)) }
+      : group,
+  );
+  return toCandidates(db, groups).slice(0, limit);
+}
+
+function toCandidates(db: Database, groups: readonly ProductGroup[]): Candidate[] {
   const added = everAddedListingIds(db);
-  const candidates = groupByProduct(db, matches).map((group): Candidate => ({
+  return groups.map((group): Candidate => ({
     ...group.listings[0]!,
     // Added as a Listing no search shows (one kept from Lidl) counts too.
     previouslyAdded: [
@@ -44,7 +65,6 @@ export function autocomplete(db: Database, query: string, limit = CANDIDATE_LIMI
     ].some((id) => added.has(id)),
     listings: group.listings,
   }));
-  return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);
 }
 
 /**
