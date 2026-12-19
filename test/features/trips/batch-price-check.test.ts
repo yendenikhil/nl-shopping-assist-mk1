@@ -80,3 +80,42 @@ describe('A Price check in batches', () => {
     ]);
   });
 });
+
+// A Store that answers one Listing per request (Vomar) does not get through a List in time (#72,
+// story 8): which Listings it gets to is the order they are asked in.
+describe('Which Listings a Price check asks about first', () => {
+  const asked = (jumbo: FakeConnector) => jumbo.requestedRefs.map((batch) => batch[0]!.storeListingId);
+
+  it('asks first about those checked longest ago, so that each gets its turn', async () => {
+    const jumbo = new FakeConnector('jumbo', today).inBatchesOf(1);
+    const api = await aShopperWithFiveItems(jumbo);
+    // Two answers fit in Validation's 10 s.
+    jumbo.takingSecondsPerBatch(4, api.clock);
+    const { id } = (await api.post('/api/trips')).body;
+    api.clock.advanceDays(1);
+    jumbo.requestedRefs.length = 0;
+
+    await api.post(`/api/trips/${id}/price-check`);
+
+    expect(asked(jumbo)).toEqual(['3PAK', '4PAK', '5PAK']);
+  });
+
+  it("asks about the Items' own Listings before other Pack sizes checked longer ago", async () => {
+    const appels = (storeListingId: string, sizeText: string) =>
+      aListing({ store: 'jumbo', storeListingId, name: 'Appels Elstar', priceCents: 100, sizeText });
+    const range = [appels('1PAK', '1 kg'), appels('2PAK', '2 kg')];
+    const jumbo = new FakeConnector('jumbo', range).inBatchesOf(1);
+    const api = createTestApp({ listings: range, connectors: [jumbo] });
+    await api.refreshCatalogue();
+    const found = (await api.get('/api/search?q=appels')).body.results;
+    await api.post('/api/list/items', { listingId: found.find((l: { storeListingId: string }) => l.storeListingId === '1PAK').id });
+    jumbo.takingSecondsPerBatch(6, api.clock); // one answer in time
+    const { id } = (await api.post('/api/trips')).body;
+    api.clock.advanceDays(1);
+    jumbo.requestedRefs.length = 0;
+
+    await api.post(`/api/trips/${id}/price-check`);
+
+    expect(asked(jumbo)[0]).toBe('1PAK');
+  });
+});

@@ -558,21 +558,29 @@ function itemName(item: Item): string {
 }
 
 /**
- * The Listings a Price check of these Items asks about, in the order to ask: each Item's Product
- * and fallback Product, Item by Item, then the other Pack sizes of the goods, which only Upsize
- * suggestions compare with, so they are the first to go when a Store runs out of time.
+ * The Listings a Price check of these Items asks about, in the order to ask them: a Store that runs
+ * out of time keeps the last known prices of those at the end (one that answers one Listing per
+ * request gets through only some). The Items' own Listings come first, `groups` after one another,
+ * then the other Pack sizes. Within each, the least recently checked come first, so that one check
+ * after another gets to all of them.
  */
-export function listingRefsOf(db: Database, items: readonly Item[]): ListingRef[] {
-  const own = items.flatMap((item) => {
-    const { productListings, fallbackListings } = toEngineItem(db, item, item.quantity);
-    return [...productListings, ...fallbackListings];
-  });
-  const otherPacks = items.flatMap((item) => {
+export function listingRefsOf(db: Database, ...groups: ReadonlyArray<readonly Item[]>): ListingRef[] {
+  const leastRecentlyChecked = (listings: Listing[]) =>
+    listings.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0));
+  const own = groups.map((items) =>
+    leastRecentlyChecked(
+      items.flatMap((item) => {
+        const { productListings, fallbackListings } = toEngineItem(db, item, item.quantity);
+        return [...productListings, ...fallbackListings];
+      }),
+    ),
+  );
+  const otherPacks = groups.flat().flatMap((item) => {
     if (item.kind !== 'product') return [];
     const productId = toEngineItem(db, item, item.quantity).productListings[0]?.productId ?? null;
     return productId === null ? [] : otherPackSizeListings(db, productId);
   });
-  const listings = [...own, ...otherPacks];
+  const listings = [...own.flat(), ...leastRecentlyChecked(otherPacks)];
   const byId = new Map(
     listings.map((listing) => [listing.id, { store: listing.store.code, storeListingId: listing.storeListingId }]),
   );
