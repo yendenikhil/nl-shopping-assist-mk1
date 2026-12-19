@@ -11,10 +11,10 @@
  */
 import type { Database } from '../../db/database.ts';
 import type { StoreCode } from '../../stores.ts';
-import { findListingById, findListingsOfProducts, type Listing } from '../catalogue/listings.ts';
+import { findListingById, findListingsOfProducts, type Listing, listingIdsOfProduct } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { searchListings } from '../catalogue/search.ts';
-import { groupByProduct } from '../matching/products.ts';
+import { groupByProduct, type ProductGroup } from '../matching/products.ts';
 import { everAddedListingIds, findItemOnList, InvalidItemError } from './running-list.ts';
 
 /** How many candidate Products autocomplete offers: a phone screen's worth. */
@@ -33,21 +33,45 @@ export interface Candidate extends Listing {
 export function autocomplete(db: Database, query: string, limit = CANDIDATE_LIMIT): Candidate[] {
   const matches = searchListings(db, query, Number.POSITIVE_INFINITY);
   if (matches.length === 0) return [];
+  const candidates = toCandidates(db, groupByProduct(db, matches));
+  return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);
+}
 
+/**
+ * Candidates for the Listings in `found` that the `shown` ones leave out, in the order found (the
+ * live Jumbo search, #82). A Listing whose Product is shown already gets a Candidate of its own: a
+ * shown row is never changed.
+ */
+export function candidatesBeyond(db: Database, shown: readonly Candidate[], found: readonly Listing[], limit = CANDIDATE_LIMIT): Candidate[] {
+  const onShow = new Set(shown.flatMap((candidate) => candidate.listings.map((listing) => listing.id)));
+  const unshown = found.filter((listing) => !onShow.has(listing.id));
+  if (unshown.length === 0) return [];
+  const groups = groupByProduct(db, unshown).map((group) =>
+    group.listings.some((listing) => onShow.has(listing.id))
+      ? { ...group, listings: group.listings.filter((listing) => unshown.some((u) => u.id === listing.id)) }
+      : group,
+  );
+  return toCandidates(db, groups).slice(0, limit);
+}
+
+function toCandidates(db: Database, groups: readonly ProductGroup[]): Candidate[] {
   const added = everAddedListingIds(db);
-  const candidates = groupByProduct(db, matches).map((group): Candidate => ({
+  return groups.map((group): Candidate => ({
     ...group.listings[0]!,
-    previouslyAdded: group.listings.some((listing) => added.has(listing.id)),
+    // Added as a Listing no search shows (one kept from Lidl) counts too.
+    previouslyAdded: [
+      ...group.listings.map((listing) => listing.id),
+      ...(group.productId === null ? [] : listingIdsOfProduct(db, group.productId)),
+    ].some((id) => added.has(id)),
     listings: group.listings,
   }));
-  return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);
 }
 
 /**
  * The picker behind "+ same item at another Store" (#61): Listings the Item's Product could be
  * linked to. Only Listings of a Product that sells at none of the Stores the Item's Product already
  * sells at (so not linked yet, not its own Store, and linking cannot clash), never a Store brand
- * item or a hand-entered price. Search order, at most CANDIDATE_LIMIT.
+ * item. Search order, at most CANDIDATE_LIMIT.
  */
 export function sameItemCandidates(db: Database, itemId: number, query: string, limit = CANDIDATE_LIMIT): Listing[] {
   const item = findItemOnList(db, itemId);
@@ -57,7 +81,7 @@ export function sameItemCandidates(db: Database, itemId: number, query: string, 
   const ownStores = new Set(findListingsOfProducts(db, [own.productId]).map((l) => l.store.code));
 
   const usable = searchListings(db, query, Number.POSITIVE_INFINITY).filter(
-    (l) => l.productId !== null && l.productId !== own.productId && !l.handEntered && !isStoreBrand(l.store.code, l.name),
+    (l) => l.productId !== null && l.productId !== own.productId && !isStoreBrand(l.store.code, l.name),
   );
   const storesOf = new Map<number, StoreCode[]>();
   for (const l of findListingsOfProducts(db, [...new Set(usable.map((l) => l.productId as number))])) {

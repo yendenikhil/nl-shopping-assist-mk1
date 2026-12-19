@@ -30,3 +30,45 @@ export function fakeDirk(folderAnswer: () => Response = recordedFolder) {
 }
 
 export const dirkRefs = (...ids: string[]) => ids.map((storeListingId) => ({ store: 'dirk' as const, storeListingId }));
+
+export interface SentDirkRangeRequest {
+  url: string;
+  headers: Record<string, string>;
+  /** The product ids asked for; undefined for the sitemap. */
+  productIds?: number[];
+  at: number;
+}
+
+/**
+ * The recorded answers about the range (19 December 2026). The sitemap is trimmed to the products
+ * 6, 9, 10, 11, 15 and 461. Prices are recorded for 6, 1473 and 2870 (the last two not in this
+ * sitemap); any other id is answered `null` in its position, as Dirk does for one it does not sell.
+ */
+export function recordedDirkRange({ url, productIds }: Pick<SentDirkRangeRequest, 'url' | 'productIds'>): Response {
+  if (!productIds) return new Response(readRecording('dirk-products-sitemap.xml'));
+  const { data } = JSON.parse(readRecording('dirk-range-products.json')) as { data: { products: Array<{ productId: number }> } };
+  const recorded = new Map(data.products.map((p) => [p.productId, p]));
+  return Response.json({ data: { products: productIds.map((id) => recorded.get(id) ?? null) } });
+}
+
+/** `answer` gets each request; it may throw, like a fetch that fails. */
+export function fakeDirkRange(answer: (request: SentDirkRangeRequest) => Response = recordedDirkRange) {
+  const clock = new FakeClock('2026-12-19T02:00:00Z');
+  const sent: SentDirkRangeRequest[] = [];
+  const fetch = async (url: string, init?: RequestInit): Promise<Response> => {
+    const body = init?.body
+      ? (JSON.parse(String(init.body)) as { variables: { productIds?: number[] } })
+      : undefined;
+    const request = {
+      url,
+      headers: init?.headers as Record<string, string>,
+      productIds: body?.variables.productIds,
+      at: clock.now().getTime(),
+    };
+    sent.push(request);
+    return answer(request);
+  };
+  const sleep = async (ms: number) => clock.set(new Date(clock.now().getTime() + ms));
+  const connector = new DirkConnector({ http: new PoliteHttp({ fetch, clock, sleep }) });
+  return { connector, sent };
+}

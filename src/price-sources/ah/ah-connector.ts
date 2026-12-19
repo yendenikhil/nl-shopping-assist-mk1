@@ -1,5 +1,5 @@
 /**
- * The AH Connector (ADR-0001): Listings and national Bonus Offers from the AH mobile API
+ * The AH Connector (ADR-0007): Listings and national Bonus Offers from the AH mobile API
  * (api.ah.nl), with an anonymous token, so national prices only and never personal Bonus.
  * Reference: gwillem/appie-go. Endpoints and fields are in the README ("AH Connector").
  *
@@ -10,12 +10,66 @@
  *   (`bonuspage/v3/metadata`, then each national `bonuspage/v2/section`).
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart).
  */
-import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import {
+  type Connector,
+  type FolderOffer,
+  type HealthStatus,
+  type ListingRef,
+  type SourceListing,
+  type SourceOffer,
+  StoreBlockedError,
+} from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
-import { type AhParsed, ahWebshopId, parseAhBonusSection, parseAhBonusSectionPaths, parseAhProducts } from './ah-parser.ts';
+import { parseStoreJson, statusError } from '../store-answers.ts';
+import {
+  type AhParsed,
+  ahWebshopId,
+  parseAhBonusSection,
+  parseAhBonusSectionPaths,
+  parseAhCategoryPage,
+  parseAhProducts,
+  parseAhProductsById,
+} from './ah-parser.ts';
 
 const API = 'https://api.ah.nl';
 const BATCH_SIZE = 50;
+/** The most products AH gives on one page of a category listing (about 3 MB). */
+const PAGE_SIZE = 1000;
+/** How long one request may take: a full category page is large for the Pi's connection. */
+const TIMEOUT_MS = 30_000;
+/**
+ * AH's top-level categories (taxonomy ids), on 19 December 2026. Listing one gives everything under
+ * it. AH's API lists no category tree, so they are written down here.
+ */
+const TOP_CATEGORIES = [
+  6401, // Groente, aardappelen
+  20885, // Fruit, verse sappen
+  1301, // Maaltijden, salades
+  9344, // Vlees
+  1651, // Vis
+  20128, // Vegetarisch, vegan en plantaardig
+  5481, // Vleeswaren
+  1192, // Kaas
+  1730, // Zuivel, eieren
+  1355, // Bakkerij
+  4246, // Glutenvrij
+  20824, // Borrel, chips, snacks
+  1796, // Pasta, rijst, wereldkeuken
+  6409, // Soepen, sauzen, kruiden, olie
+  20129, // Koek, snoep, chocolade
+  6405, // Ontbijtgranen, beleg
+  2457, // Tussendoortjes
+  5881, // Diepvries
+  1043, // Koffie, thee
+  20130, // Frisdrank, sappen, water
+  6406, // Bier, wijn, aperitieven
+  1045, // Drogisterij
+  11717, // Gezondheid en sport
+  1165, // Huishouden
+  18521, // Baby en kind
+  18519, // Huisdier
+  1057, // Koken, tafelen, vrije tijd
+];
 /** A product that has been in the range for years, for the health check. */
 const HEALTH_CHECK_PRODUCT_ID = 3834;
 
@@ -28,8 +82,6 @@ const APP_HEADERS = {
   accept: 'application/json',
   'content-type': 'application/json',
 };
-
-export class AhError extends Error {}
 
 export interface AhConnectorOptions {
   http?: PoliteHttp;
@@ -45,7 +97,7 @@ export class AhConnector implements Connector {
   private lastFetch: { key: string; parsed: AhParsed } | undefined;
 
   constructor(options: AhConnectorOptions = {}) {
-    this.http = options.http ?? new PoliteHttp();
+    this.http = options.http ?? new PoliteHttp({ timeoutMs: TIMEOUT_MS });
   }
 
   async search(query: string): Promise<SourceListing[]> {
@@ -70,6 +122,35 @@ export class AhConnector implements Connector {
     const reused = this.lastFetch?.key === ids.join(',') ? this.lastFetch.parsed : undefined;
     this.lastFetch = undefined;
     return (reused ?? (await this.fetchProducts(ids))).offers;
+  }
+
+  /**
+   * Every top-level category, all pages; then, by id, the known Listings no category returned,
+   * because the categories are incomplete. Only the lookup by id shows that AH no longer sells one.
+   */
+  async fetchRange(known: readonly ListingRef[]): Promise<SourceListing[]> {
+    const range = new Map<string, SourceListing>();
+    /** Products a category reported, sold or not: they need no lookup by id. */
+    const reported = new Set<number>();
+    for (const category of TOP_CATEGORIES) {
+      for (let page = 0, totalPages = 1; page < totalPages; page++) {
+        const params = new URLSearchParams({
+          query: '',
+          sortOn: 'RELEVANCE',
+          taxonomyId: String(category),
+          page: String(page),
+          size: String(PAGE_SIZE),
+        });
+        const answer = parseAhCategoryPage(await this.get(`/mobile-services/product/search/v2?${params}`));
+        // Every top-level category holds hundreds of products, so none at all is not a real answer.
+        if (page === 0 && answer.webshopIds.length === 0) throw new StoreBlockedError(`AH: category ${category} holds no products`);
+        for (const listing of answer.listings) range.set(listing.storeListingId, listing);
+        for (const id of answer.webshopIds) reported.add(id);
+        totalPages = answer.totalPages;
+      }
+    }
+    const unreported = webshopIds(known).filter((id) => !reported.has(id));
+    return [...range.values(), ...(await this.fetchProducts(unreported)).listings];
   }
 
   /**
@@ -114,7 +195,7 @@ export class AhConnector implements Connector {
       const params = new URLSearchParams();
       for (const id of ids.slice(i, i + BATCH_SIZE)) params.append('ids', String(id));
       params.append('sortOn', 'INPUT_PRODUCT_IDS');
-      const parsed = parseAhProducts(await this.get(`/mobile-services/product/search/v2/products?${params}`));
+      const parsed = parseAhProductsById(await this.get(`/mobile-services/product/search/v2/products?${params}`));
       result.listings.push(...parsed.listings.filter((l) => wanted.has(l.storeListingId)));
       result.offers.push(...parsed.offers.filter((o) => wanted.has(o.listing.storeListingId)));
     }
@@ -128,7 +209,7 @@ export class AhConnector implements Connector {
       this.token = undefined;
       res = await this.http.request(API + path, { headers: { ...APP_HEADERS, authorization: `Bearer ${await this.accessToken()}` } });
     }
-    if (!res.ok) throw new AhError(`AH ${path.split('?')[0]}: HTTP ${res.status}`);
+    if (!res.ok) throw statusError(res.status, `AH ${path.split('?')[0]}: HTTP ${res.status}`);
     return res.text();
   }
 
@@ -139,9 +220,9 @@ export class AhConnector implements Connector {
       headers: APP_HEADERS,
       body: JSON.stringify({ clientId: 'appie-ios' }),
     });
-    if (!res.ok) throw new AhError(`AH anonymous token: HTTP ${res.status}`);
-    const { access_token: token } = (await res.json()) as { access_token?: string };
-    if (!token) throw new AhError('AH anonymous token: no access_token');
+    if (!res.ok) throw statusError(res.status, `AH anonymous token: HTTP ${res.status}`);
+    const { access_token: token } = parseStoreJson(await res.text(), 'AH') as { access_token?: string };
+    if (!token) throw new StoreBlockedError('AH anonymous token: no access_token');
     this.token = token;
     return token;
   }

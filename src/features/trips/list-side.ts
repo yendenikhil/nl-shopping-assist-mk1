@@ -41,7 +41,7 @@ export interface ListComparisonView {
   best: OptionView;
   /**
    * While a confirmed Trip is open: the Item's best option at any Store, when that is another Store
-   * than `best`'s and cheaper (the "€0,21 less at Lidl" note). Null otherwise.
+   * than `best`'s and cheaper (the "€0,21 less at Dirk" note). Null otherwise.
    */
   cheapest: OptionView | null;
   /** The Item's Suggestions, with the same ids the Trip uses. */

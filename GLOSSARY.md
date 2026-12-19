@@ -27,7 +27,7 @@ _Avoid_: Favourite, subscription
 ## Catalogue
 
 **Store**:
-A supermarket chain in scope (AH, Jumbo, Lidl, Dirk, Vomar).
+A supermarket chain in scope (AH, Jumbo, Dirk, Vomar).
 _Avoid_: Shop, retailer, supermarket
 
 **Home branch**:
@@ -119,6 +119,10 @@ _Avoid_: Suggestion (that means a Validation proposal)
 The component that fetches Listings and Offers from one Store.
 _Avoid_: Scraper, adapter, integration
 
-**Baseline catalogue**:
-The daily multi-Store dataset (Checkjebon) providing Listings and prices for all Stores, without Offers.
-_Avoid_: Base data, dump
+**Catalogue**:
+All the Listings the household can find and compare, across every Store.
+_Avoid_: Baseline catalogue, dataset, dump
+
+**Catalogue refresh**:
+The weekly fetch of a Store's Listings and prices into the Catalogue, each Store on its own. Not a Price check, which covers only the List's Items, on demand.
+_Avoid_: Import, sync, crawl

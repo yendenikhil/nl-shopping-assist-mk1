@@ -4,7 +4,8 @@ import type { AppDeps } from '../../deps.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
 import { checkListPrices, listComparisons, rejectListSuggestion, SuggestionNoLongerHoldsError, takeSuggestion } from '../trips/list-side.ts';
-import { autocomplete, sameItemCandidates } from './autocomplete.ts';
+import { autocomplete, type Candidate, sameItemCandidates } from './autocomplete.ts';
+import { jumboSearch } from './jumbo-search.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
 import {
   addItem,
@@ -35,15 +36,14 @@ export function listRoutes(deps: AppDeps): Hono {
    * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { candidates }.
    * Products added before come first (`previouslyAdded: true`).
    */
-  routes.get('/list/autocomplete', (c) => {
-    const offerOf = listingOfferLookup(deps.db, deps.clock.now());
-    const candidates = autocomplete(deps.db, c.req.query('q') ?? '').map((candidate) => ({
-      ...candidate,
-      offer: offerOf(candidate),
-      listings: candidate.listings.map((listing) => ({ ...listing, offer: offerOf(listing) })),
-    }));
-    return c.json({ candidates });
-  });
+  routes.get('/list/autocomplete', (c) => c.json({ candidates: withOffers(deps, autocomplete(deps.db, c.req.query('q') ?? '')) }));
+
+  /**
+   * What Jumbo's own search adds to those (#82): GET /api/list/autocomplete/jumbo?q=... -> { candidates }.
+   * The page asks once the shopper pauses, and appends the answer; a Jumbo that fails adds nothing.
+   */
+  const searchJumbo = jumboSearch(deps);
+  routes.get('/list/autocomplete/jumbo', async (c) => c.json({ candidates: withOffers(deps, await searchJumbo(c.req.query('q') ?? '')) }));
 
   /**
    * The "+ same item" picker (#61): GET /api/list/items/:id/same-item-candidates?q=... -> { candidates },
@@ -210,6 +210,16 @@ export function listRoutes(deps: AppDeps): Hono {
   });
 
   return routes;
+}
+
+/** Candidates with their running Offers, and their Listings'. */
+function withOffers(deps: AppDeps, candidates: readonly Candidate[]) {
+  const offerOf = listingOfferLookup(deps.db, deps.clock.now());
+  return candidates.map((candidate) => ({
+    ...candidate,
+    offer: offerOf(candidate),
+    listings: candidate.listings.map((listing) => ({ ...listing, offer: offerOf(listing) })),
+  }));
 }
 
 /**

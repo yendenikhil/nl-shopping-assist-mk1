@@ -3,7 +3,7 @@ import type { SourceListing } from '../../../src/price-sources/price-source.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
-/** Five goods only Jumbo sells, each at €1,00 in the catalogue imported on 8 December. */
+/** Five goods only Jumbo sells, each at €1,00 in the Catalogue refreshed on 8 December. */
 const goods: SourceListing[] = ['Appels', 'Bananen', 'Citroenen', 'Druiven', 'Eieren'].map((name, i) =>
   aListing({ store: 'jumbo', storeListingId: `${i + 1}PAK`, name, priceCents: 100 }),
 );
@@ -16,7 +16,7 @@ type Api = ReturnType<typeof createTestApp>;
 /** A shopper with the five goods Picked on the List, in order. */
 async function aShopperWithFiveItems(jumbo: FakeConnector): Promise<Api> {
   const api = createTestApp({ listings: goods, connectors: [jumbo] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   for (const listing of goods) {
     const [found] = (await api.get(`/api/search?q=${listing.name}`)).body.results;
     await api.post('/api/list/items', { listingId: found.id });

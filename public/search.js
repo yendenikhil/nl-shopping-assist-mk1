@@ -231,7 +231,7 @@ function textEl(tag, className, text) {
   return el;
 }
 
-/** "live 12:40" for a price a Store's Connector fetched, "catalogue 9 Dec" for a Baseline catalogue price. */
+/** "live 12:40" for a price a Store's Connector fetched, "catalogue 9 Dec" for a Catalogue refresh's. */
 function priceAge(listing) {
   const el = document.createElement('span');
   const live = listing.liveAt;

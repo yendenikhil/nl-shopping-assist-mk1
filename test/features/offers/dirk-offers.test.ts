@@ -1,5 +1,5 @@
 // The real Dirk Connector (over recordings) behind the HTTP API: it updates the Listing the
-// Baseline catalogue already has, and its Offer counts in Validation.
+// Catalogue already has, and its Offer counts in Validation.
 import { expect, it } from 'vitest';
 import { fakeDirk } from '../../support/fake-dirk.ts';
 import { aListing } from '../../support/fake-price-source.ts';
@@ -13,7 +13,7 @@ it("prices a List Item with Dirk's current price and Offer after the daily Offer
       aListing({ store: 'dirk', storeListingId: '59498', name: 'Hak Rode kool met stukjes appel', priceCents: 229, sizeText: '355 g' }),
     ],
   });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const [found] = (await api.get('/api/search?q=rode+kool')).body.results;
   await api.post('/api/list/items', { listingId: found.id, quantity: 2 });
 

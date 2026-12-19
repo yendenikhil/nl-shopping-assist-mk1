@@ -468,7 +468,7 @@ a.name {
   text-align: right;
 }
 
-/* A hand-entered price more than 14 days old (#21). */
+/* A price more than 14 days old, or the day a last known price is from. */
 .stale {
   display: block;
   color: #a35b00;
@@ -748,6 +748,11 @@ a.name {
   gap: 0.5rem;
   align-items: center;
   padding: 0.25rem 0.5rem;
+}
+
+/* A long word in the name must not widen the results: that would move the rows already shown. */
+.link-mark-row .product-link {
+  overflow-wrap: anywhere;
 }
 
 /*

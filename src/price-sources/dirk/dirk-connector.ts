@@ -1,5 +1,5 @@
 /**
- * The Dirk Connector (ADR-0001): Listings and Offers from the GraphQL gateway behind dirk.nl.
+ * The Dirk Connector (ADR-0007): Listings and Offers from the GraphQL gateway behind dirk.nl.
  * Endpoints and fields are in the README ("Dirk Connector").
  *
  * - Prices are NOT branch-specific: every request uses the website's own price store id (66). The
@@ -8,14 +8,18 @@
  *   response carries both, so `fetchOffers` right after `fetchListings` for the same refs reuses it.
  * - Without refs it returns nothing: the app only refreshes Listings it already knows. The whole
  *   week's aanbiedingen are `fetchOfferFolder` (`offersBySection`, one request, every section).
+ * - The whole range (`fetchRange`): the ids in the products sitemap and every known one, priced
+ *   by the same `products` query.
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart). No API key is
  *   needed, and the User-Agent names this app.
  */
 import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
-import { DirkError, type DirkParsed, parseDirkFolder, parseDirkProducts } from './dirk-parser.ts';
+import { statusError } from '../store-answers.ts';
+import { type DirkParsed, parseDirkFolder, parseDirkProducts, parseDirkSitemap } from './dirk-parser.ts';
 
 const GATEWAY = 'https://web-gateway.dirk.nl/graphql';
+const SITEMAP = 'https://www.dirk.nl/products-sitemap.xml';
 /** The `storeId` the dirk.nl front end prices with. It is not a branch number. */
 export const DIRK_PRICE_STORE_ID = 66;
 const BATCH_SIZE = 50;
@@ -29,6 +33,8 @@ const HEADERS = {
   referer: 'https://www.dirk.nl/',
   'user-agent': 'nl-shopping-assist/0.1 (personal household use)',
 };
+
+const SITEMAP_HEADERS = { accept: 'application/xml', 'user-agent': HEADERS['user-agent'] };
 
 const PRODUCTS_QUERY = `query Products($storeId: Int!, $productIds: [Int!]!) {
   products(storeId: $storeId, productIds: $productIds) {
@@ -100,6 +106,17 @@ export class DirkConnector implements Connector {
     return parseDirkFolder(await this.post(FOLDER_QUERY, {}));
   }
 
+  /**
+   * The products in the sitemap and every known one: the sitemap leaves out products Dirk still
+   * sells, so only a product Dirk does not price by id is gone.
+   */
+  async fetchRange(known: readonly ListingRef[]): Promise<SourceListing[]> {
+    const res = await this.http.request(SITEMAP, { headers: SITEMAP_HEADERS });
+    if (!res.ok) throw statusError(res.status, `Dirk sitemap: HTTP ${res.status}`);
+    const ids = new Set([...parseDirkSitemap(await res.text()), ...productIds(known)]);
+    return (await this.fetchProducts([...ids])).listings;
+  }
+
   async healthCheck(): Promise<HealthStatus> {
     try {
       const { listings } = await this.fetchProducts([HEALTH_CHECK_PRODUCT_ID]);
@@ -128,7 +145,7 @@ export class DirkConnector implements Connector {
 
   private async post(query: string, variables: Record<string, unknown>): Promise<string> {
     const res = await this.http.request(GATEWAY, { method: 'POST', headers: HEADERS, body: JSON.stringify({ query, variables }) });
-    if (!res.ok) throw new DirkError(`Dirk gateway: HTTP ${res.status}`);
+    if (!res.ok) throw statusError(res.status, `Dirk gateway: HTTP ${res.status}`);
     return res.text();
   }
 }

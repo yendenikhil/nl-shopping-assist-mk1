@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { BaselineImportError, importBaselineCatalogue } from './baseline-import.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import type { Listing } from './listings.ts';
 import { catalogueStatus } from './catalogue-freshness.ts';
+import { CatalogueRefreshError, NotRefreshableError, refreshAllCatalogues, refreshCatalogue } from './catalogue-refresh.ts';
+import { refreshStatuses } from './refresh-log.ts';
 import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
 import { groupByProduct } from '../matching/products.ts';
@@ -12,17 +13,24 @@ import { pendingMatchesFor } from '../matching/review-queue.ts';
 export function catalogueRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
-  /** Import the Baseline catalogue now. Also run daily by the scheduler (see README). */
-  routes.post('/catalogue/import', async (c) => {
+  /** Refresh one Store's Catalogue from the Store now: POST /api/catalogue/refresh/vomar */
+  routes.post('/catalogue/refresh/:store', async (c) => {
     try {
-      return c.json(await importBaselineCatalogue(deps));
+      return c.json(await refreshCatalogue(deps, c.req.param('store')));
     } catch (error) {
-      if (error instanceof BaselineImportError) return c.json({ error: error.message }, 502);
+      if (error instanceof NotRefreshableError) return c.json({ error: error.message }, 400);
+      if (error instanceof CatalogueRefreshError) return c.json({ error: error.message, kind: error.kind }, 502);
       throw error;
     }
   });
 
-  /** How fresh the Baseline catalogue is: its file's date, the last import's, frozen Stores (#47, #48). */
+  /** Refresh every Store that can be, one after another. */
+  routes.post('/catalogue/refresh', async (c) => c.json({ refreshes: await refreshAllCatalogues(deps) }));
+
+  /** Each Store's last successful Catalogue refresh and last attempt. */
+  routes.get('/catalogue/refreshes', (c) => c.json({ refreshes: refreshStatuses(deps.db) }));
+
+  /** The Stores whose prices may be old: not refreshed for more than 8 days, or never. */
   routes.get('/catalogue/status', (c) => c.json(catalogueStatus(deps.db, deps.clock.now())));
 
   /**

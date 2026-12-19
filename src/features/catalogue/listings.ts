@@ -1,7 +1,7 @@
 /** Persistence for Listings. Other features read Listings through this module, not raw SQL. */
 import type { Database } from '../../db/database.ts';
-import type { SourceListing } from '../../price-sources/price-source.ts';
-import { STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
+import type { ListingRef, SourceListing } from '../../price-sources/price-source.ts';
+import { byStoreOrder, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
 import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
 
@@ -20,73 +20,43 @@ export interface Listing {
   comparable: boolean;
   url: string;
   /**
-   * When a Store's Connector fetched the current price live (ISO 8601); null when it is the Baseline
-   * catalogue's (#41), including once an import overwrote an older live price.
+   * When a Store's Connector fetched the current price live (ISO 8601); null when it is the
+   * Catalogue's (#41), including once a Catalogue refresh overwrote an older live price.
    */
   liveAt: string | null;
-  /** When this price was last seen (ISO 8601). */
+  /** When the Store last gave this price (ISO 8601). */
   updatedAt: string;
   /** The Product this Listing is matched to; null for a Store brand item, which is never matched. */
   productId: number | null;
-  /**
-   * True when this Listing exists only to carry a hand-entered price (src/features/hand-entered-prices/):
-   * the Store has no real Listing of the Product. Such a Listing is never refreshed, matched or searched.
-   */
-  handEntered: boolean;
-  /**
-   * The Listing's prices (#33): the one a price source reported and the one the shopper typed in, each
-   * with its date. A Listing that only carries a hand-entered price has no `fetched`.
-   */
-  prices: { fetched: DatedPrice | null; handEntered: DatedPrice | null };
-  /** Which of `prices` `priceCents` is. Comparison picks it (parallel-prices.ts); here it is the fetched price if any. */
-  usedPrice: 'fetched' | 'hand_entered';
-}
-
-export interface DatedPrice {
-  priceCents: number;
-  /** ISO 8601. */
-  at: string;
 }
 
 /**
- * A hand-entered price is stored against its Product at its Store, as a Listing row of its own: the
- * placeholder Listing. Its store listing id is this prefix plus the Product id, which no price
- * source uses; `price_cents` and `updated_at` are the price and when the shopper entered it. While
- * the Store has no real Listing of the Product the placeholder is the option; once it has one, the
- * real Listing shows both prices (`withHandPrices` in products.ts) and the placeholder stays as storage.
+ * The store listing id prefix of a retired Listing: one that carried a hand-entered price (#73) and
+ * is kept only because an Item or a Trip refers to it. It has no price, and is never sold, matched or
+ * searched.
  */
-export const HAND_ENTERED_ID_PREFIX = 'hand:';
-
-/** How long a price fetched live beats the Baseline catalogue's: an import within this keeps it (#41). */
-export const LIVE_PRICE_KEPT_MS = 24 * 60 * 60 * 1000;
+export const RETIRED_ID_PREFIX = 'retired:';
 
 /**
- * Inserts the Listing, or updates the existing one for the same Store and store listing id. A source
- * that sets `keepsCatalogueDetails` leaves the known name, and the known size if it has none.
- * `live`: the price comes from a Store's Connector, so the Listing's `live_at` is set. A Baseline
- * catalogue price does not overwrite a price fetched live within LIVE_PRICE_KEPT_MS. Returns the
- * price the Listing now has.
+ * Inserts the Listing, or updates the existing one for the same Store and store listing id, with
+ * the price the Store just gave. `live`: it was fetched about this very Listing, so its `live_at`
+ * is set; otherwise it comes from a Catalogue refresh. An answer without a size text says nothing
+ * about the size: the one the Listing has stays, and so does its Pack size.
  */
-export function upsertListing(db: Database, source: SourceListing, seenAt: Date, { live = false } = {}): number {
-  const known = source.keepsCatalogueDetails
-    ? (db
-        .prepare('SELECT name, size_text FROM listings WHERE store = ? AND store_listing_id = ?')
-        .get(source.store, source.storeListingId) as { name: string; size_text: string } | undefined)
-    : undefined;
-  const listing = known ? { ...source, name: known.name, sizeText: source.sizeText || known.size_text } : source;
-  const keepLiveSince = live ? null : new Date(seenAt.getTime() - LIVE_PRICE_KEPT_MS).toISOString();
+export function upsertListing(db: Database, listing: SourceListing, seenAt: Date, { live = false } = {}): void {
   db.prepare(
-    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean, live_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean, live_at, refreshed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (store, store_listing_id) DO UPDATE SET
        name = excluded.name,
-       price_cents = CASE WHEN listings.live_at > ? THEN listings.price_cents ELSE excluded.price_cents END,
-       size_text = excluded.size_text,
+       price_cents = excluded.price_cents,
+       size_text = CASE WHEN trim(excluded.size_text) = '' THEN listings.size_text ELSE excluded.size_text END,
        url = excluded.url,
        search_text = excluded.search_text,
        updated_at = excluded.updated_at,
        ean = coalesce(excluded.ean, listings.ean),
-       live_at = coalesce(excluded.live_at, listings.live_at)`,
+       live_at = coalesce(excluded.live_at, listings.live_at),
+       refreshed_at = coalesce(excluded.refreshed_at, listings.refreshed_at)`,
   ).run(
     listing.store,
     listing.storeListingId,
@@ -98,13 +68,8 @@ export function upsertListing(db: Database, source: SourceListing, seenAt: Date,
     seenAt.toISOString(),
     listing.ean ?? null,
     live ? seenAt.toISOString() : null,
-    // A live price always wins; the catalogue's only once the live one is a day old.
-    keepLiveSince ?? '9999',
+    live ? null : seenAt.toISOString(),
   );
-  const row = db
-    .prepare('SELECT price_cents FROM listings WHERE store = ? AND store_listing_id = ?')
-    .get(listing.store, listing.storeListingId) as { price_cents: number };
-  return row.price_cents;
 }
 
 /** Puts the Listing on a Product (Matching, #14: a Listing belongs to exactly one Product). */
@@ -120,24 +85,36 @@ export function findListingIdByStoreId(db: Database, store: StoreCode, storeList
   return row?.id;
 }
 
+/** Every Listing of the Store the catalogue has, sold or not; retired ones are left out. */
+export function listingRefsOfStore(db: Database, store: StoreCode): ListingRef[] {
+  const rows = db
+    .prepare(
+      `SELECT store_listing_id FROM listings WHERE store = ? AND store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%' ORDER BY id`,
+    )
+    .all(store) as Array<{ store_listing_id: string }>;
+  return rows.map((row) => ({ store, storeListingId: row.store_listing_id }));
+}
+
 export function countListings(db: Database): number {
   return Number(db.prepare('SELECT COUNT(*) AS n FROM listings').get()?.n);
 }
 
-const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
-  l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at,
-  s.catalogue_unchanged_since AS store_unchanged_since`;
-
 /**
- * Listings whose search text contains every one of the given fragments. Hand-entered prices are
- * left out: search shows what the Stores sell, and the shopper picks Products from it.
+ * Keeps a query to the Listings of today's Stores. A Lidl Listing a Trip or an Item still refers to
+ * stays in the table: it is read by id only.
  */
+const AT_A_STORE = `l.store IN (${STORE_CODES.map((code) => `'${code}'`).join(', ')})`;
+
+const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
+  l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at, l.refreshed_at`;
+
+/** Listings whose search text contains every one of the given fragments. */
 export function findListingsContainingAll(db: Database, fragments: readonly string[]): ListingRow[] {
   const where = fragments.map(() => "l.search_text LIKE ? ESCAPE '\\'").join(' AND ') || '1 = 1';
   return db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE ${where} AND l.store_listing_id NOT LIKE '${HAND_ENTERED_ID_PREFIX}%'`,
+       WHERE ${where} AND ${AT_A_STORE} AND l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%'`,
     )
     .all(...fragments.map((f) => `%${escapeLike(f)}%`)) as unknown as ListingRow[];
 }
@@ -155,14 +132,11 @@ export interface ListingRow {
   updated_at: string;
   product_id: number | null;
   live_at: string | null;
-  /** Since when the Store's part of the Baseline catalogue has stayed the same (catalogue-freshness.ts). */
-  store_unchanged_since: string | null;
+  refreshed_at: string | null;
 }
 
 export function toListing(row: ListingRow): Listing {
   const packSize = listingPackSize(row.name, row.size_text);
-  const handEntered = row.store_listing_id.startsWith(HAND_ENTERED_ID_PREFIX);
-  const own = { priceCents: row.price_cents, at: priceDate(row) };
   return {
     id: row.id,
     store: { code: row.store, name: row.store_name },
@@ -177,37 +151,33 @@ export function toListing(row: ListingRow): Listing {
     liveAt: isLivePrice(row) ? row.live_at : null,
     updatedAt: row.updated_at,
     productId: row.product_id,
-    handEntered,
-    prices: handEntered ? { fetched: null, handEntered: own } : { fetched: own, handEntered: null },
-    usedPrice: handEntered ? 'hand_entered' : 'fetched',
   };
 }
 
-/**
- * When the Listing's price was last known to be current: when it was fetched live, or for a
- * catalogue price, when the Store's part of the catalogue last changed if that is earlier than the
- * import that last saw it (a frozen Store, #48). `updated_at` stays the import's time: it says the
- * Listing was in that import.
- */
-function priceDate(row: ListingRow): string {
-  if (isLivePrice(row) || row.store_listing_id.startsWith(HAND_ENTERED_ID_PREFIX)) return row.updated_at;
-  const since = row.store_unchanged_since;
-  return since && since < row.updated_at ? since : row.updated_at;
-}
+/** A live price older than this was overwritten by a later import of Checkjebon's dataset. */
+const OVERWRITTEN_AFTER_MS = 24 * 60 * 60 * 1000;
 
-/** An import keeps a live price for LIVE_PRICE_KEPT_MS, so a later `updated_at` means it took the catalogue's. */
+/**
+ * A Catalogue refresh replaces a live price fetched before it. So did an import of Checkjebon's
+ * dataset (before #80) once the live price was a day old: a Listing it did that to has an
+ * `updated_at` that much later than its `live_at`.
+ */
 function isLivePrice(row: ListingRow): row is ListingRow & { live_at: string } {
-  return row.live_at !== null && Date.parse(row.updated_at) - Date.parse(row.live_at) < LIVE_PRICE_KEPT_MS;
+  if (row.live_at === null || (row.refreshed_at !== null && row.refreshed_at >= row.live_at)) return false;
+  return Date.parse(row.updated_at) - Date.parse(row.live_at) < OVERWRITTEN_AFTER_MS;
 }
 
 function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-/** The Stores in scope with their display names, in Store order. The `stores` table belongs to this module. */
+/**
+ * Every Store's code and display name, in the order shown, including Lidl, which a past Trip can
+ * name. The `stores` table belongs to this module.
+ */
 export function allStores(db: Database): StoreRef[] {
   const rows = db.prepare('SELECT code, name FROM stores').all() as Array<{ code: StoreCode; name: string }>;
-  return STORE_CODES.flatMap((code) => rows.filter((row) => row.code === code));
+  return rows.map((row) => ({ code: row.code, name: row.name })).sort(byStoreOrder);
 }
 
 /** The Listing with this id, or undefined if there is none. */
@@ -218,78 +188,21 @@ export function findListingById(db: Database, id: number): Listing | undefined {
   return row && toListing(row);
 }
 
-/**
- * Every real Listing of these Products, cheapest first. The Listings that only carry a hand-entered
- * price are left out: a Product has at most one Listing per Store, and the real one counts.
- */
+/** Every Listing of these Products at today's Stores, cheapest first; retired ones are left out. */
 export function findListingsOfProducts(db: Database, productIds: readonly number[]): Listing[] {
   if (productIds.length === 0) return [];
   const rows = db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')})
-         AND l.store_listing_id NOT LIKE '${HAND_ENTERED_ID_PREFIX}%' ORDER BY l.price_cents, l.id`,
+       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')}) AND ${AT_A_STORE}
+         AND l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%' ORDER BY l.price_cents, l.id`,
     )
     .all(...productIds) as unknown as ListingRow[];
   return rows.map(toListing);
 }
 
-/**
- * Records a hand-entered price as its Product's Listing at `store`, replacing an earlier one for
- * the same Product and Store. The name and size are copied from a Listing of the Product, so its
- * Pack size and Unit price read the same. Returns the Listing's id.
- */
-export function upsertHandEnteredListing(
-  db: Database,
-  entry: { store: StoreCode; productId: number; name: string; sizeText: string; priceCents: number },
-  enteredAt: Date,
-): { id: number; storeListingId: string } {
-  const storeListingId = `${HAND_ENTERED_ID_PREFIX}${entry.productId}`;
-  db.prepare(
-    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, product_id)
-     VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)
-     ON CONFLICT (store, store_listing_id) DO UPDATE SET
-       name = excluded.name,
-       price_cents = excluded.price_cents,
-       size_text = excluded.size_text,
-       search_text = excluded.search_text,
-       updated_at = excluded.updated_at`,
-  ).run(
-    entry.store,
-    storeListingId,
-    entry.name,
-    entry.priceCents,
-    entry.sizeText,
-    normaliseForSearch(entry.name),
-    enteredAt.toISOString(),
-    entry.productId,
-  );
-  const row = db
-    .prepare('SELECT id FROM listings WHERE store = ? AND store_listing_id = ?')
-    .get(entry.store, storeListingId) as { id: number };
-  return { id: row.id, storeListingId };
-}
-
-/** The hand-entered prices of these Products, as Listings. */
-export function findHandEnteredListingsOfProducts(db: Database, productIds: readonly number[]): Listing[] {
-  if (productIds.length === 0) return [];
-  const rows = db
-    .prepare(
-      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')})
-         AND l.store_listing_id LIKE '${HAND_ENTERED_ID_PREFIX}%'`,
-    )
-    .all(...productIds) as unknown as ListingRow[];
-  return rows.map(toListing);
-}
-
-/** Every hand-entered price, as Listings, by name. */
-export function findHandEnteredListings(db: Database): Listing[] {
-  const rows = db
-    .prepare(
-      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE l.store_listing_id LIKE '${HAND_ENTERED_ID_PREFIX}%' ORDER BY l.name, l.id`,
-    )
-    .all() as unknown as ListingRow[];
-  return rows.map(toListing);
+/** The ids of every Listing of the Product, one kept from Lidl included: which Items are of this Product. */
+export function listingIdsOfProduct(db: Database, productId: number): number[] {
+  const rows = db.prepare('SELECT id FROM listings WHERE product_id = ?').all(productId) as Array<{ id: number }>;
+  return rows.map((row) => row.id);
 }

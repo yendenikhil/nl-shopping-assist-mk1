@@ -7,7 +7,7 @@ const search = parseJumboProducts(readRecording('jumbo-search.json'));
 const offerFor = (id: string) => search.offers.find((o) => o.listing.storeListingId === id);
 
 describe('Jumbo parser: Listings', () => {
-  it('reads a product as a Listing at its regular shelf price, with the Baseline catalogue id', () => {
+  it('reads a product as a Listing at its regular shelf price, with its sku as id', () => {
     expect(search.listings.find((l) => l.storeListingId === '498518PAK')).toEqual({
       store: 'jumbo',
       storeListingId: '498518PAK',

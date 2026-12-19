@@ -4,9 +4,9 @@
  */
 import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
-import { findListingById, type Listing } from '../catalogue/listings.ts';
-import { listingsOfProduct } from '../catalogue/products.ts';
+import { findListingById, type Listing, listingIdsOfProduct } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
+import { isStoreCode } from '../../stores.ts';
 import { itemIdsOnOpenTrip } from '../trips/open-trip.ts';
 import { carryRejectedSuggestions, rejectedSuggestions } from './rejected-suggestions.ts';
 
@@ -103,6 +103,13 @@ export function listItems(db: Database): Item[] {
   return rows.map((row) => toItem(db, row, onTrip));
 }
 
+/** A Listing the shopper may put on an Item: one of today's Stores'. */
+function listingToChoose(db: Database, listingId: number): Listing {
+  const listing = findListingById(db, listingId);
+  if (!listing || !isStoreCode(listing.store.code)) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+  return listing;
+}
+
 /**
  * Puts a Product, or a Store brand item, on the List. If it is already on the List (the same
  * Listing, or for a Product any Store's Listing of the same Product), that Item gets one more
@@ -110,8 +117,8 @@ export function listItems(db: Database): Item[] {
  * (then the Trip takes the new quantity, see the route). The owner's rule A for milestone 2 (#50).
  *
  * The kind follows from the Listing: a recognised own label (`isStoreBrand`) becomes a Store
- * brand item. `kind: 'store_brand'` marks an own label the name doesn't give away (Lidl's
- * `Verse halfvolle melk`); a recognised own label can't be added as a compared Product.
+ * brand item. `kind: 'store_brand'` marks an own label the name doesn't give away (a `Verse
+ * halfvolle melk`); a recognised own label can't be added as a compared Product.
  */
 export function addItem(
   db: Database,
@@ -120,8 +127,7 @@ export function addItem(
   quantity: number,
   requestedKind?: ItemKind,
 ): Item {
-  const listing = findListingById(db, listingId);
-  if (!listing) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+  const listing = listingToChoose(db, listingId);
   const storeBrand = isStoreBrand(listing.store.code, listing.name);
   if (storeBrand && requestedKind === 'product') {
     throw new InvalidItemError(`${listing.name} is a Store brand item of ${listing.store.name}; it is never compared`);
@@ -145,7 +151,7 @@ export function addItem(
  * whose chosen Product is `productId` (another Store's Listing of it).
  */
 function itemOnListFor(db: Database, listingId: number, productId: number | null): Item | undefined {
-  const otherListingIds = productId === null ? [] : listingsOfProduct(db, productId).map((l) => l.id).filter((id) => id !== listingId);
+  const otherListingIds = productId === null ? [] : listingIdsOfProduct(db, productId).filter((id) => id !== listingId);
   const id = firstItemWithListing(db, [listingId]) ?? firstItemWithListing(db, otherListingIds, 'product');
   return id === undefined ? undefined : getItem(db, id);
 }
@@ -183,8 +189,7 @@ export function setFallback(db: Database, itemId: number, fallbackListingId: num
   const item = findItemOnList(db, itemId);
   if (fallbackListingId !== null) {
     if (item.kind !== 'product') throw new InvalidItemError('A Store brand item has no fallback Product');
-    const fallback = findListingById(db, fallbackListingId);
-    if (!fallback) throw new UnknownProductError(`No Product with listing id ${fallbackListingId}`);
+    const fallback = listingToChoose(db, fallbackListingId);
     if (fallback.id === item.product.listingId) {
       throw new InvalidItemError('The fallback Product must differ from the chosen Product');
     }
@@ -216,8 +221,7 @@ export function findItemOnList(db: Database, itemId: number): Item {
  * new choice is dropped.
  */
 export function swapProduct(db: Database, clock: Clock, itemId: number, listingId: number): Item {
-  const listing = findListingById(db, listingId);
-  if (!listing) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+  const listing = listingToChoose(db, listingId);
 
   return transaction(db, () => {
     const item = findItemOnList(db, itemId);

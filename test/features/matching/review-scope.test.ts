@@ -14,7 +14,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function anApp(): Promise<Api> {
   const api = createTestApp({ listings: [pinda350, pinda650, hagel400, hagel600] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 

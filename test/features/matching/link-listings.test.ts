@@ -14,7 +14,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function anApp(): Promise<Api> {
   const api = createTestApp({ listings: [ahUnsalted, jumboUnsalted, dirkUnsalted, dirkSalted] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -45,7 +45,7 @@ describe('Linking two Listings as the same Product', () => {
     expect(groups(search.body)).toContainEqual(['ah', 'dirk', 'jumbo']);
   });
 
-  it('stays linked after the next import', async () => {
+  it('stays linked after the next refresh', async () => {
     const api = await anApp();
     await api.post('/api/matches/link', {
       listingId: await idOf(api, 'dirk', dirkUnsalted.name),
@@ -53,7 +53,7 @@ describe('Linking two Listings as the same Product', () => {
     });
 
     api.clock.advanceDays(1);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
 
     expect(groups((await api.get('/api/search?q=botergoud%20ongezouten')).body)).toContainEqual(['ah', 'dirk', 'jumbo']);
   });

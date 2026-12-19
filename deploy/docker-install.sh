@@ -57,14 +57,14 @@ if [ "${ready:-false}" != true ]; then
   exit 1
 fi
 
-# A new install has an empty catalogue: the scheduler imports it at once (see its log).
+# A new install has an empty Catalogue: the scheduler fills it from the Stores at once (see its log).
 
 port=$(docker compose port app 3000 | sed 's/.*://')
 cat <<DONE
 
 Running on port ${port}. Open http://<this machine's Tailscale name or IP>:${port}/
-  logs           docker compose logs -f app scheduler   (jobs: 07:00 health check, 08:00 import, 08:30 Offers)
+  logs           docker compose logs -f app scheduler   (jobs: 07:00 health check, 08:30 Offers, Fri 03:00 refresh)
   status         docker compose ps
-  run a job now  docker compose exec app node src/cli/import-baseline.ts   (or fetch-offers.ts, check-connectors.ts)
+  run a job now  docker compose exec app node src/cli/fetch-offers.ts   (or check-connectors.ts, refresh-catalogue.ts all)
   update         git pull && ./deploy/docker-install.sh
 DONE

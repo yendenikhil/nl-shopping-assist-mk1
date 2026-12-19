@@ -2,16 +2,16 @@
  * Products and Matches (GLOSSARY, ADR-0002). Every Listing that is not a Store brand item
  * belongs to exactly one Product, and a Product has at most one Listing per Store.
  *
- * `matchUnmatchedListings` runs after each catalogue import. Each new Listing is compared with
+ * `matchUnmatchedListings` runs after each Catalogue refresh. Each new Listing is compared with
  * the Products of the same brand that have no Listing at its Store yet:
  * - same EAN, or a verdict passing `isAutoLink` → it joins that Product (an 'auto' Match);
  * - otherwise it founds a new Product, and if the best candidate scored at least
  *   REVIEW_THRESHOLD a 'pending' Match to that candidate waits for the user (#15).
- * Pairs the user rejected are never proposed again. A Listing keeps its Product on later imports.
+ * Pairs the user rejected are never proposed again. A Listing keeps its Product on later refreshes.
  */
 import type { Database } from '../../db/database.ts';
-import { findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
-import type { StoreCode } from '../../stores.ts';
+import { findListingsOfProducts, type Listing, RETIRED_ID_PREFIX, setListingProduct } from '../catalogue/listings.ts';
+import { isStoreCode, type StoreCode } from '../../stores.ts';
 import { fuzzyMatcher } from './fuzzy-matcher.ts';
 import { isAutoLink, type MatchableListing, type Matcher, type MatchVerdict, REVIEW_THRESHOLD } from './matcher.ts';
 
@@ -58,14 +58,15 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
     }
   };
 
+  // A Listing kept from Lidl takes no part: nothing is compared with it.
   const matched = db
     .prepare(
       `SELECT l.id, l.store, l.name, l.size_text, l.ean, l.product_id, p.brand
        FROM listings l JOIN products p ON p.id = l.product_id
-       WHERE l.store_listing_id NOT LIKE 'hand:%' ORDER BY l.id`,
+       WHERE l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%' ORDER BY l.id`,
     )
     .all() as unknown as Array<ListingRow & { product_id: number; brand: string }>;
-  for (const row of matched) {
+  for (const row of matched.filter((r) => isStoreCode(r.store))) {
     const product = products.get(row.product_id) ?? { id: row.product_id, listings: [], stores: new Set() };
     remember(product, toMatchable(row), row.brand);
   }
@@ -85,7 +86,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (listing_id, product_id) DO NOTHING`,
   );
 
-  for (const row of unmatched) {
+  for (const row of unmatched.filter((r) => isStoreCode(r.store))) {
     const listing = toMatchable(row);
     const features = matcher.read(listing);
     if (!features) continue; // Store brand item: never matched.

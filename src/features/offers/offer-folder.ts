@@ -9,7 +9,7 @@
  *   counts everywhere Offers count (search, autocomplete, the List, Validation).
  * - On a product the catalogue lacks it is stored without a Listing, keeping the Store's id, name
  *   and link, and attaches when a Listing with that Store id appears (`attachFolderOffers`, run
- *   after every Baseline import and Connector refresh).
+ *   after every Catalogue refresh and Connector refresh).
  * - A group Offer has no product, so it never attaches: it is kept for browsing.
  * - An Offer past its last day is not read (`runningFolder`), like every Offer.
  */

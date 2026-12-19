@@ -24,7 +24,7 @@ interface ListItem {
 
 async function aShopper(): Promise<Api> {
   const api = createTestApp({ listings: catalogue });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 

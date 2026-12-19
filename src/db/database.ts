@@ -10,7 +10,7 @@ export type Database = DatabaseSync;
 export function openDatabase(path: string): Database {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON');
-  // The daily import runs in its own process next to the server; wait for the other's write
+  // The scheduler's jobs run in their own processes next to the server; wait for the other's write
   // transaction instead of failing with SQLITE_BUSY.
   db.exec('PRAGMA busy_timeout = 30000');
   if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL');

@@ -23,7 +23,7 @@ afterEach(async () => {
 async function aShopper(offers = [boterOffer]) {
   const ah = new FakeConnector('ah', [boter, melk], offers);
   const api = createTestApp({ listings: [boter, melk], connectors: [ah] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   await api.patch('/api/settings', { ntfyServerUrl: ntfy.url, ntfyTopic: 'boodschappen' });
   return { api, ah };
 }
@@ -228,7 +228,7 @@ describe('ntfy push with very many Offers', () => {
     );
     const offers = goods.map((good) => anOffer(good, { mechanism: { kind: 'straight_price', priceCents: 99 } }));
     const api = createTestApp({ listings: goods, connectors: [new FakeConnector('ah', goods, offers)] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await api.patch('/api/settings', { ntfyServerUrl: ntfy.url, ntfyTopic: 'boodschappen' });
     for (const [i] of goods.entries()) await watch(api, `merk${i} roomboter`);
 

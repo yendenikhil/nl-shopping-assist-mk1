@@ -1,6 +1,6 @@
 /**
  * The Price check: fetch current prices and Offers for the given Listings from the Stores'
- * Connectors, so a Trip isn't planned on yesterday's Baseline catalogue. The Connectors are
+ * Connectors, so a Trip isn't planned on last week's Catalogue. The Connectors are
  * different Stores' servers, so they run side by side; each is asked in batches of its declared
  * size, in the order the refs are given, and each batch is written as it arrives.
  *
@@ -60,13 +60,11 @@ export const MAX_LISTINGS_PER_REFRESH = 50;
 
 /**
  * Refreshes these Listings live, e.g. what search shows (#41), and returns them as they are now.
- * Unknown ids and hand-entered prices are skipped. Best effort, like Validation's Price check.
+ * Unknown ids are skipped. Best effort, like Validation's Price check.
  */
 export async function refreshListingsById(deps: AppDeps, listingIds: readonly number[]): Promise<Listing[]> {
   const found = () => listingIds.flatMap((id) => findListingById(deps.db, id) ?? []);
-  const refs = found()
-    .filter((listing) => !listing.handEntered)
-    .map((listing) => ({ store: listing.store.code, storeListingId: listing.storeListingId }));
+  const refs = found().map((listing) => ({ store: listing.store.code, storeListingId: listing.storeListingId }));
   await checkPrices(deps, refs);
   return found();
 }

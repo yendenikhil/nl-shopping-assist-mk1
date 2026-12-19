@@ -21,7 +21,7 @@ async function withOffer(
   const offers = mechanism ? [anOffer(listing, { mechanism, description, ...validity })] : [];
   const ah = new FakeConnector('ah', [listing], offers);
   const api = createTestApp({ now: '2026-12-09T09:00:00Z', listings: [listing], connectors: [ah] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const [found] = (await api.get(`/api/search?q=${encodeURIComponent(listing.name)}`)).body.results;
   await api.post('/api/list/items', { listingId: found.id, quantity });
   await api.post('/api/offers/fetch');

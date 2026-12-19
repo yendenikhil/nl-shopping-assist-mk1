@@ -18,7 +18,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function aShopper(settings: Record<string, number> = { storeCap: 2, moveThresholdCents: 50 }): Promise<Api> {
   const api = createTestApp({ listings: catalogue });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   await api.patch('/api/settings', settings);
   return api;
 }
@@ -97,8 +97,8 @@ describe('Validating while a Trip is open adds to it', () => {
     const api = await aShopper();
     const { boterId } = await anOpenTrip(api);
     api.clock.advanceDays(1);
-    api.baseline.listings = catalogue.map((l) => (l === boter ? { ...l, priceCents: 999 } : l));
-    await api.post('/api/catalogue/import');
+    api.range.listings = catalogue.map((l) => (l === boter ? { ...l, priceCents: 999 } : l));
+    await api.refreshCatalogue();
     await addToList(api, 'halfvolle');
 
     const res = await api.post('/api/trips');

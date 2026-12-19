@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../src/clock.ts';
 import { DirkConnector } from '../../src/price-sources/dirk/dirk-connector.ts';
 import { PoliteHttp } from '../../src/price-sources/polite-http.ts';
-import { dirkRefs, fakeDirk } from '../support/fake-dirk.ts';
+import { StoreBlockedError, StoreNetworkError } from '../../src/price-sources/price-source.ts';
+import { dirkRefs, fakeDirk, fakeDirkRange, recordedDirkRange } from '../support/fake-dirk.ts';
+import { readRecording } from '../support/recordings.ts';
 
 describe('Dirk Connector', () => {
   it("asks the web gateway for the products, priced with the website's store id 66", async () => {
@@ -47,11 +49,11 @@ describe('Dirk Connector', () => {
     for (let i = 1; i < sent.length; i++) expect(sent[i]!.at - sent[i - 1]!.at).toBeGreaterThanOrEqual(1000);
   });
 
-  it("ignores other Stores' refs and hand-entered ids, and asks nothing without refs", async () => {
+  it("ignores other Stores' refs and ids that are not Dirk's, and asks nothing without refs", async () => {
     const { connector, sent } = fakeDirk();
 
     expect(await connector.fetchListings([{ store: 'ah', storeListingId: 'wi3834' }])).toEqual([]);
-    expect(await connector.fetchListings(dirkRefs('hand:12'))).toEqual([]);
+    expect(await connector.fetchListings(dirkRefs('retired:12'))).toEqual([]);
     expect(await connector.fetchOffers()).toEqual([]);
     expect(await connector.fetchListings()).toEqual([]);
     expect(sent).toEqual([]);
@@ -79,5 +81,73 @@ describe('Dirk Connector', () => {
     });
     await expect(connector.fetchListings(dirkRefs('59498'))).rejects.toThrow(/503/);
     expect(await connector.healthCheck()).toEqual({ ok: false, error: expect.stringMatching(/503/) });
+  });
+});
+
+describe("Dirk Connector, Dirk's whole range", () => {
+  it('reads the products sitemap, then prices every product id in it and every known one, once each', async () => {
+    const { connector, sent } = fakeDirkRange();
+
+    const listings = await connector.fetchRange(dirkRefs('1473', '6', '999999', 'retired:12'));
+
+    expect(sent.map((r) => [r.url, r.productIds])).toEqual([
+      ['https://www.dirk.nl/products-sitemap.xml', undefined],
+      ['https://web-gateway.dirk.nl/graphql', [6, 9, 10, 11, 15, 461, 1473, 999999]],
+    ]);
+    expect(listings.map((l) => l.storeListingId)).toEqual(['6', '1473']);
+  });
+
+  it('asks for at most 50 prices per request, one request at a time, at least 1 second apart, naming this app', async () => {
+    const { connector, sent } = fakeDirkRange();
+
+    await connector.fetchRange(dirkRefs(...Array.from({ length: 100 }, (_, i) => String(1000 + i))));
+
+    expect(sent.map((r) => r.productIds?.length)).toEqual([undefined, 50, 50, 6]);
+    for (let i = 1; i < sent.length; i++) expect(sent[i]!.at - sent[i - 1]!.at).toBeGreaterThanOrEqual(1000);
+    for (const request of sent) expect(request.headers['user-agent']).toBe('nl-shopping-assist/0.1 (personal household use)');
+  });
+
+  const blockPage = () => new Response(readRecording('ah-blocked-403.html'), { status: 200 });
+  const failures = [
+    { what: '403', kind: StoreBlockedError, answer: () => new Response('Access denied', { status: 403 }) },
+    { what: '429', kind: StoreBlockedError, answer: () => new Response('slow down', { status: 429 }) },
+    { what: 'a block page with status 200', kind: StoreBlockedError, answer: blockPage },
+    { what: '503', kind: StoreNetworkError, answer: () => new Response('down', { status: 503 }) },
+    {
+      what: 'no answer at all',
+      kind: StoreNetworkError,
+      answer: (): Response => {
+        throw new TypeError('fetch failed');
+      },
+    },
+  ];
+
+  it.each(failures)('rejects with $kind.name when the sitemap gets $what, asking no prices', async ({ kind, answer }) => {
+    const { connector, sent } = fakeDirkRange(answer);
+
+    await expect(connector.fetchRange([])).rejects.toBeInstanceOf(kind);
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each(failures)('rejects with $kind.name when a price request gets $what', async ({ kind, answer }) => {
+    const { connector } = fakeDirkRange((request) => (request.productIds ? answer() : recordedDirkRange(request)));
+
+    await expect(connector.fetchRange([])).rejects.toBeInstanceOf(kind);
+  });
+
+  it('rejects as blocked a price answer that holds no products at all', async () => {
+    const { connector } = fakeDirkRange((request) =>
+      request.productIds ? Response.json({ data: null }) : recordedDirkRange(request),
+    );
+
+    await expect(connector.fetchRange([])).rejects.toBeInstanceOf(StoreBlockedError);
+  });
+
+  it('reads a product Dirk does not sell, answered as null, as left out', async () => {
+    const { connector } = fakeDirkRange((request) =>
+      request.productIds ? new Response(readRecording('dirk-products-not-sold.json')) : recordedDirkRange(request),
+    );
+
+    expect(await connector.fetchRange([])).toEqual([]);
   });
 });

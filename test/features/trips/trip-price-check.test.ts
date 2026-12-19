@@ -12,7 +12,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function aShopper(ah: FakeConnector, dirk: FakeConnector): Promise<Api> {
   const api = createTestApp({ listings: [boterAh, boterDirk, melkAh], connectors: [ah, dirk] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   await api.patch('/api/settings', { storeCap: 2, moveThresholdCents: 0 });
   return api;
 }

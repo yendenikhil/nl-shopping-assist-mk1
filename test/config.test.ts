@@ -29,4 +29,6 @@ it('wires every implemented Connector into productionDeps()', async () => {
   const implemented = await implementedConnectors();
   expect(implemented).toEqual(expect.arrayContaining(['AhConnector', 'DirkConnector']));
   expect(wired.sort()).toEqual(implemented.sort());
+  // Lidl left the app, so nothing is wired that would ask it.
+  expect(wired).not.toContain('LidlConnector');
 });

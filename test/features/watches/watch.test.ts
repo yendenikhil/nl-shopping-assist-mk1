@@ -10,7 +10,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function aShopper(options: { listings?: SourceListing[]; connectors?: Connector[] } = {}): Promise<Api> {
   const api = createTestApp({ listings: [boter, melk], ...options });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
