@@ -6,9 +6,7 @@ import { catalogueStatus } from './catalogue-freshness.ts';
 import {
   CatalogueRefreshError,
   NotRefreshableError,
-  refreshAllCatalogues,
   refreshCatalogue,
-  refreshNeverRefreshed,
   RefreshRunningError,
 } from './catalogue-refresh.ts';
 import { refreshStatuses } from './refresh-log.ts';
@@ -30,15 +28,6 @@ export function catalogueRoutes(deps: AppDeps): Hono {
       if (error instanceof CatalogueRefreshError) return c.json({ error: error.message, kind: error.kind }, 502);
       throw error;
     }
-  });
-
-  /**
-   * Refresh every Store that can be, one after another. With `?only=never-refreshed`, only the
-   * Stores that have never had a successful refresh, as an update does.
-   */
-  routes.post('/catalogue/refresh', async (c) => {
-    const refresh = c.req.query('only') === 'never-refreshed' ? refreshNeverRefreshed : refreshAllCatalogues;
-    return c.json({ refreshes: await refresh(deps) });
   });
 
   /** Each Store's last successful Catalogue refresh and last attempt. */

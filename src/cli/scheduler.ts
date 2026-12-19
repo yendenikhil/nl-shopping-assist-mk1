@@ -13,7 +13,8 @@ import { systemClock } from '../clock.ts';
 import { config, productionDeps } from '../config.ts';
 import { refreshableStores } from '../features/catalogue/catalogue-refresh.ts';
 import { DAILY_JOBS, type JobRuns, jobsDue, recordRun } from '../scheduler/daily-jobs.ts';
-import { REFRESH_AT, refreshesDue, refreshRunName } from '../scheduler/weekly-refresh.ts';
+import { REFRESH_AT, refreshesDue, refreshRunName, runDueRefreshes } from '../scheduler/weekly-refresh.ts';
+import type { StoreCode } from '../stores.ts';
 
 const CHECK_EVERY_MS = 60 * 1000;
 const stateFile = join(dirname(config.databasePath), 'scheduler.json');
@@ -46,27 +47,27 @@ async function run(name: string, args: string[]): Promise<boolean> {
   return ok;
 }
 
-/** The Stores whose Catalogue refresh is due. The database is opened (and migrated) as the server does. */
-function dueRefreshes() {
+/** The Stores whose Catalogue refresh is due at `at`. The database is opened (and migrated) as the server does. */
+function dueRefreshes(at: Date) {
   const deps = productionDeps();
   try {
-    return refreshesDue(refreshableStores(deps), readRuns(), deps.clock.now());
+    return refreshesDue(refreshableStores(deps), readRuns(), at);
   } finally {
     deps.db.close();
   }
 }
 
+async function refresh(store: StoreCode): Promise<void> {
+  const name = refreshRunName(store);
+  // Recorded before it starts, so a run that is cut off is not started again at once.
+  writeRuns(recordRun(readRuns(), name, systemClock.now(), false));
+  const succeeded = await run(name, ['src/cli/refresh-catalogue.ts', store]);
+  const runs = readRuns();
+  writeRuns({ ...runs, [name]: { ...runs[name]!, succeeded } });
+}
+
 async function tick(): Promise<void> {
-  for (const store of dueRefreshes()) {
-    // Asked again: an update may have refreshed it, or be at it, since the Stores before it began.
-    if (!dueRefreshes().includes(store)) continue;
-    const name = refreshRunName(store);
-    // Recorded before it starts, so a run that is cut off is not started again at once.
-    writeRuns(recordRun(readRuns(), name, systemClock.now(), false));
-    const succeeded = await run(name, ['src/cli/refresh-catalogue.ts', store]);
-    const runs = readRuns();
-    writeRuns({ ...runs, [name]: { ...runs[name]!, succeeded } });
-  }
+  await runDueRefreshes(dueRefreshes, systemClock.now(), refresh);
   for (const job of jobsDue(readRuns(), systemClock.now())) {
     const succeeded = await run(job.name, [job.script]);
     writeRuns(recordRun(readRuns(), job.name, systemClock.now(), succeeded));

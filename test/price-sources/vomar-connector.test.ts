@@ -74,6 +74,7 @@ describe('Vomar Connector: a block told apart from a network error', () => {
     ['a 403', () => new Response(blockPage(), { status: 403 })],
     ['a 429', () => new Response('', { status: 429 })],
     ['a block page served as 200', () => new Response(blockPage())],
+    ['a block page served as 503', () => new Response(blockPage(), { status: 503 })],
     ['JSON that holds no products', () => Response.json({ message: 'no' })],
   ])('calls %s a block', async (_, answer) => {
     expect(await failureFrom(answer)).toBeInstanceOf(StoreBlockedError);
@@ -81,6 +82,7 @@ describe('Vomar Connector: a block told apart from a network error', () => {
 
   it.each([
     ['a 503', () => new Response('', { status: 503 })],
+    ["a proxy's own error page", () => new Response('<html><head><title>502 Bad Gateway</title></head></html>', { status: 502 })],
     [
       'a fetch that fails',
       (): Response => {

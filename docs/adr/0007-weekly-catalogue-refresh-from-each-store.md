@@ -23,7 +23,9 @@ A refresh is all or nothing per Store: nothing is written until the whole answer
 
 ## The app stops when a Store blocks it
 
-A 403, a 429, a challenge or block page, or an answer without the data that is certainly there ends that Store's run at once. It is not asked again before the next weekly run. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, no proxies, no rotating addresses, nothing that gets around bot protection (Plus was dropped from scope for this reason). Jumbo's client headers are the one deliberate exception, set out in ADR-0006. **Stopping is the expected response to a block, not an engineering problem to solve.** If a block persists, the owner decides what happens to that Store.
+A 403, a 429, a challenge or block page, or an answer without the data that is certainly there ends that Store's Catalogue refresh at once, and **the scheduled refresh is not retried**: the scheduler leaves the Store until the next weekly run.
+
+Other requests still reach a Store that has blocked a refresh: the daily health check; the daily Offer fetch, which asks every Store and, while any Store fails, is run again every 20 minutes, 4 tries a day (and asks for a Store's Offer folder even when its Listings were just refused); a Price check; the live Jumbo search (which asks nothing new for an hour after a block it met itself); and a refresh run by hand or by an update. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, no proxies, no rotating addresses, nothing that gets around bot protection (Plus was dropped from scope for this reason). Jumbo's client headers are the one deliberate exception, set out in ADR-0006. **Stopping is the expected response to a block, not an engineering problem to solve.** If a block persists, the owner decides what happens to that Store.
 
 ## Considered Options
 

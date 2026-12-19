@@ -42,6 +42,10 @@ _Avoid_: Article, SKU
 A Product as one Store sells it, with that Store's current price.
 _Avoid_: Offer (that means something else), store product
 
+**Retired Listing**:
+A Listing kept from a hand-entered price only because an Item or a Trip still refers to it: it has no price and is never sold, matched or searched.
+_Avoid_: Placeholder, hidden Listing
+
 **Match**:
 The link asserting that Listings at different Stores are the same Product.
 _Avoid_: Mapping, equivalence

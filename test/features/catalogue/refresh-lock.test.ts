@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Database, openDatabase } from '../../../src/db/database.ts';
-import { refreshableStores } from '../../../src/features/catalogue/catalogue-refresh.ts';
+import { refreshableStores, refreshAllCatalogues } from '../../../src/features/catalogue/catalogue-refresh.ts';
 import type { SourceListing } from '../../../src/price-sources/price-source.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
@@ -57,10 +57,10 @@ describe('One refresh of a Store at a time', () => {
     const running = first.post('/api/catalogue/refresh/vomar');
     await slow.isAsked;
     const refused = await second.post('/api/catalogue/refresh/vomar');
-    const all = await second.post('/api/catalogue/refresh');
+    const all = await refreshAllCatalogues(second.deps);
 
     expect(refused).toEqual({ status: 409, body: { error: '"vomar" is already being refreshed' } });
-    expect(all.body.refreshes).toEqual([{ store: 'vomar', skipped: '"vomar" is already being refreshed' }]);
+    expect(all).toEqual([{ store: 'vomar', skipped: '"vomar" is already being refreshed' }]);
     expect(vomar.knownRefs).toEqual([]);
     // Not a failure of the Store.
     expect((await second.get('/api/connectors')).body.broken).toEqual([]);

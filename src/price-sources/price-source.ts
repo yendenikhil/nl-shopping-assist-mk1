@@ -109,6 +109,11 @@ export interface Connector extends PriceSource {
    */
   readonly batchSize: number;
   /**
+   * The Store's range may not be crawled (Jumbo, ADR-0006): `fetchRange` only re-prices the known
+   * Listings, so there is nothing to refresh until the Catalogue has some.
+   */
+  readonly knownListingsOnly?: boolean;
+  /**
    * The Store's whole Offer folder (this week's, and the next week's if published), national
    * Offers only. Absent on a Connector that cannot read one. Rejects when the Store cannot be
    * read, so the caller keeps the last folder.
@@ -119,9 +124,11 @@ export interface Connector extends PriceSource {
    * now, with its current price. A Listing left out counts as no longer sold. `known` is every
    * Listing of this Store the catalogue has, for a Store whose range cannot be listed completely.
    * The answer is complete, or the call rejects: with a StoreBlockedError or a StoreNetworkError
-   * where that is what happened. Absent on a Connector that cannot give its range.
+   * where that is what happened. A product the Store still sells but gives no price for is not in
+   * the answer: its id goes to `soldWithoutPrice`, so that it stays sold at its last price.
+   * Absent on a Connector that cannot give its range.
    */
-  fetchRange?(known: readonly ListingRef[]): Promise<SourceListing[]>;
+  fetchRange?(known: readonly ListingRef[], soldWithoutPrice?: (storeListingId: string) => void): Promise<SourceListing[]>;
 }
 
 /**

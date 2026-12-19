@@ -57,6 +57,18 @@ describe("AH Connector: the whole range", () => {
     expect(askedIds(sent)).toEqual([]);
   });
 
+  it('names those AH sells but gives no price for, in a category or by id', async () => {
+    const byId = [{ webshopId: 210716, title: 'Nurofen', orderAvailabilityStatus: 'IN_ASSORTMENT' }];
+    const { connector } = fakeAhRange((path) => (path.includes('/product/search/v2/products') ? Response.json(byId) : recordedAh(path)));
+    const unpriced: string[] = [];
+
+    const listings = await connector.fetchRange(ahRefs('wi491171', 'wi806', 'wi210716', 'wi999999'), (id) => unpriced.push(id));
+
+    // 806 is gone and 999999 is not returned: neither is sold.
+    expect(unpriced.sort()).toEqual(['wi210716', 'wi491171']);
+    expect(listings.map((l) => l.storeListingId)).not.toContain('wi210716');
+  });
+
   it('asks about at most 50 ids per request', async () => {
     const { connector, sent } = fakeAhRange();
 
@@ -91,6 +103,7 @@ describe('AH Connector: a block told apart from a network error in a refresh', (
       ['a 403', () => new Response(blockPage(), { status: 403 })],
       ['a 429', () => new Response('', { status: 429 })],
       ['a block page served as 200', () => new Response(blockPage())],
+      ['a block page served as 503', () => new Response(blockPage(), { status: 503 })],
       ['JSON without the data', () => Response.json({ message: 'no' })],
     ])('calls %s a block', async (_, answer) => {
       expect(await failureAt(step, answer)).toBeInstanceOf(StoreBlockedError);

@@ -4,9 +4,16 @@
  * was picked as; its Product is that Listing's `productId`.
  */
 import type { Database } from '../../db/database.ts';
-import { isStoreCode } from '../../stores.ts';
-import { findListingById, findListingsOfProducts, type Listing } from './listings.ts';
-import { lastSuccessfulRefresh } from './refresh-log.ts';
+import type { StoreCode } from '../../stores.ts';
+import {
+  findListingById,
+  findListingsOfProducts,
+  isStoreListing,
+  type Listing,
+  soldWithoutPriceSince,
+  wasDroppedByImport,
+} from './listings.ts';
+import { lastSuccessfulRefresh, type SuccessfulRefresh } from './refresh-log.ts';
 
 /**
  * The Listings of the Product that `listingId` belongs to, one per Store that sells it now
@@ -21,15 +28,27 @@ export function productListings(db: Database, listingId: number): Listing[] {
 
 /**
  * Whether the Store still sells this Listing: its Store's last successful Catalogue refresh
- * included it. A Connector (the daily Offer fetch, a Price check or the live Jumbo search) that
+ * included it, with a price or without one. A Connector (the daily Offer fetch, a Price check or the live Jumbo search) that
  * sees a Listing later only moves `updatedAt` forward, so this stays true for it. A Store never
- * refreshed has not said what it sells, so all its Listings count.
+ * refreshed has not said what it sells: all its Listings count, but for those the last import of
+ * Checkjebon's dataset had already left out (#75). Retired Listings and Lidl's never count
+ * (`isStoreListing`).
  */
 export function isSoldNow(db: Database, listing: Listing): boolean {
-  // Lidl left the app: a Listing kept for a past Trip or a List Item is never sold.
-  if (!isStoreCode(listing.store.code)) return false;
-  const refresh = lastSuccessfulRefresh(db, listing.store.code);
-  return refresh === undefined || listing.updatedAt >= refresh.at;
+  return soldNowCheck(db)(listing);
+}
+
+/** `isSoldNow` for a caller asking about many Listings: each Store's last refresh is read once. */
+export function soldNowCheck(db: Database): (listing: Listing) => boolean {
+  const refreshes = new Map<StoreCode, SuccessfulRefresh | undefined>();
+  return (listing) => {
+    if (!isStoreListing(listing)) return false;
+    const store = listing.store.code;
+    if (!refreshes.has(store)) refreshes.set(store, lastSuccessfulRefresh(db, store));
+    const refresh = refreshes.get(store);
+    if (!refresh) return !wasDroppedByImport(db, listing.id);
+    return listing.updatedAt >= refresh.at || soldWithoutPriceSince(db, listing.id, refresh.at);
+  };
 }
 
 /** The Listings of this Product at every Store that sells it now. */
@@ -54,5 +73,5 @@ export function otherPackSizeListings(db: Database, productId: number): Listing[
 
 /** The Listings of these Products that the Stores sell now. */
 function soldListingsOf(db: Database, productIds: readonly number[]): Listing[] {
-  return findListingsOfProducts(db, productIds).filter((l) => isSoldNow(db, l));
+  return findListingsOfProducts(db, productIds).filter(soldNowCheck(db));
 }

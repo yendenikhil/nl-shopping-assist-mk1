@@ -13,35 +13,24 @@ import {
 } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
-import { matchUnmatchedListings } from '../matching/products.ts';
-import { attachFolderOffers } from '../offers/offer-folder.ts';
-import { countListings, listingRefsOfStore, upsertListing } from './listings.ts';
-import { forgetCataloguePriceHistory, recordPricePoint } from './price-history.ts';
+import { listingRefsOfStore, markSoldWithoutPrice } from './listings.ts';
+import { forgetFrozenPriceHistory } from './price-history.ts';
 import { lockStoreRefresh } from './refresh-lock.ts';
 import {
+  attemptMark,
   lastSuccessfulRefresh,
+  latestAttemptSince,
   type RefreshErrorKind,
   recordRefreshFailure,
   recordRefreshSuccess,
   refreshStatuses,
   type StoreRefreshStatus,
+  succeededBy,
 } from './refresh-log.ts';
+import { keepStoreAnswer } from './store-answer.ts';
 
 /** An answer with fewer than this share of the last successful refresh's Listings is refused. */
 const MIN_SHARE_OF_LAST = 0.8;
-
-/**
- * The Stores whose prices stood still for months in Checkjebon's dataset, where the Catalogue came
- * from before (ADR-0007). Kept, those would make real prices look On Offer, so their first refresh
- * drops that Price history. Jumbo's prices did change.
- */
-const FROZEN_PRICE_STORES: readonly StoreCode[] = ['ah', 'dirk', 'vomar'];
-
-/**
- * The Stores whose range may not be crawled: their refresh only re-prices the Listings the
- * Catalogue has, so there is nothing to refresh until it has some.
- */
-const KNOWN_LISTINGS_ONLY: readonly StoreCode[] = ['jumbo'];
 
 export interface RefreshedCatalogue {
   store: StoreCode;
@@ -67,7 +56,7 @@ export class NotRefreshableError extends Error {}
 /** Another run is refreshing this Store: the Store is not asked a second time meanwhile. */
 export class RefreshRunningError extends NotRefreshableError {}
 
-const nothingToRefresh = (store: StoreCode, known: number): boolean => KNOWN_LISTINGS_ONLY.includes(store) && known === 0;
+const nothingToRefresh = (connector: Connector, known: number): boolean => connector.knownListingsOnly === true && known === 0;
 
 type RefreshDeps = Pick<AppDeps, 'db' | 'clock' | 'priceSources'>;
 type RangeConnector = Connector & Required<Pick<Connector, 'fetchRange'>>;
@@ -87,20 +76,25 @@ export async function refreshCatalogue(deps: RefreshDeps, store: string): Promis
 /** The refresh itself, for a caller that holds the Store's lock. */
 async function refreshLocked({ db, clock }: RefreshDeps, connector: RangeConnector): Promise<RefreshedCatalogue> {
   const known = listingRefsOfStore(db, connector.store);
-  if (nothingToRefresh(connector.store, known.length)) {
+  if (nothingToRefresh(connector, known.length)) {
     throw new NotRefreshableError(`No Listings of "${connector.store}" to re-price yet`);
   }
 
+  // The refresh is dated by when it began, though asking a Store takes many minutes: what a
+  // Connector sees of a Listing meanwhile (a Price check, the live Jumbo search) is newer.
+  const startedAt = clock.now();
   try {
-    const answer = oncePerListing(await connector.fetchRange(known));
+    const unpriced = new Set<string>();
+    const answer = oncePerListing(await connector.fetchRange(known, (id) => unpriced.add(id)));
+    // Only priced Listings count, so that a Store that stops giving prices is refused too.
     refuseShortAnswer(db, connector.store, answer.length);
-    const refreshed = write(db, connector.store, answer, clock.now());
+    const refreshed = write(db, connector.store, answer, unpriced, startedAt);
     markConnectorWorking(db, connector.store);
     return refreshed;
   } catch (error) {
     const { message } = error as Error;
     const kind = errorKind(error);
-    recordRefreshFailure(db, connector.store, clock.now(), kind, message);
+    recordRefreshFailure(db, connector.store, startedAt, kind, message);
     markConnectorBroken(db, connector.store, message, clock.now());
     throw new CatalogueRefreshError(message, kind);
   }
@@ -148,11 +142,11 @@ export async function refreshNeverRefreshed(
   deps: RefreshDeps & Pick<AppDeps, 'sleep'>,
   report: (result: FirstRefreshResult) => void = () => {},
 ): Promise<FirstRefreshResult[]> {
-  const since = deps.clock.now().toISOString();
+  const before = attemptMark(deps.db);
   const results: FirstRefreshResult[] = [];
   for (const connector of deps.priceSources.connectors) {
     if (!connector.fetchRange) continue;
-    const result = await firstRefresh(deps, connector as RangeConnector, since);
+    const result = await firstRefresh(deps, connector as RangeConnector, before);
     results.push(result);
     report(result);
   }
@@ -162,13 +156,12 @@ export async function refreshNeverRefreshed(
 async function firstRefresh(
   deps: RefreshDeps & Pick<AppDeps, 'sleep'>,
   connector: RangeConnector,
-  since: string,
+  before: number,
 ): Promise<FirstRefreshResult> {
   const { db, sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) } = deps;
   const { store } = connector;
   for (;;) {
-    const success = lastSuccessfulRefresh(db, store);
-    if (success && success.at < since) return { store, skipped: 'Already refreshed' };
+    if (succeededBy(db, store, before)) return { store, skipped: 'Already refreshed' };
 
     const release = lockStoreRefresh(db, store);
     if (!release) {
@@ -177,10 +170,10 @@ async function firstRefresh(
     }
     try {
       // An attempt recorded since this run began is another run's.
-      const { lastAttempt, lastSuccess } = refreshStatuses(db).find((status) => status.store === store)!;
-      if (!lastAttempt || lastAttempt.at < since) return await resultOf(store, () => refreshLocked(deps, connector));
-      if (lastAttempt.error === null) return { store, listings: lastSuccess!.listings, byAnotherRun: true };
-      return { store, error: lastAttempt.error, kind: lastAttempt.kind! };
+      const theirs = latestAttemptSince(db, store, before);
+      if (!theirs) return await resultOf(store, () => refreshLocked(deps, connector));
+      if (theirs.error === null) return { store, listings: theirs.listings!, byAnotherRun: true };
+      return { store, error: theirs.error, kind: theirs.kind! };
     } finally {
       release();
     }
@@ -197,9 +190,10 @@ export function refreshableStores({ db, priceSources }: Pick<AppDeps, 'db' | 'pr
   lastAttempt: StoreRefreshStatus['lastAttempt'];
 }> {
   const statuses = refreshStatuses(db);
-  return priceSources.connectors.flatMap(({ store, fetchRange }) => {
+  return priceSources.connectors.flatMap((connector) => {
+    const { store, fetchRange } = connector;
     const known = listingRefsOfStore(db, store).length;
-    if (!fetchRange || nothingToRefresh(store, known) || isBeingRefreshed(db, store)) return [];
+    if (!fetchRange || nothingToRefresh(connector, known) || isBeingRefreshed(db, store)) return [];
     const lastAttempt = statuses.find((status) => status.store === store)?.lastAttempt ?? null;
     return [{ store, empty: known === 0, lastAttempt }];
   });
@@ -230,19 +224,17 @@ function errorKind(error: unknown): RefreshErrorKind {
 }
 
 /** The whole answer in one transaction. */
-function write(db: Database, store: StoreCode, listings: readonly SourceListing[], seenAt: Date): RefreshedCatalogue {
+function write(
+  db: Database,
+  store: StoreCode,
+  listings: readonly SourceListing[],
+  unpriced: ReadonlySet<string>,
+  seenAt: Date,
+): RefreshedCatalogue {
   return transaction(db, () => {
-    const first = lastSuccessfulRefresh(db, store) === undefined;
-    if (first && FROZEN_PRICE_STORES.includes(store)) forgetCataloguePriceHistory(db, store);
-    const before = countListings(db);
-    for (const listing of listings) {
-      upsertListing(db, listing, seenAt);
-      recordPricePoint(db, listing, seenAt);
-    }
-    const created = countListings(db) - before;
-    matchUnmatchedListings(db, seenAt);
-    // Offer folders (#58): an Offer stored for a product the catalogue lacked attaches to its new Listing.
-    attachFolderOffers(db);
+    forgetFrozenPriceHistory(db, store);
+    const created = keepStoreAnswer(db, listings, seenAt, { rematch: true }).created.length;
+    for (const storeListingId of unpriced) markSoldWithoutPrice(db, { store, storeListingId }, seenAt);
     recordRefreshSuccess(db, store, seenAt, listings.length);
     return { store, listings: listings.length, created, updated: listings.length - created };
   });

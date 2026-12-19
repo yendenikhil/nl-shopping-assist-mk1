@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { refreshAllCatalogues } from '../../../src/features/catalogue/catalogue-refresh.ts';
 import { StoreBlockedError } from '../../../src/price-sources/price-source.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
@@ -13,17 +14,12 @@ describe('Refreshing every Store', () => {
     const dirk = new FakeConnector('dirk').serveRange([melk('dirk')]);
     const api = createTestApp({ connectors: [ah, jumbo, dirk] });
 
-    const res = await api.post('/api/catalogue/refresh');
+    const refreshes = await refreshAllCatalogues(api.deps);
 
-    expect(res).toEqual({
-      status: 200,
-      body: {
-        refreshes: [
-          { store: 'ah', error: 'AH: HTTP 403', kind: 'blocked' },
-          { store: 'dirk', listings: 1, created: 1, updated: 0 },
-        ],
-      },
-    });
+    expect(refreshes).toEqual([
+      { store: 'ah', error: 'AH: HTTP 403', kind: 'blocked' },
+      { store: 'dirk', listings: 1, created: 1, updated: 0 },
+    ]);
   });
 
   // Jumbo's range may not be crawled: its refresh only re-prices the Listings the Catalogue has.
@@ -32,10 +28,10 @@ describe('Refreshing every Store', () => {
     const vomar = new FakeConnector('vomar').serveRange([melk('vomar')]);
     const api = createTestApp({ connectors: [jumbo, vomar] });
 
-    const all = await api.post('/api/catalogue/refresh');
+    const all = await refreshAllCatalogues(api.deps);
     const one = await api.post('/api/catalogue/refresh/jumbo');
 
-    expect(all.body.refreshes).toEqual([
+    expect(all).toEqual([
       { store: 'jumbo', skipped: 'No Listings of "jumbo" to re-price yet' },
       { store: 'vomar', listings: 1, created: 1, updated: 0 },
     ]);
@@ -54,8 +50,8 @@ describe('Refreshing every Store', () => {
     const api = createTestApp({ connectors: [jumbo], listings: [melk('jumbo')] });
     await api.refreshCatalogue();
 
-    const res = await api.post('/api/catalogue/refresh');
+    const refreshes = await refreshAllCatalogues(api.deps);
 
-    expect(res.body.refreshes).toEqual([{ store: 'jumbo', listings: 1, created: 0, updated: 1 }]);
+    expect(refreshes).toEqual([{ store: 'jumbo', listings: 1, created: 0, updated: 1 }]);
   });
 });

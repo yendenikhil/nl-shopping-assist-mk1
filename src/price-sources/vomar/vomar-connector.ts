@@ -84,7 +84,7 @@ export class VomarConnector implements Connector {
   private async get(path: string, options?: { missing: null }): Promise<string | null> {
     const res = await this.http.request(API + path, { headers: HEADERS });
     if (res.status === 404 && options) return options.missing;
-    if (!res.ok) throw statusError(res.status, `Vomar /api${path.split('?')[0]}: HTTP ${res.status}`);
+    if (!res.ok) throw await statusError(res, `Vomar /api${path.split('?')[0]}: HTTP ${res.status}`);
     return res.text();
   }
 }

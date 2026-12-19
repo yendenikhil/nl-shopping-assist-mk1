@@ -112,7 +112,7 @@ export class DirkConnector implements Connector {
    */
   async fetchRange(known: readonly ListingRef[]): Promise<SourceListing[]> {
     const res = await this.http.request(SITEMAP, { headers: SITEMAP_HEADERS });
-    if (!res.ok) throw statusError(res.status, `Dirk sitemap: HTTP ${res.status}`);
+    if (!res.ok) throw await statusError(res, `Dirk sitemap: HTTP ${res.status}`);
     const ids = new Set([...parseDirkSitemap(await res.text()), ...productIds(known)]);
     return (await this.fetchProducts([...ids])).listings;
   }
@@ -145,7 +145,7 @@ export class DirkConnector implements Connector {
 
   private async post(query: string, variables: Record<string, unknown>): Promise<string> {
     const res = await this.http.request(GATEWAY, { method: 'POST', headers: HEADERS, body: JSON.stringify({ query, variables }) });
-    if (!res.ok) throw statusError(res.status, `Dirk gateway: HTTP ${res.status}`);
+    if (!res.ok) throw await statusError(res, `Dirk gateway: HTTP ${res.status}`);
     return res.text();
   }
 }

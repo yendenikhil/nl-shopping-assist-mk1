@@ -66,9 +66,13 @@ export class FakeConnector extends FakePriceSource implements Connector {
   /** How many Listings it answers for in one batch; all at once unless set with `inBatchesOf`. */
   batchSize = Infinity;
 
+  /** As the real Store's Connector declares it: Jumbo's range may not be crawled. */
+  readonly knownListingsOnly: boolean;
+
   constructor(store: StoreCode, listings: SourceListing[] = [], offers: SourceOffer[] = []) {
     super(listings, offers);
     this.store = store;
+    this.knownListingsOnly = store === 'jumbo';
   }
 
   /** The texts it was searched for, one entry per request the Store's server would see. */

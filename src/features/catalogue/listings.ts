@@ -1,7 +1,7 @@
 /** Persistence for Listings. Other features read Listings through this module, not raw SQL. */
 import type { Database } from '../../db/database.ts';
 import type { ListingRef, SourceListing } from '../../price-sources/price-source.ts';
-import { byStoreOrder, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
+import { byStoreOrder, isStoreCode, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
 import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
 
@@ -38,10 +38,19 @@ export interface Listing {
 export const RETIRED_ID_PREFIX = 'retired:';
 
 /**
+ * Whether the Listing is one of a Store's products at all. A retired one, and one kept from Lidl,
+ * which left the app, is only there for the Item or Trip that refers to it, and is never sold.
+ */
+export function isStoreListing(listing: Pick<Listing, 'store' | 'storeListingId'>): boolean {
+  return isStoreCode(listing.store.code) && !listing.storeListingId.startsWith(RETIRED_ID_PREFIX);
+}
+
+/**
  * Inserts the Listing, or updates the existing one for the same Store and store listing id, with
  * the price the Store just gave. `live`: it was fetched about this very Listing, so its `live_at`
  * is set; otherwise it comes from a Catalogue refresh. An answer without a size text says nothing
- * about the size: the one the Listing has stays, and so does its Pack size.
+ * about the size: the one the Listing has stays, and so does its Pack size. A price fetched live
+ * after `seenAt` is newer (a refresh is dated by when it began): then the Listing is left as it is.
  */
 export function upsertListing(db: Database, listing: SourceListing, seenAt: Date, { live = false } = {}): void {
   db.prepare(
@@ -55,8 +64,10 @@ export function upsertListing(db: Database, listing: SourceListing, seenAt: Date
        search_text = excluded.search_text,
        updated_at = excluded.updated_at,
        ean = coalesce(excluded.ean, listings.ean),
+       dropped_by_import = 0,
        live_at = coalesce(excluded.live_at, listings.live_at),
-       refreshed_at = coalesce(excluded.refreshed_at, listings.refreshed_at)`,
+       refreshed_at = coalesce(excluded.refreshed_at, listings.refreshed_at)
+     WHERE coalesce(listings.live_at, '') <= excluded.updated_at`,
   ).run(
     listing.store,
     listing.storeListingId,
@@ -85,6 +96,31 @@ export function findListingIdByStoreId(db: Database, store: StoreCode, storeList
   return row?.id;
 }
 
+/**
+ * The Catalogue refresh found the Store still selling the Listing, but with no price. Its price and
+ * the date of that price stay as they are.
+ */
+export function markSoldWithoutPrice(db: Database, ref: ListingRef, seenAt: Date): void {
+  db.prepare('UPDATE listings SET unpriced_at = ?, dropped_by_import = 0 WHERE store = ? AND store_listing_id = ?').run(
+    seenAt.toISOString(),
+    ref.store,
+    ref.storeListingId,
+  );
+}
+
+/** Whether a refresh since `at` found the Store selling the Listing without a price. */
+export function soldWithoutPriceSince(db: Database, listingId: number, at: string): boolean {
+  return db.prepare('SELECT 1 FROM listings WHERE id = ? AND unpriced_at >= ?').get(listingId, at) !== undefined;
+}
+
+/**
+ * Whether the last import of Checkjebon's dataset, before the app stopped using it, left the Listing
+ * out and nothing has seen it since.
+ */
+export function wasDroppedByImport(db: Database, listingId: number): boolean {
+  return db.prepare('SELECT 1 FROM listings WHERE id = ? AND dropped_by_import = 1').get(listingId) !== undefined;
+}
+
 /** Every Listing of the Store the catalogue has, sold or not; retired ones are left out. */
 export function listingRefsOfStore(db: Database, store: StoreCode): ListingRef[] {
   const rows = db
@@ -93,10 +129,6 @@ export function listingRefsOfStore(db: Database, store: StoreCode): ListingRef[]
     )
     .all(store) as Array<{ store_listing_id: string }>;
   return rows.map((row) => ({ store, storeListingId: row.store_listing_id }));
-}
-
-export function countListings(db: Database): number {
-  return Number(db.prepare('SELECT COUNT(*) AS n FROM listings').get()?.n);
 }
 
 /**
@@ -154,17 +186,9 @@ export function toListing(row: ListingRow): Listing {
   };
 }
 
-/** A live price older than this was overwritten by a later import of Checkjebon's dataset. */
-const OVERWRITTEN_AFTER_MS = 24 * 60 * 60 * 1000;
-
-/**
- * A Catalogue refresh replaces a live price fetched before it. So did an import of Checkjebon's
- * dataset (before #80) once the live price was a day old: a Listing it did that to has an
- * `updated_at` that much later than its `live_at`.
- */
+/** A Catalogue refresh replaces a live price fetched before it. */
 function isLivePrice(row: ListingRow): row is ListingRow & { live_at: string } {
-  if (row.live_at === null || (row.refreshed_at !== null && row.refreshed_at >= row.live_at)) return false;
-  return Date.parse(row.updated_at) - Date.parse(row.live_at) < OVERWRITTEN_AFTER_MS;
+  return row.live_at !== null && (row.refreshed_at === null || row.refreshed_at < row.live_at);
 }
 
 function escapeLike(text: string): string {

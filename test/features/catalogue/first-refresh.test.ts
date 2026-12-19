@@ -3,13 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Database, openDatabase } from '../../../src/db/database.ts';
+import { refreshNeverRefreshed } from '../../../src/features/catalogue/catalogue-refresh.ts';
 import { type SourceListing, StoreBlockedError } from '../../../src/price-sources/price-source.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
 // The refresh an update runs once the new version is up (#81): every Store that has never had one.
 
-const FIRST = '/api/catalogue/refresh?only=never-refreshed';
 type Store = 'ah' | 'jumbo' | 'dirk' | 'vomar';
 const melk = (store: Store) => aListing({ store, storeListingId: '1', name: `Melk ${store}` });
 const range = (store: Store) => new FakeConnector(store).serveRange([melk(store)]);
@@ -21,16 +21,16 @@ describe('The first refresh after an update', () => {
     await api.post('/api/catalogue/refresh/ah');
     api.clock.advanceDays(1);
 
-    const first = await api.post(FIRST);
+    const first = await refreshNeverRefreshed(api.deps);
     api.clock.advanceDays(1);
-    const again = await api.post(FIRST);
+    const again = await refreshNeverRefreshed(api.deps);
 
-    expect(first.body.refreshes).toEqual([
+    expect(first).toEqual([
       { store: 'ah', skipped: 'Already refreshed' },
       { store: 'jumbo', skipped: 'No Listings of "jumbo" to re-price yet' },
       { store: 'vomar', listings: 1, created: 1, updated: 0 },
     ]);
-    expect(again.body.refreshes).toEqual([
+    expect(again).toEqual([
       { store: 'ah', skipped: 'Already refreshed' },
       { store: 'jumbo', skipped: 'No Listings of "jumbo" to re-price yet' },
       { store: 'vomar', skipped: 'Already refreshed' },
@@ -44,16 +44,16 @@ describe('The first refresh after an update', () => {
     const api = createTestApp({ connectors: [ah, vomar] });
     ah.failWith = new StoreBlockedError('AH: HTTP 403');
 
-    const first = await api.post(FIRST);
+    const first = await refreshNeverRefreshed(api.deps);
     ah.failWith = undefined;
     api.clock.advanceDays(1);
-    const again = await api.post(FIRST);
+    const again = await refreshNeverRefreshed(api.deps);
 
-    expect(first.body.refreshes).toEqual([
+    expect(first).toEqual([
       { store: 'ah', error: 'AH: HTTP 403', kind: 'blocked' },
       { store: 'vomar', listings: 1, created: 1, updated: 0 },
     ]);
-    expect(again.body.refreshes).toEqual([
+    expect(again).toEqual([
       { store: 'ah', listings: 1, created: 1, updated: 0 },
       { store: 'vomar', skipped: 'Already refreshed' },
     ]);
@@ -98,9 +98,9 @@ describe('The first refresh while the scheduler fills a Store', () => {
 
     const running = scheduler.post('/api/catalogue/refresh/vomar');
     await isAsked;
-    const res = await update.post(FIRST);
+    const refreshes = await refreshNeverRefreshed(update.deps);
     await running;
-    return { refreshes: res.body.refreshes, askedByUpdate: updates.knownRefs.length };
+    return { refreshes, askedByUpdate: updates.knownRefs.length };
   }
 
   it('waits for it and says how it went', async () => {

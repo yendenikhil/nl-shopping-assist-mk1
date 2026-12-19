@@ -5,7 +5,8 @@
 CREATE TABLE catalogue_refreshes (
   id INTEGER PRIMARY KEY,
   store TEXT NOT NULL REFERENCES stores (code),
-  -- ISO 8601, from the injected clock; on success equals the updated_at of every Listing it brought.
+  -- When the attempt began (ISO 8601, from the injected clock). On success it equals the updated_at
+  -- of every Listing it brought, except one a Connector fetched live while it ran.
   attempted_at TEXT NOT NULL,
   listings INTEGER,
   -- Why it failed: 'blocked' (the Store refused us), 'network' (worth retrying) or 'other'.
@@ -17,3 +18,7 @@ CREATE TABLE catalogue_refreshes (
 -- When a Catalogue refresh last gave the Listing its price (ISO 8601). A price fetched live before
 -- that has been replaced, so it is no longer shown as live.
 ALTER TABLE listings ADD COLUMN refreshed_at TEXT;
+
+-- When a Catalogue refresh last found the Store selling the Listing without giving a price
+-- (ISO 8601). The Listing keeps its price and that price's date, and counts as sold.
+ALTER TABLE listings ADD COLUMN unpriced_at TEXT;

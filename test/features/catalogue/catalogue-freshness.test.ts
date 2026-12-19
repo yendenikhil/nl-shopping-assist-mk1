@@ -27,7 +27,7 @@ function everyStore(now = '2026-12-04T02:00:00Z') {
 
 type TestApp = ReturnType<typeof createTestApp>;
 
-const oldStores = async (api: TestApp) => (await api.get('/api/catalogue/status')).body.oldStores;
+const storesWithOldPrices = async (api: TestApp) => (await api.get('/api/catalogue/status')).body.storesWithOldPrices;
 
 /** Refreshes these Stores now; Jumbo needs a Listing to re-price, so it gets one first. */
 async function refresh(api: TestApp, ...stores: ReadonlyArray<(typeof STORES)[number]>) {
@@ -41,16 +41,16 @@ describe('Freshness of the Catalogue', () => {
   it('names every Store that has never been refreshed, without a date', async () => {
     const { api } = everyStore();
 
-    expect(await oldStores(api)).toEqual(STORES.map((store) => old(store, null)));
+    expect(await storesWithOldPrices(api)).toEqual(STORES.map((store) => old(store, null)));
   });
 
   it('names none while every Store was refreshed in the last 8 days', async () => {
     const { api } = everyStore();
     await refresh(api, ...STORES);
-    expect(await oldStores(api)).toEqual([]);
+    expect(await storesWithOldPrices(api)).toEqual([]);
 
     api.clock.advanceDays(8);
-    expect(await oldStores(api)).toEqual([]);
+    expect(await storesWithOldPrices(api)).toEqual([]);
   });
 
   it('names each Store over 8 days with the date of its last successful refresh, until the next one', async () => {
@@ -62,10 +62,10 @@ describe('Freshness of the Catalogue', () => {
     await api.post('/api/catalogue/refresh/dirk');
 
     api.clock.set('2026-12-12T02:00:01Z');
-    expect(await oldStores(api)).toEqual([old('dirk', '2026-12-04T02:00:00.000Z'), old('vomar', '2026-12-04T02:00:00.000Z')]);
+    expect(await storesWithOldPrices(api)).toEqual([old('dirk', '2026-12-04T02:00:00.000Z'), old('vomar', '2026-12-04T02:00:00.000Z')]);
 
     connector('dirk').failWith = undefined;
     await refresh(api, 'dirk');
-    expect(await oldStores(api)).toEqual([old('vomar', '2026-12-04T02:00:00.000Z')]);
+    expect(await storesWithOldPrices(api)).toEqual([old('vomar', '2026-12-04T02:00:00.000Z')]);
   });
 });

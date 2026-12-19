@@ -122,3 +122,37 @@ describe("A Catalogue refresh of AH's", () => {
     expect(res.body).toEqual({ error: 'Only 2 Listings, under 80% of the 4 of the last refresh', kind: 'other' });
   });
 });
+
+describe('A Listing AH still sells but gives no price for', () => {
+  const soep = ah('wi491171', 'AH Prei-kerrie soep verspakket', '550 g'); // in its category, no price
+  const unpriced = [soep, nurofen]; // Nurofen: by id only, no price here either
+
+  /** As recorded, but for the price of the lookup by id. */
+  const withoutPrices = (path: string) => {
+    if (!path.includes('/product/search/v2/products')) return recordedAh(path);
+    if (!path.includes('ids=210716')) return Response.json([]);
+    return Response.json([{ webshopId: 210716, title: nurofen.name, orderAvailabilityStatus: 'IN_ASSORTMENT' }]);
+  };
+
+  async function refreshed() {
+    const { connector } = fakeAhRange(withoutPrices);
+    const api = createTestApp({ connectors: [connector], listings: unpriced });
+    await api.refreshCatalogue();
+    api.clock.set('2026-12-19T02:00:00Z');
+    expect((await api.post('/api/catalogue/refresh/ah')).status).toBe(200);
+    return api;
+  }
+
+  it('stays offered at its last price, still dated when AH gave it', async () => {
+    const api = await refreshed();
+
+    for (const { name } of unpriced) {
+      const found = await search(api, name);
+      expect(found).toEqual([expect.objectContaining({ priceCents: 50, updatedAt: '2026-12-08T09:00:00.000Z' })]);
+      expect((await api.post('/api/list/items', { listingId: found[0]!.id })).status).toBe(201);
+      expect((await api.get(`/api/listings/${found[0]!.id}/price-history`)).body.points).toEqual([
+        { date: '2026-12-08', priceCents: 50 },
+      ]);
+    }
+  });
+});
