@@ -41,7 +41,8 @@ export const RETIRED_ID_PREFIX = 'retired:';
  * Inserts the Listing, or updates the existing one for the same Store and store listing id, with
  * the price the Store just gave. `live`: it was fetched about this very Listing, so its `live_at`
  * is set; otherwise it comes from a Catalogue refresh. An answer without a size text says nothing
- * about the size: the one the Listing has stays, and so does its Pack size.
+ * about the size: the one the Listing has stays, and so does its Pack size. A price fetched live
+ * after `seenAt` is newer (a refresh is dated by when it began): then the Listing is left as it is.
  */
 export function upsertListing(db: Database, listing: SourceListing, seenAt: Date, { live = false } = {}): void {
   db.prepare(
@@ -56,7 +57,8 @@ export function upsertListing(db: Database, listing: SourceListing, seenAt: Date
        updated_at = excluded.updated_at,
        ean = coalesce(excluded.ean, listings.ean),
        live_at = coalesce(excluded.live_at, listings.live_at),
-       refreshed_at = coalesce(excluded.refreshed_at, listings.refreshed_at)`,
+       refreshed_at = coalesce(excluded.refreshed_at, listings.refreshed_at)
+     WHERE coalesce(listings.live_at, '') <= excluded.updated_at`,
   ).run(
     listing.store,
     listing.storeListingId,

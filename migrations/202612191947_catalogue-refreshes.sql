@@ -5,7 +5,8 @@
 CREATE TABLE catalogue_refreshes (
   id INTEGER PRIMARY KEY,
   store TEXT NOT NULL REFERENCES stores (code),
-  -- ISO 8601, from the injected clock; on success equals the updated_at of every Listing it brought.
+  -- When the attempt began (ISO 8601, from the injected clock). On success it equals the updated_at
+  -- of every Listing it brought, except one a Connector fetched live while it ran.
   attempted_at TEXT NOT NULL,
   listings INTEGER,
   -- Why it failed: 'blocked' (the Store refused us), 'network' (worth retrying) or 'other'.

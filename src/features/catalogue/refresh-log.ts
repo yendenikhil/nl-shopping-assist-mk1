@@ -54,6 +54,26 @@ export function refreshStatuses(db: Database): StoreRefreshStatus[] {
   });
 }
 
+/**
+ * A mark of the attempts recorded so far, to tell them from later ones: an attempt is dated by when
+ * it began, so its date does not say whether it was recorded before or after a given moment.
+ */
+export function attemptMark(db: Database): number {
+  return Number(db.prepare('SELECT coalesce(MAX(id), 0) AS id FROM catalogue_refreshes').get()?.id);
+}
+
+/** Whether the Store had a successful refresh recorded at the mark. */
+export function succeededBy(db: Database, store: StoreCode, mark: number): boolean {
+  return db.prepare('SELECT 1 FROM catalogue_refreshes WHERE store = ? AND error IS NULL AND id <= ?').get(store, mark) !== undefined;
+}
+
+/** The Store's latest attempt recorded since the mark, if any: its Listing count, or why it failed. */
+export function latestAttemptSince(db: Database, store: StoreCode, mark: number) {
+  return db
+    .prepare('SELECT listings, error, error_kind AS kind FROM catalogue_refreshes WHERE store = ? AND id > ? ORDER BY id DESC LIMIT 1')
+    .get(store, mark) as { listings: number | null; error: string | null; kind: RefreshErrorKind | null } | undefined;
+}
+
 export function lastSuccessfulRefresh(db: Database, store: StoreCode): SuccessfulRefresh | undefined {
   const row = db
     .prepare('SELECT attempted_at, listings FROM catalogue_refreshes WHERE store = ? AND error IS NULL ORDER BY id DESC LIMIT 1')

@@ -19,12 +19,15 @@ import { countListings, listingRefsOfStore, upsertListing } from './listings.ts'
 import { forgetCataloguePriceHistory, recordPricePoint } from './price-history.ts';
 import { lockStoreRefresh } from './refresh-lock.ts';
 import {
+  attemptMark,
   lastSuccessfulRefresh,
+  latestAttemptSince,
   type RefreshErrorKind,
   recordRefreshFailure,
   recordRefreshSuccess,
   refreshStatuses,
   type StoreRefreshStatus,
+  succeededBy,
 } from './refresh-log.ts';
 
 /** An answer with fewer than this share of the last successful refresh's Listings is refused. */
@@ -91,16 +94,19 @@ async function refreshLocked({ db, clock }: RefreshDeps, connector: RangeConnect
     throw new NotRefreshableError(`No Listings of "${connector.store}" to re-price yet`);
   }
 
+  // The refresh is dated by when it began, though asking a Store takes many minutes: what a
+  // Connector sees of a Listing meanwhile (a Price check, the live Jumbo search) is newer.
+  const startedAt = clock.now();
   try {
     const answer = oncePerListing(await connector.fetchRange(known));
     refuseShortAnswer(db, connector.store, answer.length);
-    const refreshed = write(db, connector.store, answer, clock.now());
+    const refreshed = write(db, connector.store, answer, startedAt);
     markConnectorWorking(db, connector.store);
     return refreshed;
   } catch (error) {
     const { message } = error as Error;
     const kind = errorKind(error);
-    recordRefreshFailure(db, connector.store, clock.now(), kind, message);
+    recordRefreshFailure(db, connector.store, startedAt, kind, message);
     markConnectorBroken(db, connector.store, message, clock.now());
     throw new CatalogueRefreshError(message, kind);
   }
@@ -148,11 +154,11 @@ export async function refreshNeverRefreshed(
   deps: RefreshDeps & Pick<AppDeps, 'sleep'>,
   report: (result: FirstRefreshResult) => void = () => {},
 ): Promise<FirstRefreshResult[]> {
-  const since = deps.clock.now().toISOString();
+  const before = attemptMark(deps.db);
   const results: FirstRefreshResult[] = [];
   for (const connector of deps.priceSources.connectors) {
     if (!connector.fetchRange) continue;
-    const result = await firstRefresh(deps, connector as RangeConnector, since);
+    const result = await firstRefresh(deps, connector as RangeConnector, before);
     results.push(result);
     report(result);
   }
@@ -162,13 +168,12 @@ export async function refreshNeverRefreshed(
 async function firstRefresh(
   deps: RefreshDeps & Pick<AppDeps, 'sleep'>,
   connector: RangeConnector,
-  since: string,
+  before: number,
 ): Promise<FirstRefreshResult> {
   const { db, sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) } = deps;
   const { store } = connector;
   for (;;) {
-    const success = lastSuccessfulRefresh(db, store);
-    if (success && success.at < since) return { store, skipped: 'Already refreshed' };
+    if (succeededBy(db, store, before)) return { store, skipped: 'Already refreshed' };
 
     const release = lockStoreRefresh(db, store);
     if (!release) {
@@ -177,10 +182,10 @@ async function firstRefresh(
     }
     try {
       // An attempt recorded since this run began is another run's.
-      const { lastAttempt, lastSuccess } = refreshStatuses(db).find((status) => status.store === store)!;
-      if (!lastAttempt || lastAttempt.at < since) return await resultOf(store, () => refreshLocked(deps, connector));
-      if (lastAttempt.error === null) return { store, listings: lastSuccess!.listings, byAnotherRun: true };
-      return { store, error: lastAttempt.error, kind: lastAttempt.kind! };
+      const theirs = latestAttemptSince(db, store, before);
+      if (!theirs) return await resultOf(store, () => refreshLocked(deps, connector));
+      if (theirs.error === null) return { store, listings: theirs.listings!, byAnotherRun: true };
+      return { store, error: theirs.error, kind: theirs.kind! };
     } finally {
       release();
     }
