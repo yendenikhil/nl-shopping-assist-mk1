@@ -1,12 +1,12 @@
 // Seam 2: the Jumbo Connector's Offer folder (the whole week's aanbiedingen) over a recorded real
 // response (test/recordings/jumbo-promotions.json, fetched 2026-12-09, trimmed to 19 of the 399
-// promotions and at most 4 products each). The transport is a fake fetch; ADR-0005 applies.
+// promotions and at most 4 products each). The transport is a fake fetch; ADR-0006 applies.
 import { describe, expect, it } from 'vitest';
 import { JUMBO_HEADERS } from '../../src/price-sources/jumbo/jumbo-connector.ts';
 import { fakeJumbo } from '../support/fake-jumbo.ts';
 
 describe('Jumbo Offer folder', () => {
-  it("reads the whole folder in one request, with exactly ADR-0005's headers and no page walk", async () => {
+  it("reads the whole folder in one request, with exactly ADR-0006's headers and no page walk", async () => {
     const { connector, sent } = fakeJumbo();
 
     await connector.fetchOfferFolder();
