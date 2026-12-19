@@ -145,7 +145,7 @@ cat <<EOF
   App:      http://$(hostname):${PORT}   (on this machine: http://127.0.0.1:${PORT})
   Settings: ${ENV_FILE}   (then: sudo systemctl restart ${SERVER_UNIT})
   Logs:     journalctl -u ${SERVER_UNIT} -f
-  Jobs:     journalctl -u ${SCHEDULER_UNIT} -f   (07:00 health check, 08:00 import, 08:30 Offers;
-            a new install's empty catalogue is imported at once)
+  Jobs:     journalctl -u ${SCHEDULER_UNIT} -f   (07:00 health check, 08:00 import, 08:30 Offers,
+            Fri 03:00 Catalogue refresh; a new install's empty catalogue is filled at once)
   Update:   git pull && ./deploy/install.sh
 EOF

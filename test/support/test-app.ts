@@ -27,10 +27,11 @@ export function createTestApp(options: TestAppOptions = {}) {
   const db = options.db ?? openDatabase(':memory:');
   const clock = new FakeClock(options.now ?? '2026-12-08T09:00:00Z');
   const fakeBaseline = new FakePriceSource(options.listings ?? []);
+  const priceSources = { baseline: options.baseline ?? fakeBaseline, connectors: options.connectors ?? [] };
   const app = createApp({
     db,
     clock,
-    priceSources: { baseline: options.baseline ?? fakeBaseline, connectors: options.connectors ?? [] },
+    priceSources,
     priceCheckTimeoutMs: options.priceCheckTimeoutMs,
     // Waiting moves the injected clock instead of taking real time.
     sleep: async (ms) => clock.set(new Date(clock.now().getTime() + ms)),
@@ -51,6 +52,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     /** The app itself, for a request whose answer is not JSON (e.g. a route that does not exist). */
     app,
     clock,
+    priceSources,
     /** The fake Baseline catalogue (only meaningful when `baseline` was not overridden). */
     baseline: fakeBaseline,
     get: (path: string) => request('GET', path),

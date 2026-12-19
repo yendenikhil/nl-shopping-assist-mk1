@@ -1,7 +1,7 @@
-# The daily jobs: 07:00 Connector health check, 08:00 Baseline catalogue import, 08:30 Offer fetch
-# (Europe/Amsterdam). The schedule is in src/scheduler/daily-jobs.ts, the same one the Docker
-# `scheduler` service runs (#49). It catches up a run missed while the machine was off, retries a
-# failed one every 20 min (3 tries a day), and imports an empty catalogue at once.
+# The scheduled jobs (Europe/Amsterdam): 07:00 Connector health check, 08:00 Baseline catalogue
+# import, 08:30 Offer fetch, and the Catalogue refresh on Friday at 03:00 (#76). The schedules are in
+# src/scheduler/, the same ones the Docker `scheduler` service runs (#49). A daily job missed while
+# the machine was off is caught up; a missed refresh waits for the next 03:00.
 # Installed by deploy/install.sh, which fills in User, WorkingDirectory and the node path.
 [Unit]
 Description=NL Shopping Assist: daily jobs

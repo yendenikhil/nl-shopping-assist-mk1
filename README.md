@@ -12,7 +12,7 @@ npm run dev        # API + phone frontend + SQLite on http://localhost:3000, res
 npm run check      # typecheck + full test suite (what must stay green)
 ```
 
-Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once), `npm run refresh:catalogue -- <store>` (a Catalogue refresh of one Store, see Catalogue refresh), `npm run scheduler` (the daily jobs, see Daily jobs).
+Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once), `npm run refresh:catalogue -- <store>|all` (a Catalogue refresh of one Store or all, see Catalogue refresh), `npm run scheduler` (the daily jobs and the weekly Catalogue refresh, see Scheduled jobs).
 
 The catalogue starts empty. Fill it once:
 
@@ -33,7 +33,7 @@ git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-sho
 git pull && ./deploy/install.sh   # every update
 ```
 
-`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. It then restarts both and waits until the server answers. Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never touched. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
+`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs and the weekly Catalogue refresh (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. It then restarts both and waits until the server answers. Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never touched. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
 
 ### Install with Docker
 
@@ -45,13 +45,15 @@ git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-sho
 git pull && ./deploy/docker-install.sh   # every update
 ```
 
-The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`) and starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs), from the same image. The database is in the Docker volume `nl-shopping-assist_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
+The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`) and starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs and the weekly Catalogue refresh), from the same image. The database is in the Docker volume `nl-shopping-assist_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
 
 Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. Logs: `docker compose logs -f app scheduler`. A job by hand: `docker compose exec app node src/cli/import-baseline.ts`.
 
-### Daily jobs
+### Scheduled jobs
 
-One schedule, in `src/scheduler/daily-jobs.ts`, run by `src/cli/scheduler.ts` (`npm run scheduler`): the systemd scheduler service and the Docker `scheduler` service both run it, so the jobs and their times are the same either way. Times are Europe/Amsterdam, summer time included:
+One scheduler, `src/cli/scheduler.ts` (`npm run scheduler`), runs the daily jobs (`src/scheduler/daily-jobs.ts`) and the weekly Catalogue refresh (`src/scheduler/weekly-refresh.ts`): the systemd scheduler service and the Docker `scheduler` service both run it, so the jobs and their times are the same either way. Times are Europe/Amsterdam, summer time included.
+
+#### Daily jobs
 
 | Time | Job | If it fails |
 |---|---|---|
@@ -59,7 +61,18 @@ One schedule, in `src/scheduler/daily-jobs.ts`, run by `src/cli/scheduler.ts` (`
 | 08:00 | Baseline catalogue import (`import-baseline.ts`), after Checkjebon's usual 06:30 to 07:30 update | retried every 20 min, 4 tries a day |
 | 08:30 | Offer fetch (`fetch-offers.ts`), after the import | retried every 20 min, 4 tries a day |
 
-The scheduler checks once a minute and runs each due job as its own process, one at a time. It records each day's runs in `scheduler.json` next to the database, so a restart neither repeats a run nor loses one, and a run missed while the machine was off is caught up when it is back. While the catalogue is empty (a new install) the import runs at once instead of at 08:00. The jobs and the server share the SQLite file (WAL mode, 30 s busy timeout).
+The scheduler checks once a minute and runs each due job as its own process, one at a time. It records each day's runs in `scheduler.json` next to the database, so a restart neither repeats a run nor loses one, and a daily job missed while the machine was off is caught up when it is back. While the catalogue is empty (a new install) the import runs at once instead of at 08:00. The jobs and the server share the SQLite file (WAL mode, 30 s busy timeout).
+
+#### Weekly Catalogue refresh
+
+On **Friday at 03:00** each Store is refreshed from the Store itself, one after another (see Catalogue refresh), so prices are fresh for the weekend.
+
+- **Machine off.** A run that did not begin between 03:00 and 04:00 was missed. It is made at the next 03:00, whatever the day, never when the machine comes back. The run after it is on Friday again.
+- **A network failure** is tried again 20 minutes later, at most 3 times that night (until 06:00), for that Store only. After that it waits for the next Friday.
+- **A block**, or any other failure (a refused answer, say), is not retried before the next Friday.
+- **A Store with no Listings** (a new install) is filled at once, whatever the time, with the same 3 retries after a network failure. Jumbo is left out until the Catalogue has Jumbo Listings, as its refresh only re-prices those. On a new install the refreshes run first and the Baseline catalogue import straight after them, for the Stores they did not fill.
+- **One Store failing** does not stop the Stores after it.
+- **A restart** neither repeats nor loses a run: what each refresh brought is in the database, and `scheduler.json` holds when each was started. A run cut off midway has written nothing; it is started again 20 minutes later if it is still before 04:00, otherwise at the next 03:00. No Store is started more than 4 times a day.
 
 ## Stack
 
@@ -78,7 +91,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 
 ```
 deploy/install.sh           install or update under systemd; deploy/docker-install.sh: under Docker (Dockerfile, compose.yaml)
-deploy/systemd/             units: the server and the scheduler of the daily jobs
+deploy/systemd/             units: the server and the scheduler of the daily jobs and the weekly refresh
 migrations/                 one .sql file per schema change (see Migrations)
 public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, more.html (phone: Review, Linked, Settings), styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
 src/
@@ -101,8 +114,8 @@ src/
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
-  cli/                      one-off commands (import-baseline.ts, refresh-catalogue.ts, fetch-offers.ts, check-connectors.ts) and scheduler.ts (runs them daily)
-  scheduler/                the daily jobs and when they are due (pure)
+  cli/                      one-off commands (import-baseline.ts, refresh-catalogue.ts, fetch-offers.ts, check-connectors.ts) and scheduler.ts (runs the daily jobs and the weekly refresh)
+  scheduler/                the daily jobs, the weekly Catalogue refresh, and when they are due (pure)
 test/
   support/                  test-app.ts, fake-price-source.ts, recordings.ts
   recordings/               recorded real responses (Seam 2)
@@ -291,13 +304,16 @@ Known limits:
 
 ## Catalogue refresh
 
-A Store's whole range and current prices, from the Store itself (GLOSSARY, spec #72), each Store on its own: `refreshCatalogue(deps, store)` in `src/features/catalogue/catalogue-refresh.ts`. AH, Vomar, Dirk and Jumbo have a `fetchRange`; Jumbo's is its known Listings only (see Jumbo Connector). By hand:
+A Store's whole range and current prices, from the Store itself (GLOSSARY, spec #72), each Store on its own: `refreshCatalogue(deps, store)` in `src/features/catalogue/catalogue-refresh.ts`. AH, Vomar, Dirk and Jumbo have a `fetchRange`; Jumbo's is its known Listings only (see Jumbo Connector). The scheduler does it weekly (see Scheduled jobs). By hand:
 
 ```sh
 npm run refresh:catalogue -- vomar   # or ah, dirk or jumbo; prints "vomar: 6389 Listings, … new, … updated"
+npm run refresh:catalogue -- all     # every Store, one after another, a line for each
 ```
 
-or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). Nothing runs it on a schedule yet.
+or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). `POST /api/catalogue/refresh` does every Store that can be and returns `{ refreshes }`, one entry per Store: its counts, `{ store, error, kind }`, or `{ store, skipped }`; one failing does not stop the rest.
+
+- **Jumbo** is refreshed only once the Catalogue has Jumbo Listings: its range may not be crawled, so a refresh re-prices known Listings and there is nothing to start from.
 
 - **All or nothing.** Nothing is written until the whole answer is in; then everything is written in one transaction: the Listings (a Listing the catalogue has keeps its id, Product and Matches), one Price history point each, Matching of the new ones, and the record of the refresh.
 - **Refused answers.** An empty answer, or one with fewer than 80% of the Listings of the Store's last successful refresh, fails the refresh. A Store's first refresh has no such limit.
@@ -317,7 +333,7 @@ Each import also records one Price history point per Listing for the day. The da
 
 Checkjebon does not publish every day (gaps of 2 to 5 days happen). On those days the import records the unchanged prices again under the new date, so a point means "the price seen on that day", not "the price changed that day".
 
-The import runs daily at 08:00 (see Daily jobs). Each run downloads the dataset once over a plain request with an identifying User-Agent and no proxies (ADR-0001). By hand: `npm run import:baseline`.
+The import runs daily at 08:00 (see Scheduled jobs). Each run downloads the dataset once over a plain request with an identifying User-Agent and no proxies (ADR-0001). By hand: `npm run import:baseline`.
 
 ### Catalogue freshness
 
@@ -557,7 +573,7 @@ If a Listing has more than one running Offer, the one cheapest for the quantity 
 - `POST /api/offers/fetch` (`fetchOffersDaily`, also `npm run fetch:offers`): runs `refreshFromConnector` for each Connector in turn, with the household's Listings: every Listing ever put on the List as a chosen or fallback Product (removed and bought Items too), expanded through `productListings` to their matches. Returns `{ connectors: [{ store, ok: true, listings, offers } | { store, ok: false, error }], watchedOnOffer, push }` (`watchedOnOffer` and `push`: see Watches and alerts). A failing Connector does not stop the others and keeps its last prices and Offers. Safe to re-run.
 - `GET /api/offers`: `{ offers: [{ listingId, store, name, priceCents, description, mechanism, validFrom, validUntil, loyaltyCard }] }`, the Offers running today, by Listing id.
 
-The fetch runs daily at 08:30, after the import (see Daily jobs).
+The fetch runs daily at 08:30, after the import (see Scheduled jobs).
 
 ### Offer folders
 
@@ -633,7 +649,7 @@ One status per Store, in `src/features/connector-status/connector-status.ts` (ta
 
 `checkConnectorHealth(deps)` (`src/features/connector-status/health-check.ts`) calls each Connector's `healthCheck()` in turn, 30 s apart (`HEALTH_CHECK_STAGGER_MS`; `deps.sleep` in tests). A failed check, or one that throws, sets "Connector broken" and a successful one clears it. Every Connector in `deps.priceSources.connectors` is included. Run it with `POST /api/connectors/health-check` (`{ connectors: [{ store, ok: true } | { store, ok: false, error }] }`) or `npm run check:connectors` (exit code 1 if any failed). The tests never run the live check.
 
-It runs daily at 07:00 (see Daily jobs). A failed check is not retried (a Store that is down would be asked again and again); tomorrow's run, the daily Offer fetch and any Price check clear "Connector broken" once the Store answers.
+It runs daily at 07:00 (see Scheduled jobs). A failed check is not retried (a Store that is down would be asked again and again); tomorrow's run, the daily Offer fetch and any Price check clear "Connector broken" once the Store answers.
 
 ### AH Connector
 
