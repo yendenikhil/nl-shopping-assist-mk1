@@ -9,7 +9,8 @@
  *                shows no multi-buys, so every Dirk Offer is a straight price.
  *   offers       the folder offer behind it, with its first and last day and its banner text.
  */
-import type { FolderOffer, SourceListing, SourceOffer } from '../price-source.ts';
+import { type FolderOffer, type SourceListing, type SourceOffer, StoreBlockedError } from '../price-source.ts';
+import { parseStoreJson } from '../store-answers.ts';
 
 interface DirkPrice {
   normalPrice?: number | null;
@@ -51,7 +52,7 @@ export class DirkError extends Error {}
 export function parseDirkProducts(json: string): DirkParsed {
   const listings: SourceListing[] = [];
   const offers: SourceOffer[] = [];
-  for (const product of readProducts(JSON.parse(json) as DirkResponse)) {
+  for (const product of readProducts(parseStoreJson(json, 'Dirk') as DirkResponse)) {
     const listing = toListing(product);
     if (!listing) continue;
     listings.push(listing);
@@ -59,6 +60,13 @@ export function parseDirkProducts(json: string): DirkParsed {
     if (offer) offers.push(offer);
   }
   return { listings, offers };
+}
+
+/** The product ids in dirk.nl's products sitemap: the last part of each product page's address. */
+export function parseDirkSitemap(xml: string): number[] {
+  const ids = [...xml.matchAll(/<loc>[^<]*\/boodschappen\/[^<]*\/(\d+)<\/loc>/g)].map((match) => Number(match[1]));
+  if (ids.length === 0) throw new StoreBlockedError('Dirk: the products sitemap holds no products');
+  return ids;
 }
 
 /** The products in a response; ones Dirk doesn't sell come as null and are left out. */
@@ -76,7 +84,7 @@ function readProducts({ data, errors }: DirkResponse): DirkProduct[] {
         : [],
     );
   }
-  throw new DirkError('Dirk: response has no products');
+  throw new StoreBlockedError('Dirk: response has no products');
 }
 
 /** The storeListingId is the productId, the same id the Baseline catalogue has for Dirk. */
