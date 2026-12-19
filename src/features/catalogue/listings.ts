@@ -1,6 +1,6 @@
 /** Persistence for Listings. Other features read Listings through this module, not raw SQL. */
 import type { Database } from '../../db/database.ts';
-import type { SourceListing } from '../../price-sources/price-source.ts';
+import type { ListingRef, SourceListing } from '../../price-sources/price-source.ts';
 import { byStoreOrder, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
 import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
@@ -20,8 +20,8 @@ export interface Listing {
   comparable: boolean;
   url: string;
   /**
-   * When a Store's Connector fetched the current price live (ISO 8601); null when it is the Baseline
-   * catalogue's (#41), including once an import overwrote an older live price.
+   * When a Store's Connector fetched the current price live (ISO 8601); null when it is the
+   * Catalogue's (#41), including once a refresh or an import overwrote an older live price.
    */
   liveAt: string | null;
   /** When this price was last seen (ISO 8601). */
@@ -47,15 +47,22 @@ export const LIVE_PRICE_KEPT_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Inserts the Listing, or updates the existing one for the same Store and store listing id.
- * `live`: the price comes from a Store's Connector, so the Listing's `live_at` is set. A Baseline
+ * `live`: the price was just fetched about this Listing, so its `live_at` is set. `refresh`: it
+ * comes from a Catalogue refresh. Both are the Store's own price now, and win. A Baseline
  * catalogue price does not overwrite a price fetched live within LIVE_PRICE_KEPT_MS. Returns the
  * price the Listing now has.
  */
-export function upsertListing(db: Database, listing: SourceListing, seenAt: Date, { live = false } = {}): number {
-  const keepLiveSince = live ? null : new Date(seenAt.getTime() - LIVE_PRICE_KEPT_MS).toISOString();
+export function upsertListing(
+  db: Database,
+  listing: SourceListing,
+  seenAt: Date,
+  { live = false, refresh = false } = {},
+): number {
+  const fromStore = live || refresh;
+  const keepLiveSince = fromStore ? null : new Date(seenAt.getTime() - LIVE_PRICE_KEPT_MS).toISOString();
   db.prepare(
-    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean, live_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean, live_at, refreshed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (store, store_listing_id) DO UPDATE SET
        name = excluded.name,
        price_cents = CASE WHEN listings.live_at > ? THEN listings.price_cents ELSE excluded.price_cents END,
@@ -64,7 +71,8 @@ export function upsertListing(db: Database, listing: SourceListing, seenAt: Date
        search_text = excluded.search_text,
        updated_at = excluded.updated_at,
        ean = coalesce(excluded.ean, listings.ean),
-       live_at = coalesce(excluded.live_at, listings.live_at)`,
+       live_at = coalesce(excluded.live_at, listings.live_at),
+       refreshed_at = coalesce(excluded.refreshed_at, listings.refreshed_at)`,
   ).run(
     listing.store,
     listing.storeListingId,
@@ -76,7 +84,8 @@ export function upsertListing(db: Database, listing: SourceListing, seenAt: Date
     seenAt.toISOString(),
     listing.ean ?? null,
     live ? seenAt.toISOString() : null,
-    // A live price always wins; the catalogue's only once the live one is a day old.
+    refresh ? seenAt.toISOString() : null,
+    // A price from the Store always wins; the Baseline catalogue's only once the live one is a day old.
     keepLiveSince ?? '9999',
   );
   const row = db
@@ -98,6 +107,16 @@ export function findListingIdByStoreId(db: Database, store: StoreCode, storeList
   return row?.id;
 }
 
+/** Every Listing of the Store the catalogue has, sold or not; retired ones are left out. */
+export function listingRefsOfStore(db: Database, store: StoreCode): ListingRef[] {
+  const rows = db
+    .prepare(
+      `SELECT store_listing_id FROM listings WHERE store = ? AND store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%' ORDER BY id`,
+    )
+    .all(store) as Array<{ store_listing_id: string }>;
+  return rows.map((row) => ({ store, storeListingId: row.store_listing_id }));
+}
+
 export function countListings(db: Database): number {
   return Number(db.prepare('SELECT COUNT(*) AS n FROM listings').get()?.n);
 }
@@ -109,7 +128,7 @@ export function countListings(db: Database): number {
 const AT_A_STORE = `l.store IN (${STORE_CODES.map((code) => `'${code}'`).join(', ')})`;
 
 const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
-  l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at,
+  l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at, l.refreshed_at,
   s.catalogue_unchanged_since AS store_unchanged_since`;
 
 /** Listings whose search text contains every one of the given fragments. */
@@ -136,6 +155,7 @@ export interface ListingRow {
   updated_at: string;
   product_id: number | null;
   live_at: string | null;
+  refreshed_at: string | null;
   /** Since when the Store's part of the Baseline catalogue has stayed the same (catalogue-freshness.ts). */
   store_unchanged_since: string | null;
 }
@@ -172,9 +192,13 @@ function priceDate(row: ListingRow): string {
   return since && since < row.updated_at ? since : row.updated_at;
 }
 
-/** An import keeps a live price for LIVE_PRICE_KEPT_MS, so a later `updated_at` means it took the catalogue's. */
+/**
+ * A Catalogue refresh replaces a live price fetched before it. An import keeps one for
+ * LIVE_PRICE_KEPT_MS, so a later `updated_at` means it took the Baseline catalogue's.
+ */
 function isLivePrice(row: ListingRow): row is ListingRow & { live_at: string } {
-  return row.live_at !== null && Date.parse(row.updated_at) - Date.parse(row.live_at) < LIVE_PRICE_KEPT_MS;
+  if (row.live_at === null || (row.refreshed_at !== null && row.refreshed_at >= row.live_at)) return false;
+  return Date.parse(row.updated_at) - Date.parse(row.live_at) < LIVE_PRICE_KEPT_MS;
 }
 
 function escapeLike(text: string): string {

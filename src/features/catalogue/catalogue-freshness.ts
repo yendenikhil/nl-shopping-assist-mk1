@@ -55,6 +55,11 @@ export function recordStoreFingerprints(db: Database, listings: readonly SourceL
   }
 }
 
+/** A Store refreshed from the Store itself has no part of the dataset left to be frozen. */
+export function forgetStoreFingerprint(db: Database, store: StoreCode): void {
+  db.prepare('UPDATE stores SET catalogue_unchanged_since = NULL, catalogue_fingerprint = NULL WHERE code = ?').run(store);
+}
+
 export function catalogueStatus(db: Database, now: Date): CatalogueStatus {
   const last = db
     .prepare('SELECT imported_at, file_changed_at FROM baseline_imports ORDER BY imported_at DESC, id DESC LIMIT 1')

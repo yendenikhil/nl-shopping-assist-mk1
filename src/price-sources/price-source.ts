@@ -122,7 +122,24 @@ export interface Connector extends PriceSource {
    * read, so the caller keeps the last folder.
    */
   fetchOfferFolder?(): Promise<FolderOffer[]>;
+  /**
+   * The Store's whole refreshable range, for the Catalogue refresh: every Listing the Store sells
+   * now, with its current price. A Listing left out counts as no longer sold. `known` is every
+   * Listing of this Store the catalogue has, for a Store whose range cannot be listed completely.
+   * The answer is complete, or the call rejects: with a StoreBlockedError or a StoreNetworkError
+   * where that is what happened. Absent on a Connector that cannot give its range.
+   */
+  fetchRange?(known: readonly ListingRef[]): Promise<SourceListing[]>;
 }
+
+/**
+ * The Store refused us: a 403 or 429, a challenge or block page, or an answer that holds no data
+ * where there is certainly some. Asking again soon would only be asking harder.
+ */
+export class StoreBlockedError extends Error {}
+
+/** The Store could not be reached or could not answer (network, time-out, HTTP 5xx): worth retrying. */
+export class StoreNetworkError extends Error {}
 
 /** All price sources the app is wired with. Each Store Connector is added to `connectors`. */
 export interface PriceSources {

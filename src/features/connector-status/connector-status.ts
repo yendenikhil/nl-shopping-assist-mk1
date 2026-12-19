@@ -1,8 +1,8 @@
 /**
  * "Connector broken": the one status each Store's Connector has. A Store is broken from the first
  * failed request to its Connector until the next successful one. `refreshFromConnector` (daily
- * Offer fetch and the Price check) records both outcomes; the daily health check (#25) calls the
- * same two functions. Other features read the status through this module.
+ * Offer fetch and the Price check) records both outcomes; the daily health check (#25) and the
+ * Catalogue refresh call the same two functions. Other features read the status through this module.
  */
 import type { Database } from '../../db/database.ts';
 import type { StoreCode } from '../../stores.ts';

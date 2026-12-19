@@ -1,6 +1,7 @@
 /** Price history: the recorded series of a Listing's prices, one point per day. */
 import type { Database } from '../../db/database.ts';
 import type { SourceListing } from '../../price-sources/price-source.ts';
+import type { StoreCode } from '../../stores.ts';
 
 export interface PriceHistoryPoint {
   /** Calendar day in Europe/Amsterdam, YYYY-MM-DD. */
@@ -28,6 +29,14 @@ export function recordPricePoint(db: Database, listing: SourceListing, seenAt: D
        price_cents = excluded.price_cents,
        recorded_at = excluded.recorded_at`,
   ).run(householdDay(seenAt), listing.priceCents, seenAt.toISOString(), listing.store, listing.storeListingId);
+}
+
+/**
+ * Deletes the Price history of the Store's Listings, except those a Connector has ever fetched
+ * live: what is left to them came from the Baseline catalogue. Cannot be undone.
+ */
+export function forgetCataloguePriceHistory(db: Database, store: StoreCode): void {
+  db.prepare('DELETE FROM price_history WHERE listing_id IN (SELECT id FROM listings WHERE store = ? AND live_at IS NULL)').run(store);
 }
 
 /** The Listing's Price history, oldest first. */

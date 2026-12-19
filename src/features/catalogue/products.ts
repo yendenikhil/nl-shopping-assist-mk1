@@ -7,11 +7,11 @@ import type { Database } from '../../db/database.ts';
 import { isStoreCode } from '../../stores.ts';
 import { latestBaselineImportAt } from './baseline-import.ts';
 import { findListingById, findListingsOfProducts, type Listing } from './listings.ts';
+import { lastSuccessfulRefresh } from './refresh-log.ts';
 
 /**
- * The Listings of the Product that `listingId` belongs to, one per Store that sells it now. A
- * Listing the latest Baseline catalogue import left out is no longer sold, so it is not included.
- * A Store brand Listing has no Product (ADR-0002), so it stands alone.
+ * The Listings of the Product that `listingId` belongs to, one per Store that sells it now
+ * (`isSoldNow`). A Store brand Listing has no Product (ADR-0002), so it stands alone.
  */
 export function productListings(db: Database, listingId: number): Listing[] {
   const listing = findListingById(db, listingId);
@@ -21,15 +21,16 @@ export function productListings(db: Database, listingId: number): Listing[] {
 }
 
 /**
- * Whether the Store still sells this Listing: the latest Baseline catalogue import included it.
- * A Connector (the daily Offer fetch or a Price check) that sees a Listing later only moves `updatedAt` forward, so this
- * stays true for it.
+ * Whether the Store still sells this Listing: its Store's last successful Catalogue refresh
+ * included it, or for a Store never refreshed, the latest Baseline catalogue import did. A
+ * Connector (the daily Offer fetch or a Price check) that sees a Listing later only moves
+ * `updatedAt` forward, so this stays true for it.
  */
 export function isSoldNow(db: Database, listing: Listing): boolean {
   // Lidl left the app: a Listing kept for a past Trip or a List Item is never sold.
   if (!isStoreCode(listing.store.code)) return false;
-  const latestImport = latestBaselineImportAt(db);
-  return latestImport === undefined || listing.updatedAt >= latestImport;
+  const since = lastSuccessfulRefresh(db, listing.store.code)?.at ?? latestBaselineImportAt(db);
+  return since === undefined || listing.updatedAt >= since;
 }
 
 /** The Listings of this Product at every Store that sells it now. */
