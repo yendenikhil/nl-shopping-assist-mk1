@@ -128,6 +128,24 @@ export class FakeConnector extends FakePriceSource implements Connector {
 
   folder: FolderOffer[] = [];
 
+  /** Set by `serveRange`: a Connector without it cannot take part in a Catalogue refresh. */
+  fetchRange: ((known: readonly ListingRef[]) => Promise<SourceListing[]>) | undefined;
+  /** The Store's whole range, as `fetchRange` answers it; assign it to change the next refresh. */
+  range: SourceListing[] = [];
+  /** The known Listings each `fetchRange` call was given. */
+  readonly knownRefs: ListingRef[][] = [];
+
+  /** Gives the Connector a whole range to refresh from. `failWith` makes that fail too. */
+  serveRange(range: SourceListing[]): this {
+    this.range = range;
+    this.fetchRange = async (known) => {
+      this.knownRefs.push([...known]);
+      if (this.failWith) throw this.failWith;
+      return [...this.range];
+    };
+    return this;
+  }
+
   override async fetchListings(refs?: readonly ListingRef[]): Promise<SourceListing[]> {
     this.requestedRefs.push([...(refs ?? [])]);
     if (this.failure && this.requestedRefs.length > this.failure.after) throw this.failure.error;

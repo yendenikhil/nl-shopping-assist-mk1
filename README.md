@@ -12,7 +12,7 @@ npm run dev        # API + phone frontend + SQLite on http://localhost:3000, res
 npm run check      # typecheck + full test suite (what must stay green)
 ```
 
-Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once), `npm run scheduler` (the daily jobs, see Daily jobs).
+Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once), `npm run refresh:catalogue -- <store>` (a Catalogue refresh of one Store, see Catalogue refresh), `npm run scheduler` (the daily jobs, see Daily jobs).
 
 The catalogue starts empty. Fill it once:
 
@@ -90,16 +90,18 @@ src/
   stores.ts                 the Store codes in scope, and the order Stores are shown in
   db/                       openDatabase(), transaction(), migration runner
   price-sources/
-    price-source.ts         THE price source interface, the Offer model, Connector, PriceSources
+    price-source.ts         THE price source interface, the Offer model, Connector, PriceSources, block and network errors
+    store-answers.ts        tells a block from a network error in a Store's answer
     polite-http.ts          the only HTTP client a Connector uses (one at a time, >= 1 s apart)
     checkjebon/             Baseline catalogue: parser + PriceSource implementation
     ah/                     AH Connector: ah-parser.ts (pure) + ah-connector.ts (HTTP)
     dirk/                   Dirk Connector: dirk-parser.ts (pure) + dirk-connector.ts (HTTP)
     jumbo/                  Jumbo Connector: jumbo-parser.ts (pure) + jumbo-connector.ts (HTTP)
+    vomar/                  Vomar Connector: vomar-parser.ts (pure) + vomar-connector.ts (HTTP)
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
-  cli/                      one-off commands (import-baseline.ts, fetch-offers.ts, check-connectors.ts) and scheduler.ts (runs them daily)
+  cli/                      one-off commands (import-baseline.ts, refresh-catalogue.ts, fetch-offers.ts, check-connectors.ts) and scheduler.ts (runs them daily)
   scheduler/                the daily jobs and when they are due (pure)
 test/
   support/                  test-app.ts, fake-price-source.ts, recordings.ts
@@ -118,7 +120,7 @@ test/
 
 Read other areas' data through their modules (for example `src/features/catalogue/listings.ts`), not with raw SQL against their tables.
 
-Known exceptions, left on purpose: Matching and the catalogue are one tight pair around `listings.product_id` and the `products` table, so they import each other (`catalogue/baseline-import.ts` runs Matching after an import; `matching/products.ts` and `review-queue.ts` read `listings` joined to `products` and `matches`, and `catalogue/products.ts` reads `products` for `good_key`). Matching only writes a Listing's Product through `setListingProduct`. Offers, Watches and Trips also form a loop (`offers` → `watches` → `trips` → `offers`) through the daily fetch, which reads the Products on the List (its Watches). Splitting these needs a decision about who owns `products`.
+Known exceptions, left on purpose: Matching and the catalogue are one tight pair around `listings.product_id` and the `products` table, so they import each other (`catalogue/baseline-import.ts` and `catalogue/catalogue-refresh.ts` run Matching after their writes; `matching/products.ts` and `review-queue.ts` read `listings` joined to `products` and `matches`, and `catalogue/products.ts` reads `products` for `good_key`). Matching only writes a Listing's Product through `setListingProduct`. Offers, Watches and Trips also form a loop (`offers` → `watches` → `trips` → `offers`) through the daily fetch, which reads the Products on the List (its Watches). Splitting these needs a decision about who owns `products`.
 
 ### Migrations
 
@@ -139,6 +141,9 @@ These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g
 | `fetchListings(refs?)` | current Listings for those `{ store, storeListingId }` refs. With no refs it returns everything the source has, which is how the Baseline catalogue import gets the whole dataset |
 | `fetchOffers(refs?)` | Offers running now for those refs. With no refs, whatever Offers the source can list on its own (a Store folder). The Baseline catalogue has none |
 | `healthCheck()` | one cheap real request: `{ ok: true }` or `{ ok: false, error }` |
+| `fetchRange?(known)` | a `Connector` only, and optional: the Store's whole range, for the Catalogue refresh. `known` is every Listing of the Store the catalogue has, for a Store that cannot list everything. A Listing left out counts as no longer sold. Complete, or it throws |
+
+**Block or network error.** A Connector's failure says which it was, because only a network error is worth retrying: `StoreBlockedError` (403, 429, a challenge or block page, an answer without the data that is certainly there) or `StoreNetworkError` (no complete answer, or HTTP 5xx). Anything else is a plain `Error`. `PoliteHttp` throws `StoreNetworkError` itself; `store-answers.ts` has `statusError` and `parseStoreJson` for the rest.
 
 The app receives its sources as `deps.priceSources`: `{ baseline, connectors }` (`PriceSources` in the same file). A `Connector` is a `PriceSource` with a `store`; add yours to `connectors` in `productionDeps()` (`src/config.ts`). Nothing outside `src/price-sources/` and `src/config.ts` imports a concrete source. Prices are integer euro cents throughout. Offers and Connectors: see the Offers and Connectors sections.
 
@@ -189,7 +194,7 @@ it('updates a Listing with the next day\'s price', async () => {
 
 The response is `{ results, products }`. `results` is the ranked Listings. `products` groups the same Listings by Product, in the order each Product first ranks: `[{ productId, name, listings }]`. Each group holds **all** of that Product's Listings, cheapest first, including Listings at other Stores whose names did not match the query (Vomar's `Campina halfv. melk` appears when you search `halfvolle`). A Store brand Listing is a group of its own with `productId: null`. The search page shows these groups.
 
-**Live or catalogue price (#41).** Each Listing carries `liveAt`: when a Store's Connector fetched its current price, or null for a Baseline catalogue price. The search page shows "live 12:59" or "catalogue 09:27" under the price. Validation only refreshes the List's Products, so other results stay at the catalogue price until "Check live prices" calls `POST /api/listings/refresh { listingIds }` (1–50 ids; returns `{ listings }`; best effort like Validation). A Baseline import does not overwrite a price fetched live in the last 24 h (`LIVE_PRICE_KEPT_MS`, `listings.live_at`); after that the catalogue price wins again and `liveAt` is null.
+**Live or catalogue price (#41).** Each Listing carries `liveAt`: when a Store's Connector fetched its current price, or null for a Catalogue price (from a Catalogue refresh or the Baseline catalogue). The search page shows "live 12:59" or "catalogue 09:27" under the price. Validation only refreshes the List's Products, so other results stay at the catalogue price until "Check live prices" calls `POST /api/listings/refresh { listingIds }` (1–50 ids; returns `{ listings }`; best effort like Validation). A Baseline import does not overwrite a price fetched live in the last 24 h (`LIVE_PRICE_KEPT_MS`, `listings.live_at`); after that the catalogue price wins again and `liveAt` is null. A Catalogue refresh is the Store's own price and always wins (`listings.refreshed_at`).
 
 **Questions in search (#43).** The response also has `matches`: the pending Matches of the Listings shown (the Listing in question, or its Product is the candidate), highest score first, at most 10. The search page lists them under "Same product?" with links and Same product / Different, so the shopper reviews what they search for instead of the whole queue.
 
@@ -254,7 +259,7 @@ Page: `public/linked.html` (nav "Linked"). Code: `src/features/matching/linked.t
 
 ### When matching runs
 
-At the end of each Baseline catalogue import, in the same transaction (`matchUnmatchedListings`, `src/features/matching/products.ts`). Only Listings without a Product are considered. A Listing keeps its Product on later imports, even if its name changes. A new Listing is compared only with Products of the same brand that have no Listing at its Store yet:
+At the end of each Catalogue refresh and each Baseline catalogue import, in the same transaction (`matchUnmatchedListings`, `src/features/matching/products.ts`). Only Listings without a Product are considered. A Listing keeps its Product on later imports, even if its name changes. A new Listing is compared only with Products of the same brand that have no Listing at its Store yet:
 1. If both have an EAN and they are equal, it joins that Product. Listings with different EANs are never auto-linked. `SourceListing.ean` is optional; Checkjebon has none, but Connectors may.
 2. Otherwise, if the best-scoring candidate passes `isAutoLink`, it joins that Product (an `auto` Match).
 3. Otherwise it founds a new Product. A `pending` Match is recorded when the best candidate scored at least 0.6.
@@ -283,11 +288,29 @@ Known limits:
 - A name with a word the other lacks, on either side (`Optimel Griekse Yoghurt Vanille` / `… Vanille Stevia`, `Coca-Cola Zero` / `… Zero Cherry`), is never auto-linked: it goes to review with a `words` difference. Filler words, sizes and a truncated last word do not count.
 - Jumbo names like `… 1L Pak` with an empty size string have no Pack size, so they are never auto-linked.
 
+## Catalogue refresh
+
+A Store's whole range and current prices, from the Store itself (GLOSSARY, spec #72), each Store on its own: `refreshCatalogue(deps, store)` in `src/features/catalogue/catalogue-refresh.ts`. So far Vomar is the only Store with a `fetchRange`. By hand:
+
+```sh
+npm run refresh:catalogue -- vomar   # prints "vomar: 6389 Listings, … new, … updated"
+```
+
+or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). Nothing runs it on a schedule yet.
+
+- **All or nothing.** Nothing is written until the whole answer is in; then everything is written in one transaction: the Listings (a Listing the catalogue has keeps its id, Product and Matches), one Price history point each, Matching of the new ones, and the record of the refresh.
+- **Refused answers.** An empty answer, or one with fewer than 80% of the Listings of the Store's last successful refresh, fails the refresh. A Store's first refresh has no such limit.
+- **Records.** Every attempt is kept in `catalogue_refreshes` (`refresh-log.ts`): when, and the count or the error and its kind. `GET /api/catalogue/refreshes` returns `{ refreshes: [{ store, lastSuccess: { at, listings } | null, lastAttempt: { at, error, kind } | null }] }`.
+- A failure sets the Store's "Connector broken", a success clears it.
+- **Sold now.** For a Store that has been refreshed, a Listing is sold now when it was in the Store's last successful refresh or has been seen since. One left out keeps its Price history and Matches, and is offered again once it returns.
+- **The Baseline catalogue import skips a refreshed Store** altogether, and that Store's frozen fingerprint is forgotten.
+- **First refresh of AH, Dirk or Vomar: old Price history is deleted.** Checkjebon's prices for these stood still for months, so their history would make real prices look On Offer. At the Store's first successful refresh, in the same transaction, the Price history of all its Listings is deleted, except of Listings a Connector has ever fetched live. **This cannot be undone without a backup of the database** (the owner agreed to it, #75). Jumbo's history is kept.
+
 ## Baseline catalogue import
 
-`POST /api/catalogue/import` (or `npm run import:baseline`) upserts one Listing per Store entry and returns `{ listings, created, updated }`. Re-running it creates no duplicates. If the download fails, nothing is written and the API answers 502 (the CLI exits with code 1).
+`POST /api/catalogue/import` (or `npm run import:baseline`) upserts one Listing per Store entry, except for Stores that have had a successful Catalogue refresh, and returns `{ listings, created, updated }`. Re-running it creates no duplicates. If the download fails, nothing is written and the API answers 502 (the CLI exits with code 1).
 
-Each import is also recorded in `baseline_imports`. A Listing that the latest import left out is no longer sold by its Store, so Validation does not offer it (`isSoldNow` in `src/features/catalogue/products.ts`).
+Each import is also recorded in `baseline_imports`. For a Store not yet refreshed, a Listing that the latest import left out is no longer sold, so Validation does not offer it (`isSoldNow` in `src/features/catalogue/products.ts`).
 
 Each import also records one Price history point per Listing for the day. The day is the calendar day in Europe/Amsterdam, taken from the injected clock. A second import on the same day replaces that day's point, so the latest price wins and nothing is duplicated. `GET /api/listings/:id/price-history` returns `{ points: [{ date: 'YYYY-MM-DD', priceCents }] }`, oldest first (`src/features/catalogue/price-history.ts`).
 
@@ -484,7 +507,7 @@ Every page's nav shows the List's size, the open Trip's state (draft / shopping)
 
 ### Price check
 
-`checkPrices` (`src/features/trips/price-check.ts`) runs before Validation plans the Trip, and on the Trip's Price check: every Connector at once calls `refreshFromConnector` with the Listings of the Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with). Each Connector is asked in batches of its declared `batchSize` (AH 50, Dirk 50, Jumbo 20), in the order the refs are given (each Item's own Listings Item by Item, then the other Pack sizes, which only Upsize suggestions use: `listingRefsOf`), and each batch is written in its own transaction as it arrives. Each Store has a time budget, measured on the injected clock: 10 s for Validation and the Trip (`validationBudget`; `deps.priceCheckTimeoutMs` in tests), and `listPriceCheckBudget` for the List's Price check (10 s plus 1.5 s for each batch after the first, at most 30 s). When it runs out, the batches written stay and the rest keep their last known prices; a late answer is dropped. A Store is marked "Connector broken" (see Connectors) only on an outright failure: an error, a block, or not one batch answered in time. `checkPrices` returns `{ store, checked, unchecked }` for each Store. Validation carries on with the last known prices and never fails because of a Store.
+`checkPrices` (`src/features/trips/price-check.ts`) runs before Validation plans the Trip, and on the Trip's Price check: every Connector at once calls `refreshFromConnector` with the Listings of the Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with). Each Connector is asked in batches of its declared `batchSize` (AH 50, Dirk 50, Jumbo 20, Vomar 1), in the order the refs are given (each Item's own Listings Item by Item, then the other Pack sizes, which only Upsize suggestions use: `listingRefsOf`), and each batch is written in its own transaction as it arrives. Each Store has a time budget, measured on the injected clock: 10 s for Validation and the Trip (`validationBudget`; `deps.priceCheckTimeoutMs` in tests), and `listPriceCheckBudget` for the List's Price check (10 s plus 1.5 s for each batch after the first, at most 30 s). When it runs out, the batches written stay and the rest keep their last known prices; a late answer is dropped. A Store is marked "Connector broken" (see Connectors) only on an outright failure: an error, a block, or not one batch answered in time. `checkPrices` returns `{ store, checked, unchecked }` for each Store. Validation carries on with the last known prices and never fails because of a Store.
 
 ### Check prices on the List
 
@@ -587,7 +610,7 @@ A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<
 4. **`healthCheck()`**: one cheap real request (#25).
 5. **Wire it** into `connectors` in `productionDeps()` (`src/config.ts`). The daily Offer fetch and the Price check then include it with no other change.
 
-A Connector signals failure by throwing; it never returns partial data to hide one. `PoliteHttp` aborts a request unanswered after 8 s.
+A Connector signals failure by throwing (see the price source interface for which error); it never returns partial data to hide one. `PoliteHttp` aborts a request unanswered after 8 s.
 
 ### "Connector broken" status
 
@@ -599,7 +622,7 @@ One status per Store, in `src/features/connector-status/connector-status.ts` (ta
 | `markConnectorWorking(db, store)` | clears it |
 | `brokenConnectors(db)` | `[{ store: { code, name }, since, error }]`, in Store order |
 
-`refreshFromConnector` sets it on failure and clears it on success, so the daily Offer fetch and the Price check both do; a refresh with no Listings at that Store changes nothing. The daily health check uses the same two functions (below).
+`refreshFromConnector` sets it on failure and clears it on success, so the daily Offer fetch and the Price check both do, as does the Catalogue refresh; a refresh with no Listings at that Store changes nothing. The daily health check uses the same two functions (below).
 
 - `GET /api/connectors`: `{ broken: [...] }`.
 - Every Trip carries `brokenConnectors`, shown as a warning on the Trip page. Every other page loads `banner.js`, which warns from `GET /api/connectors`.
@@ -628,6 +651,17 @@ It runs daily at 07:00 (see Daily jobs). A failed check is not retried (a Store 
 - **Prices**: the Listing's price is `priceBeforeBonus` (the shelf price, always present). `currentPrice` is set only when a Bonus changes the single-item price, and is **null for multi-buy Bonuses** (1+1, 2e halve prijs, 2 voor €X), which is why the Effective price is computed. The Unit price comes from `salesUnitSize`, as for every Store, not from `unitPriceDescription`, which is null on some Bonuses.
 - **Mechanism**: read from `discountLabels[].code`, not from the `bonusMechanism` text, whose casing and wording vary: `DISCOUNT_X_PLUS_Y_FREE` (`count`, `freeCount`), `DISCOUNT_ONE_HALF_PRICE` (`count`), `DISCOUNT_X_FOR_Y` (`count`, `price`), `DISCOUNT_FIXED_PRICE` (`price`), `DISCOUNT_PERCENTAGE` and `DISCOUNT_AMOUNT` (`currentPrice`, or computed), `DISCOUNT_BONUS` (`currentPrice`). Only `promotionType: NATIONAL` counts. Online-only bundles (`DISCOUNT_BUNDLE`, `AHONLINE`), permanent "volume voordeel" multipacks (`DISCOUNT_BUNDLE_BULK`, until 2999-12-31) and `Feestfavoriet` are not Offers. Every AH Offer is tagged `bonuskaart`.
 - Recordings: `test/recordings/ah-*.json` (week 50, 2026). `ah-search-n-voor-x.json` includes sponsored products.
+
+### Vomar Connector
+
+`src/price-sources/vomar/`. The JSON API behind www.vomar.nl (`https://www.vomar.nl/api`). No key or cookie; requests carry a User-Agent naming this app; `robots.txt` allows everything (19 December 2026).
+
+- **Whole range** (`fetchRange`): `GET /departments` (departments and their main groups), then `GET /products?department=<n>&mainGroup=<n>` for each main group, which answers `{ products, total }` without pages (`total` must match). On 19 December 2026: 86 requests, 6,389 products, all priced.
+- **Particular Listings** (Price check, daily Offer fetch): `GET /products/<article number>`, one request each (`batchSize` 1), so a Price check of many Vomar Items may run out of its time budget partway. This is the data the product page shows, in 320 bytes instead of the 240 kB page. A 404 means Vomar does not sell it.
+- **Listings**: `storeListingId` is `articleNumber`, as in the Baseline catalogue. `price` is in euros; the size text is `contents` and `unit` (`450 gram`; `per stuk` has no Pack size). A product without a name or price is left out. The link is `https://www.vomar.nl/producten/x/x/x/<article number>`, which Vomar redirects to the product's page.
+- **No Offers**: Vomar publishes them only in a folder, so there is no Offer folder and `fetchOffers` returns nothing. No search either.
+- **Health check**: product 118213 (Brinta Havermout); ok if it has a price.
+- Recordings (19 December 2026): `test/recordings/vomar-departments.json` (trimmed to three main groups), `vomar-products-main-group.json` (one whole answer), `vomar-product.json` and `vomar-product-not-found.json`.
 
 ### Dirk Connector
 
@@ -662,7 +696,7 @@ It runs daily at 07:00 (see Daily jobs). A failed check is not retried (a Store 
 
 Behaviour that is understood and left as it is, until the owner decides otherwise.
 
-- **Prices of Listings off the List.** Daily Offer fetch and the Price check ask about the chosen and fallback Products and, for Upsize suggestions, other Pack sizes of the same good; any other Listing keeps yesterday's price. Its Offers come from the AH, Dirk and Jumbo Offer folders (#58, #59); Vomar has no Connector (ADR-0001).
+- **Prices of Listings off the List.** Daily Offer fetch and the Price check ask about the chosen and fallback Products and, for Upsize suggestions, other Pack sizes of the same good; any other Listing keeps yesterday's price. Its Offers come from the AH, Dirk and Jumbo Offer folders (#58, #59); Vomar gives no Offers.
 - **Folder Offers with no price (#59).** A folder Offer whose text gives no price and is not "N% korting" or "N,NN korting" (Jumbo's "1,59 per 100 gram") is shown on This week's Offers but is not On Offer on the Listing: with no Effective price there is nothing to judge it against the Usual price (GLOSSARY: On Offer), so it is not in search, autocomplete or the List, and it triggers no alert.
 - **Dirk and Home branch (#27).** Dirk prices are national, not for the Home branch.
 - **Online vs in-store prices.** Every price here comes from a chain's website or app, or from a third-party copy of it (Checkjebon), not from the shelf. Jumbo is documented (Consumentenbond, 2018 and 2020) as using several price levels per branch, also online, so its price may not match your branch. Dirk says it has no card or app prices and the site prices every user at one internal store id (66), but whether branches differ is unknown. For AH no difference in regular prices was found, but some Bonus items are store-only, some bundles are online-only (`AHONLINE`), and Bonus prices need the Bonus card. For Vomar nothing could be checked. Checkjebon may also be stale: issue #24 reports Dirk and Vomar unchanged from July to September 2026, which the research could not verify. See [docs/research/online-vs-store-prices.md](docs/research/online-vs-store-prices.md).

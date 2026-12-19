@@ -4,6 +4,8 @@ import { BaselineImportError, importBaselineCatalogue } from './baseline-import.
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import type { Listing } from './listings.ts';
 import { catalogueStatus } from './catalogue-freshness.ts';
+import { CatalogueRefreshError, NotRefreshableError, refreshCatalogue } from './catalogue-refresh.ts';
+import { refreshStatuses } from './refresh-log.ts';
 import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
 import { groupByProduct } from '../matching/products.ts';
@@ -21,6 +23,20 @@ export function catalogueRoutes(deps: AppDeps): Hono {
       throw error;
     }
   });
+
+  /** Refresh one Store's Catalogue from the Store now: POST /api/catalogue/refresh/vomar */
+  routes.post('/catalogue/refresh/:store', async (c) => {
+    try {
+      return c.json(await refreshCatalogue(deps, c.req.param('store')));
+    } catch (error) {
+      if (error instanceof NotRefreshableError) return c.json({ error: error.message }, 400);
+      if (error instanceof CatalogueRefreshError) return c.json({ error: error.message, kind: error.kind }, 502);
+      throw error;
+    }
+  });
+
+  /** Each Store's last successful Catalogue refresh and last attempt. */
+  routes.get('/catalogue/refreshes', (c) => c.json({ refreshes: refreshStatuses(deps.db) }));
 
   /** How fresh the Baseline catalogue is: its file's date, the last import's, frozen Stores (#47, #48). */
   routes.get('/catalogue/status', (c) => c.json(catalogueStatus(deps.db, deps.clock.now())));
