@@ -290,11 +290,10 @@ Known limits:
 
 ## Catalogue refresh
 
-A Store's whole range and current prices, from the Store itself (GLOSSARY, spec #72), each Store on its own: `refreshCatalogue(deps, store)` in `src/features/catalogue/catalogue-refresh.ts`. So far Vomar and Jumbo have a `fetchRange`; Jumbo's is its known Listings only (see Jumbo Connector). By hand:
+A Store's whole range and current prices, from the Store itself (GLOSSARY, spec #72), each Store on its own: `refreshCatalogue(deps, store)` in `src/features/catalogue/catalogue-refresh.ts`. So far Vomar, Dirk and Jumbo have a `fetchRange`; Jumbo's is its known Listings only (see Jumbo Connector). By hand:
 
 ```sh
-npm run refresh:catalogue -- vomar   # prints "vomar: 6389 Listings, … new, … updated"
-npm run refresh:catalogue -- jumbo
+npm run refresh:catalogue -- vomar   # or dirk or jumbo; prints "vomar: 6389 Listings, … new, … updated"
 ```
 
 or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). Nothing runs it on a schedule yet.
@@ -670,14 +669,15 @@ It runs daily at 07:00 (see Daily jobs). A failed check is not retried (a Store 
 
 **Dirk prices are not branch-specific.** They do not follow the Dirk Home branch in the settings, which is only kept for display. Every request prices with `storeId: 66`, the id the dirk.nl website itself uses for everyone. That id is not a branch number, and no mapping from the 137 branches to price ids is known. Asking with a real branch number does not give that branch's prices: on 2026-12-08, `3026` (and `36`, `1`) answered default list prices without any Offer; on 2026-12-09, `3026` answered `null` for every product (`test/recordings/dirk-products-branch-number.json`). So a price or Offer at your own branch can differ from what the app shows. If a real mapping turns up, `DIRK_PRICE_STORE_ID` in `dirk-connector.ts` is the one place to change.
 
-- **Listings and Offers**: `products(storeId: 66, productIds: […])`, 50 ids per request. `storeListingId` is the `productId`, as in the Baseline catalogue. Ask one `products` field per request: aliasing several returned only `null`s.
+- **Whole range** (`fetchRange`): `GET https://www.dirk.nl/products-sitemap.xml` (plain XML, 1.4 MB), whose product page addresses end in the `productId`; then `products` (below) for every id in it and every known one, 50 per request. The sitemap leaves products out, so a known Listing not in it is gone only when Dirk does not price it by id either. A sitemap without product ids counts as a block. On 19 December 2026 the sitemap held 7,614 ids and another 1,898 ids were known only from Checkjebon (a sample of 50 of those all came back `null`), so about 192 requests.
+- **Listings and Offers**: `products(storeId: 66, productIds: […])`, 50 ids per request. A product Dirk does not sell comes back `null` and is left out. `storeListingId` is the `productId`, as in the Baseline catalogue. Ask one `products` field per request: aliasing several returned only `null`s.
 - **Prices**: the Listing's price is `normalPrice`. `offerPrice` is 0 without an Offer.
 - **Mechanism**: always `straight_price` at `offerPrice` (no multi-buys seen in Dirk's folder). The window is that of the folder offer (`offers[]`, Wednesday to Tuesday); the description is its banner and price (`STUNTPRIJS voor 0.89`). No loyalty card.
 - **Without refs**: `fetchListings()` and `fetchOffers()` return nothing; the app only refreshes Listings it knows.
 - **Search**: `searchProducts`, without products that have no `productAssortment`.
 - **Health check**: product 93179; ok if it has a price.
 - **Offer folder (#59).** `fetchOfferFolder()` is one request to the aanbiedingen page's own query: `offersBySection` with no `sectionIds` and no `date` returns every section of this week (about 180 aanbiedingen, 490 products on 2026-12-09, 150 KB). Each aanbieding has `articles` (its products, with `productId` and their own `offerPrice`), `bannerText`, `actionPrice` and a `disclaimerStartDate`/`disclaimerEndDate` window (Wednesday to Tuesday, a weekend or non-food week for some). Each article is one `FolderOffer`: `storeListingId` the `productId`, a `straight_price` at the article's `offerPrice` (an aanbieding can price its articles differently), text `<bannerText> voor 0.79`, no loyalty card; the same product, text and dates twice counts once. An aanbieding with no articles would be a group at its `actionPrice` (none seen). Dirk has no online-only Offers and no personal ones. Introspection is off, so the query was found from the dirk.nl site's own script (`_nuxt/…`). Recording: `test/recordings/dirk-offers-by-section.json` (2026-12-09, 42 of the 180 aanbiedingen: whole sections for vegetables, meat/fish and dairy, 6 non-food, and the three whose articles have different prices). The query takes an optional `date` (the site passes it for the upcoming week); it is not used, so only the current week is stored.
-- Recordings: `test/recordings/dirk-*.json` (`dirk-branch-prices.json`: week of 2026-12-02, store 66).
+- Recordings: `test/recordings/dirk-*.json` (`dirk-branch-prices.json`: week of 2026-12-02, store 66). For the whole range (19 December 2026): `dirk-products-sitemap.xml` (six of the addresses), `dirk-range-products.json` and `dirk-products-not-sold.json`.
 
 ### Jumbo Connector
 
