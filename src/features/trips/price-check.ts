@@ -60,13 +60,11 @@ export const MAX_LISTINGS_PER_REFRESH = 50;
 
 /**
  * Refreshes these Listings live, e.g. what search shows (#41), and returns them as they are now.
- * Unknown ids and hand-entered prices are skipped. Best effort, like Validation's Price check.
+ * Unknown ids are skipped. Best effort, like Validation's Price check.
  */
 export async function refreshListingsById(deps: AppDeps, listingIds: readonly number[]): Promise<Listing[]> {
   const found = () => listingIds.flatMap((id) => findListingById(deps.db, id) ?? []);
-  const refs = found()
-    .filter((listing) => !listing.handEntered)
-    .map((listing) => ({ store: listing.store.code, storeListingId: listing.storeListingId }));
+  const refs = found().map((listing) => ({ store: listing.store.code, storeListingId: listing.storeListingId }));
   await checkPrices(deps, refs);
   return found();
 }

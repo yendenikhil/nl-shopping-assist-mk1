@@ -29,33 +29,18 @@ export interface Listing {
   /** The Product this Listing is matched to; null for a Store brand item, which is never matched. */
   productId: number | null;
   /**
-   * True when this Listing exists only to carry a hand-entered price (src/features/hand-entered-prices/):
-   * the Store has no real Listing of the Product. Such a Listing is never refreshed, matched or searched.
+   * When `priceCents` was last known to be current (ISO 8601): when it was last seen, or earlier for
+   * a catalogue price of a frozen Store (#48).
    */
-  handEntered: boolean;
-  /**
-   * The Listing's prices (#33): the one a price source reported and the one the shopper typed in, each
-   * with its date. A Listing that only carries a hand-entered price has no `fetched`.
-   */
-  prices: { fetched: DatedPrice | null; handEntered: DatedPrice | null };
-  /** Which of `prices` `priceCents` is. Comparison picks it (parallel-prices.ts); here it is the fetched price if any. */
-  usedPrice: 'fetched' | 'hand_entered';
-}
-
-export interface DatedPrice {
-  priceCents: number;
-  /** ISO 8601. */
-  at: string;
+  priceAt: string;
 }
 
 /**
- * A hand-entered price is stored against its Product at its Store, as a Listing row of its own: the
- * placeholder Listing. Its store listing id is this prefix plus the Product id, which no price
- * source uses; `price_cents` and `updated_at` are the price and when the shopper entered it. While
- * the Store has no real Listing of the Product the placeholder is the option; once it has one, the
- * real Listing shows both prices (`withHandPrices` in products.ts) and the placeholder stays as storage.
+ * The store listing id prefix of a retired Listing: one that carried a hand-entered price (#73) and
+ * is kept only because an Item or a Trip refers to it. It has no price, and is never sold, matched or
+ * searched.
  */
-export const HAND_ENTERED_ID_PREFIX = 'hand:';
+export const RETIRED_ID_PREFIX = 'retired:';
 
 /** How long a price fetched live beats the Baseline catalogue's: an import within this keeps it (#41). */
 export const LIVE_PRICE_KEPT_MS = 24 * 60 * 60 * 1000;
@@ -128,16 +113,13 @@ const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id
   l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at,
   s.catalogue_unchanged_since AS store_unchanged_since`;
 
-/**
- * Listings whose search text contains every one of the given fragments. Hand-entered prices are
- * left out: search shows what the Stores sell, and the shopper picks Products from it.
- */
+/** Listings whose search text contains every one of the given fragments. */
 export function findListingsContainingAll(db: Database, fragments: readonly string[]): ListingRow[] {
   const where = fragments.map(() => "l.search_text LIKE ? ESCAPE '\\'").join(' AND ') || '1 = 1';
   return db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE ${where} AND l.store_listing_id NOT LIKE '${HAND_ENTERED_ID_PREFIX}%'`,
+       WHERE ${where} AND l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%'`,
     )
     .all(...fragments.map((f) => `%${escapeLike(f)}%`)) as unknown as ListingRow[];
 }
@@ -161,8 +143,6 @@ export interface ListingRow {
 
 export function toListing(row: ListingRow): Listing {
   const packSize = listingPackSize(row.name, row.size_text);
-  const handEntered = row.store_listing_id.startsWith(HAND_ENTERED_ID_PREFIX);
-  const own = { priceCents: row.price_cents, at: priceDate(row) };
   return {
     id: row.id,
     store: { code: row.store, name: row.store_name },
@@ -177,9 +157,7 @@ export function toListing(row: ListingRow): Listing {
     liveAt: isLivePrice(row) ? row.live_at : null,
     updatedAt: row.updated_at,
     productId: row.product_id,
-    handEntered,
-    prices: handEntered ? { fetched: null, handEntered: own } : { fetched: own, handEntered: null },
-    usedPrice: handEntered ? 'hand_entered' : 'fetched',
+    priceAt: priceDate(row),
   };
 }
 
@@ -190,7 +168,7 @@ export function toListing(row: ListingRow): Listing {
  * Listing was in that import.
  */
 function priceDate(row: ListingRow): string {
-  if (isLivePrice(row) || row.store_listing_id.startsWith(HAND_ENTERED_ID_PREFIX)) return row.updated_at;
+  if (isLivePrice(row)) return row.updated_at;
   const since = row.store_unchanged_since;
   return since && since < row.updated_at ? since : row.updated_at;
 }
@@ -218,78 +196,15 @@ export function findListingById(db: Database, id: number): Listing | undefined {
   return row && toListing(row);
 }
 
-/**
- * Every real Listing of these Products, cheapest first. The Listings that only carry a hand-entered
- * price are left out: a Product has at most one Listing per Store, and the real one counts.
- */
+/** Every Listing of these Products, cheapest first; retired ones are left out. */
 export function findListingsOfProducts(db: Database, productIds: readonly number[]): Listing[] {
   if (productIds.length === 0) return [];
   const rows = db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
        WHERE l.product_id IN (${productIds.map(() => '?').join(', ')})
-         AND l.store_listing_id NOT LIKE '${HAND_ENTERED_ID_PREFIX}%' ORDER BY l.price_cents, l.id`,
+         AND l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%' ORDER BY l.price_cents, l.id`,
     )
     .all(...productIds) as unknown as ListingRow[];
-  return rows.map(toListing);
-}
-
-/**
- * Records a hand-entered price as its Product's Listing at `store`, replacing an earlier one for
- * the same Product and Store. The name and size are copied from a Listing of the Product, so its
- * Pack size and Unit price read the same. Returns the Listing's id.
- */
-export function upsertHandEnteredListing(
-  db: Database,
-  entry: { store: StoreCode; productId: number; name: string; sizeText: string; priceCents: number },
-  enteredAt: Date,
-): { id: number; storeListingId: string } {
-  const storeListingId = `${HAND_ENTERED_ID_PREFIX}${entry.productId}`;
-  db.prepare(
-    `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, product_id)
-     VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)
-     ON CONFLICT (store, store_listing_id) DO UPDATE SET
-       name = excluded.name,
-       price_cents = excluded.price_cents,
-       size_text = excluded.size_text,
-       search_text = excluded.search_text,
-       updated_at = excluded.updated_at`,
-  ).run(
-    entry.store,
-    storeListingId,
-    entry.name,
-    entry.priceCents,
-    entry.sizeText,
-    normaliseForSearch(entry.name),
-    enteredAt.toISOString(),
-    entry.productId,
-  );
-  const row = db
-    .prepare('SELECT id FROM listings WHERE store = ? AND store_listing_id = ?')
-    .get(entry.store, storeListingId) as { id: number };
-  return { id: row.id, storeListingId };
-}
-
-/** The hand-entered prices of these Products, as Listings. */
-export function findHandEnteredListingsOfProducts(db: Database, productIds: readonly number[]): Listing[] {
-  if (productIds.length === 0) return [];
-  const rows = db
-    .prepare(
-      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')})
-         AND l.store_listing_id LIKE '${HAND_ENTERED_ID_PREFIX}%'`,
-    )
-    .all(...productIds) as unknown as ListingRow[];
-  return rows.map(toListing);
-}
-
-/** Every hand-entered price, as Listings, by name. */
-export function findHandEnteredListings(db: Database): Listing[] {
-  const rows = db
-    .prepare(
-      `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE l.store_listing_id LIKE '${HAND_ENTERED_ID_PREFIX}%' ORDER BY l.name, l.id`,
-    )
-    .all() as unknown as ListingRow[];
   return rows.map(toListing);
 }

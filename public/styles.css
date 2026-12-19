@@ -468,7 +468,7 @@ a.name {
   text-align: right;
 }
 
-/* A hand-entered price more than 14 days old (#21). */
+/* A price more than 14 days old, or the day a last known price is from. */
 .stale {
   display: block;
   color: #a35b00;

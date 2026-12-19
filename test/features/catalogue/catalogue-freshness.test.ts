@@ -14,7 +14,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function vomarSearchResult(api: Api) {
   const { results } = (await api.get('/api/search?q=vomar%20halfvolle')).body;
-  return results[0] as { updatedAt: string; prices: { fetched: { at: string } } };
+  return results[0] as { updatedAt: string; priceAt: string };
 }
 
 /** Imports once a day, `days` times; Dirk's price moves every day, Vomar's never does. */
@@ -127,7 +127,7 @@ describe('Frozen Store in the catalogue (#48)', () => {
     await api.post('/api/catalogue/import');
 
     expect((await api.get('/api/catalogue/status')).body.frozenStores).toEqual([]);
-    expect((await vomarSearchResult(api)).prices.fetched.at).toBe('2026-12-09T07:00:00.000Z');
+    expect((await vomarSearchResult(api)).priceAt).toBe('2026-12-09T07:00:00.000Z');
   });
 
   it('dates a frozen Store’s catalogue price by when it last changed', async () => {
@@ -137,7 +137,7 @@ describe('Frozen Store in the catalogue (#48)', () => {
 
     const vomar = await vomarSearchResult(api);
     expect(vomar.updatedAt).toBe('2026-12-03T07:00:00.000Z');
-    expect(vomar.prices.fetched.at).toBe('2026-12-01T07:00:00.000Z');
+    expect(vomar.priceAt).toBe('2026-12-01T07:00:00.000Z');
   });
 
   it('dates a price fetched live by when it was fetched, even at a frozen Store', async () => {
@@ -155,6 +155,6 @@ describe('Frozen Store in the catalogue (#48)', () => {
     const after = (await api.get('/api/search?q=halfvolle%20melk')).body.results.find(
       (l: { id: number }) => l.id === id,
     );
-    expect(after.prices.fetched).toEqual({ priceCents: 99, at: '2026-12-04T07:00:00.000Z' });
+    expect(after).toMatchObject({ priceCents: 99, priceAt: '2026-12-04T07:00:00.000Z' });
   });
 });
