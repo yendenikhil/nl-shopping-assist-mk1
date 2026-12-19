@@ -41,7 +41,7 @@ About 770 requests in one run is far more than Jumbo has seen from this app, and
 
 ## If Jumbo blocks us
 
-The refresh stops at the first 403, 429, challenge page or unexpected answer: no further request is made and nothing is written, so Jumbo keeps the prices it had, with their date. The "Connector broken" status and warning appear. A block is not tried again before the next weekly run; only a network failure (no answer, HTTP 5xx) may be tried again the same night. Nothing escalates. If the block persists the owner decides whether to stop. Stopping is the expected response to a block, not an engineering problem to solve.
+The refresh stops at the first 403, 429, challenge page or unexpected answer: no further request is made and nothing is written, so Jumbo keeps the prices it had, with their date. The "Connector broken" status and warning appear. The scheduled refresh is not retried after a block: the scheduler leaves Jumbo until the next weekly run, while a network failure (no answer, HTTP 5xx) may be tried again the same night. The other requests listed above are still made: the daily health check and Offer fetch (which is run again, up to 4 tries a day, while any Store fails), Price checks, the live search (nothing new for an hour after a block it met itself), and a refresh run by hand or by an update. Nothing escalates. If the block persists the owner decides whether to stop. Stopping is the expected response to a block, not an engineering problem to solve.
 
 ## How to revert
 
