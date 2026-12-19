@@ -18,9 +18,13 @@ export function openDatabase(path: string): Database {
   return db;
 }
 
-/** Runs `fn` in a transaction: all of its writes land, or none do. */
+/**
+ * Runs `fn` in a transaction: all of its writes land, or none do. It takes the write lock at once:
+ * a transaction that reads first and only then asks for it fails straight away when another process
+ * is writing, instead of waiting out `busy_timeout`.
+ */
 export function transaction<T>(db: Database, fn: () => T): T {
-  db.exec('BEGIN');
+  db.exec('BEGIN IMMEDIATE');
   try {
     const result = fn();
     db.exec('COMMIT');

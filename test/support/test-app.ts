@@ -20,6 +20,8 @@ export interface TestAppOptions {
   now?: string;
   /** Shortens how long Validation waits for a Connector, to test one that hangs. */
   priceCheckTimeoutMs?: number;
+  /** What the app does when it waits; by default the injected clock moves on. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
@@ -33,7 +35,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     priceSources,
     priceCheckTimeoutMs: options.priceCheckTimeoutMs,
     // Waiting moves the injected clock instead of taking real time.
-    sleep: async (ms) => clock.set(new Date(clock.now().getTime() + ms)),
+    sleep: options.sleep ?? (async (ms) => clock.set(new Date(clock.now().getTime() + ms))),
   });
 
   async function request(method: string, path: string, body?: unknown) {
