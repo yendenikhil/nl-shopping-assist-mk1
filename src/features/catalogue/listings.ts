@@ -1,7 +1,7 @@
 /** Persistence for Listings. Other features read Listings through this module, not raw SQL. */
 import type { Database } from '../../db/database.ts';
 import type { ListingRef, SourceListing } from '../../price-sources/price-source.ts';
-import { byStoreOrder, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
+import { byStoreOrder, isStoreCode, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
 import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
 
@@ -36,6 +36,14 @@ export interface Listing {
  * searched.
  */
 export const RETIRED_ID_PREFIX = 'retired:';
+
+/**
+ * Whether the Listing is one of a Store's products at all. A retired one, and one kept from Lidl,
+ * which left the app, is only there for the Item or Trip that refers to it, and is never sold.
+ */
+export function isStoreListing(listing: Pick<Listing, 'store' | 'storeListingId'>): boolean {
+  return isStoreCode(listing.store.code) && !listing.storeListingId.startsWith(RETIRED_ID_PREFIX);
+}
 
 /**
  * Inserts the Listing, or updates the existing one for the same Store and store listing id, with

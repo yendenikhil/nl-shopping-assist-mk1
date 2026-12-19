@@ -4,9 +4,9 @@
  */
 import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
-import { findListingById, type Listing, listingIdsOfProduct } from '../catalogue/listings.ts';
+import { findListingById, isStoreListing, type Listing, listingIdsOfProduct } from '../catalogue/listings.ts';
+import { isSoldNow } from '../catalogue/products.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
-import { isStoreCode } from '../../stores.ts';
 import { itemIdsOnOpenTrip } from '../trips/open-trip.ts';
 import { carryRejectedSuggestions, rejectedSuggestions } from './rejected-suggestions.ts';
 
@@ -103,10 +103,11 @@ export function listItems(db: Database): Item[] {
   return rows.map((row) => toItem(db, row, onTrip));
 }
 
-/** A Listing the shopper may put on an Item: one of today's Stores'. */
+/** A Listing the shopper may put on an Item: one its Store sells now (`isSoldNow`). */
 function listingToChoose(db: Database, listingId: number): Listing {
   const listing = findListingById(db, listingId);
-  if (!listing || !isStoreCode(listing.store.code)) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+  if (!listing || !isStoreListing(listing)) throw new UnknownProductError(`No Product with listing id ${listingId}`);
+  if (!isSoldNow(db, listing)) throw new UnknownProductError(`${listing.name} is no longer sold at ${listing.store.name}`);
   return listing;
 }
 

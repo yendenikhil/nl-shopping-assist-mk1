@@ -251,10 +251,12 @@ describe('Price history at a first Catalogue refresh', () => {
     const { db, api } = twoDaysOfHistory([connector]);
     holding(db, [gone], '2026-12-03T07:00:00Z');
 
+    // Looked up before: search no longer finds what the answer lacks.
+    const [kept, dropped] = [await idOf(api, store, first.name), await idOf(api, store, gone.name)];
     await api.post(`/api/catalogue/refresh/${store}`);
 
-    expect(await days(api, await idOf(api, store, first.name))).toEqual(['2026-12-11']);
-    expect(await days(api, await idOf(api, store, gone.name))).toEqual([]);
+    expect(await days(api, kept)).toEqual(['2026-12-11']);
+    expect(await days(api, dropped)).toEqual([]);
   });
 
   it("keeps the history of a Listing ever fetched live, and every other Store's", async () => {

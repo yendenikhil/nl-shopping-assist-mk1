@@ -11,6 +11,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import { findListingsOfProducts, type Listing, RETIRED_ID_PREFIX, setListingProduct } from '../catalogue/listings.ts';
+import { soldNowCheck } from '../catalogue/products.ts';
 import { isStoreCode, type StoreCode } from '../../stores.ts';
 import { fuzzyMatcher } from './fuzzy-matcher.ts';
 import { isAutoLink, type MatchableListing, type Matcher, type MatchVerdict, REVIEW_THRESHOLD } from './matcher.ts';
@@ -167,7 +168,7 @@ export interface ProductGroup {
 export function groupByProduct(db: Database, ranked: readonly Listing[]): ProductGroup[] {
   const productIds = [...new Set(ranked.flatMap((l) => (l.productId === null ? [] : [l.productId])))];
   const listingsByProduct = new Map<number | null, Listing[]>();
-  for (const listing of findListingsOfProducts(db, productIds)) {
+  for (const listing of findListingsOfProducts(db, productIds).filter(soldNowCheck(db))) {
     listingsByProduct.set(listing.productId, [...(listingsByProduct.get(listing.productId) ?? []), listing]);
   }
   const groups: ProductGroup[] = [];
