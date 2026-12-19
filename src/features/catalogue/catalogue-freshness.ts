@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto';
 import type { Database } from '../../db/database.ts';
 import type { SourceListing } from '../../price-sources/price-source.ts';
-import type { StoreCode } from '../../stores.ts';
+import { isStoreCode, type StoreCode } from '../../stores.ts';
 import { allStores } from './listings.ts';
 
 export const FILE_STALE_AFTER_DAYS = 7;
@@ -74,7 +74,7 @@ export function catalogueStatus(db: Database, now: Date): CatalogueStatus {
       olderThan(last?.imported_at, IMPORT_STALE_AFTER_DAYS) ||
       olderThan(last?.file_changed_at, FILE_STALE_AFTER_DAYS),
     frozenStores: allStores(db).flatMap((store) => {
-      const since = unchanged.get(store.code);
+      const since = isStoreCode(store.code) ? unchanged.get(store.code) : undefined;
       return since && olderThan(since, FROZEN_STORE_AFTER_DAYS) ? [{ store, unchangedSince: since }] : [];
     }),
   };

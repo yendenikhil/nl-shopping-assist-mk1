@@ -8,7 +8,7 @@ import type { Clock } from '../../clock.ts';
 import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
-import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
+import { byStoreOrder, isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
 import { listingsOfProduct, otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { isOlderThanStaleLimit } from '../catalogue/stale-price.ts';
 import { allStores, findListingById, type Listing } from '../catalogue/listings.ts';
@@ -678,7 +678,7 @@ function toStoreLists(items: readonly TripItemView[], tickedAt: ReadonlyMap<numb
     list.totalCents += item.best.effectivePriceCents;
     byStore.set(store.code, list);
   }
-  return STORE_CODES.flatMap((code) => byStore.get(code) ?? []);
+  return [...byStore.values()].sort((a, b) => byStoreOrder(a.store, b.store));
 }
 
 export function toSuggestionView(
@@ -964,7 +964,8 @@ function tripRow(db: Database, tripId: number): TripRow {
  * Item (all Store brand or moved) the Store with the most Items is the main one.
  */
 function establishedTrip(frozen: readonly TripItemRow[]): EstablishedTrip | undefined {
-  const bought = frozen.filter((row) => row.store !== null);
+  // Nothing more can be bought at Lidl, so it counts for neither the Store cap nor the main Store.
+  const bought = frozen.filter((row) => row.store !== null && isStoreCode(row.store));
   if (bought.length === 0) return undefined;
   const stores = STORE_CODES.filter((code) => bought.some((row) => row.store === code));
   const atMain = bought.find((row) => row.reason === 'cheapest' || row.reason === 'move_threshold' || row.reason === 'store_cap');

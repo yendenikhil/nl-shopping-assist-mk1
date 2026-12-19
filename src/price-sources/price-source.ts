@@ -18,11 +18,6 @@ export interface SourceListing {
   url: string;
   /** EAN barcode, when the source knows it (the Baseline catalogue never does). Used for Matching. */
   ean?: string;
-  /**
-   * Set by a source that describes goods less precisely than the catalogue does (Lidl): on a
-   * Listing already known, keep its name, and its size when `sizeText` is empty.
-   */
-  keepsCatalogueDetails?: boolean;
 }
 
 /** Identifies one Listing at one Store. */
@@ -45,8 +40,8 @@ export type OfferMechanism =
   | { kind: 'nth_item_percent_off'; nth: number; percentOff: number }
   | { kind: 'n_for_price'; count: number; priceCents: number };
 
-/** The loyalty card an Offer needs. The household carries both, so these Offers count (tagged). */
-export type LoyaltyCard = 'bonuskaart' | 'lidl_plus';
+/** The loyalty card an Offer needs. The household carries it, so these Offers count (tagged). */
+export type LoyaltyCard = 'bonuskaart';
 
 /**
  * A temporary price reduction on a Listing (GLOSSARY: Offer). Personal and account-based offers
@@ -116,9 +111,9 @@ export interface PriceSource {
 export interface Connector extends PriceSource {
   readonly store: StoreCode;
   /**
-   * How many Listings a Price check asks the Connector about at once (AH 50, Dirk 50, Jumbo 20;
-   * Lidl answers every Listing from one page, so Infinity). Each batch is written on its own, so
-   * a Store that runs out of time still keeps the batches it answered.
+   * How many Listings a Price check asks the Connector about at once (AH 50, Dirk 50, Jumbo 20).
+   * Each batch is written on its own, so a Store that runs out of time still keeps the batches it
+   * answered.
    */
   readonly batchSize: number;
   /**

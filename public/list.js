@@ -402,16 +402,18 @@ function tripNote({ option, quantity }) {
 
 /**
  * The chosen Listing's last known price, for an Item the List does not compare (a Store brand item,
- * or one no Store sells). A Listing left without a price has none to show.
+ * or one no Store sells). A Listing left without a price has none to show, and no price is shown for
+ * a Listing kept from Lidl, which is no longer a Store.
  */
 function priceNote(item, product) {
+  if (product.store.code === 'lidl') return note('Lidl is no longer in the app');
   if (!product.priceCents) return note(`No price at ${product.store.name}`);
   return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
 }
 
 /**
  * An Item not on the Trip: "€6,00 at Dirk", its Offer, On Offer (with the Usual price) or Usual price,
- * and "€0,21 less at Lidl" when a Store not on the confirmed Trip is cheaper.
+ * and "€0,21 less at Dirk" when a Store not on the confirmed Trip is cheaper.
  */
 function bestNote({ best, cheapest }) {
   const el = document.createElement('span');

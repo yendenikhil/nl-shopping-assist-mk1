@@ -4,6 +4,7 @@
  * was picked as; its Product is that Listing's `productId`.
  */
 import type { Database } from '../../db/database.ts';
+import { isStoreCode } from '../../stores.ts';
 import { latestBaselineImportAt } from './baseline-import.ts';
 import { findListingById, findListingsOfProducts, type Listing } from './listings.ts';
 
@@ -25,6 +26,8 @@ export function productListings(db: Database, listingId: number): Listing[] {
  * stays true for it.
  */
 export function isSoldNow(db: Database, listing: Listing): boolean {
+  // Lidl left the app: a Listing kept for a past Trip or a List Item is never sold.
+  if (!isStoreCode(listing.store.code)) return false;
   const latestImport = latestBaselineImportAt(db);
   return latestImport === undefined || listing.updatedAt >= latestImport;
 }

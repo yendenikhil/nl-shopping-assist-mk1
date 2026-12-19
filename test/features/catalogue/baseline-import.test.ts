@@ -15,7 +15,17 @@ describe('Baseline catalogue import', () => {
     const res = await api.post('/api/catalogue/import');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ listings: 184, created: 184, updated: 0 });
+    expect(res.body).toEqual({ listings: 144, created: 144, updated: 0 });
+  });
+
+  it("adds no Listings from the dataset's Lidl part", async () => {
+    const api = createTestApp({ baseline: recordedCheckjebon() });
+    await api.post('/api/catalogue/import');
+
+    // "Campina halfv. melk" is Lidl's in the recording.
+    const res = await api.get('/api/search?q=campina%20halfv%20melk');
+
+    expect(res.body.results.filter((l: { store: { code: string } }) => l.store.code === 'lidl')).toEqual([]);
   });
 
   it('makes imported Listings findable with Store, name, price and raw size string', async () => {
@@ -49,7 +59,7 @@ describe('Baseline catalogue import', () => {
     const rerun = await api.post('/api/catalogue/import');
     const after = await api.get('/api/search?q=coca%20cola%20zero');
 
-    expect(rerun.body).toEqual({ listings: 184, created: 0, updated: 184 });
+    expect(rerun.body).toEqual({ listings: 144, created: 0, updated: 144 });
     expect(after.body.results).toHaveLength(before.body.results.length);
   });
 

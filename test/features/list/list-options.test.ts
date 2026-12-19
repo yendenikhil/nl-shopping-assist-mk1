@@ -136,10 +136,10 @@ describe('An Item not on the Trip shows its best option', () => {
 describe('With no Trip open', () => {
   it('there is no cheaper-elsewhere note: the best option is the one to go for', async () => {
     const pindaDirk = aListing({ store: 'dirk', storeListingId: 'dirk-pinda', name: 'Calvé Pindakaas', priceCents: 339, sizeText: '350 g' });
-    const pindaLidl = aListing({ store: 'lidl', storeListingId: 'lidl-duyvis', name: 'Duyvis Pindakaas', priceCents: 300, sizeText: '350 g' });
-    const api = await aShopper([pindaDirk, pindaLidl]);
+    const pindaVomar = aListing({ store: 'vomar', storeListingId: 'vomar-duyvis', name: 'Duyvis Pindakaas', priceCents: 300, sizeText: '350 g' });
+    const api = await aShopper([pindaDirk, pindaVomar]);
     const pindaId = await add(api, pindaDirk);
-    await withFallback(api, pindaId, pindaLidl);
+    await withFallback(api, pindaId, pindaVomar);
 
     const item = await listItem(api, pindaId);
 
@@ -159,20 +159,20 @@ describe('An Item on the Trip', () => {
 
 describe('While a confirmed Trip is open', () => {
   const pindaDirk = aListing({ store: 'dirk', storeListingId: 'dirk-pinda', name: 'Calvé Pindakaas', priceCents: 339, sizeText: '350 g' });
-  const pindaLidl = aListing({ store: 'lidl', storeListingId: 'lidl-pinda', name: 'Calvé Pindakaas', priceCents: 318, sizeText: '350 g' });
+  const pindaVomar = aListing({ store: 'vomar', storeListingId: 'vomar-pinda', name: 'Calvé Pindakaas', priceCents: 318, sizeText: '350 g' });
 
   it('the best option is chosen among its Stores, with the cheaper Store as a note', async () => {
-    const api = await aShopper([hagelDirk, pindaDirk, pindaLidl]);
+    const api = await aShopper([hagelDirk, pindaDirk, pindaVomar]);
     await add(api, hagelDirk);
     const trip = (await api.post('/api/trips')).body;
     await api.post(`/api/trips/${trip.id}/confirm`);
-    const pindaId = await add(api, pindaLidl);
+    const pindaId = await add(api, pindaVomar);
 
     const item = await listItem(api, pindaId);
 
-    // Lidl saves €0,21, under the €0,50 move threshold: extending the Trip would buy it at Dirk.
+    // Vomar saves €0,21, under the €0,50 move threshold: extending the Trip would buy it at Dirk.
     expect(item.comparison.best).toMatchObject({ store: { code: 'dirk' }, effectivePriceCents: 339 });
-    expect(item.comparison.cheapest).toMatchObject({ store: { code: 'lidl' }, effectivePriceCents: 318 });
+    expect(item.comparison.cheapest).toMatchObject({ store: { code: 'vomar' }, effectivePriceCents: 318 });
   });
 
   it('a cheaper fallback Product at the Store the Item is bought at is no note', async () => {
@@ -192,26 +192,26 @@ describe('While a confirmed Trip is open', () => {
 
   it('a dearer option at another Store is no note', async () => {
     const pindaDuyvis = aListing({ store: 'dirk', storeListingId: 'dirk-duyvis', name: 'Duyvis Pindakaas', priceCents: 250, sizeText: '350 g' });
-    const api = await aShopper([hagelDirk, pindaLidl, pindaDuyvis]);
+    const api = await aShopper([hagelDirk, pindaVomar, pindaDuyvis]);
     await add(api, hagelDirk);
     const trip = (await api.post('/api/trips')).body;
     await api.post(`/api/trips/${trip.id}/confirm`);
-    const pindaId = await add(api, pindaLidl);
+    const pindaId = await add(api, pindaVomar);
     await withFallback(api, pindaId, pindaDuyvis);
 
     const item = await listItem(api, pindaId);
 
-    // Lidl does not join the Trip for it: the fallback at Dirk is bought, and Lidl's €3,18 is no saving.
+    // Vomar does not join the Trip for it: the fallback at Dirk is bought, and Vomar's €3,18 is no saving.
     expect(item.comparison.best).toMatchObject({ store: { code: 'dirk' }, effectivePriceCents: 250 });
     expect(item.comparison.cheapest).toBeNull();
   });
 
   it('what the List shows is what Validation then does', async () => {
-    const api = await aShopper([hagelDirk, pindaDirk, pindaLidl]);
+    const api = await aShopper([hagelDirk, pindaDirk, pindaVomar]);
     await add(api, hagelDirk);
     const trip = (await api.post('/api/trips')).body;
     await api.post(`/api/trips/${trip.id}/confirm`);
-    const pindaId = await add(api, pindaLidl);
+    const pindaId = await add(api, pindaVomar);
     const { best } = (await listItem(api, pindaId)).comparison;
 
     const extended = (await api.post('/api/trips')).body;

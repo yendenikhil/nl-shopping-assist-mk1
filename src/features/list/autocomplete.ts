@@ -11,7 +11,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import type { StoreCode } from '../../stores.ts';
-import { findListingById, findListingsOfProducts, type Listing } from '../catalogue/listings.ts';
+import { findListingById, findListingsOfProducts, type Listing, listingIdsOfProduct } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { searchListings } from '../catalogue/search.ts';
 import { groupByProduct } from '../matching/products.ts';
@@ -37,7 +37,11 @@ export function autocomplete(db: Database, query: string, limit = CANDIDATE_LIMI
   const added = everAddedListingIds(db);
   const candidates = groupByProduct(db, matches).map((group): Candidate => ({
     ...group.listings[0]!,
-    previouslyAdded: group.listings.some((listing) => added.has(listing.id)),
+    // Added as a Listing no search shows (one kept from Lidl) counts too.
+    previouslyAdded: [
+      ...group.listings.map((listing) => listing.id),
+      ...(group.productId === null ? [] : listingIdsOfProduct(db, group.productId)),
+    ].some((id) => added.has(id)),
     listings: group.listings,
   }));
   return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);

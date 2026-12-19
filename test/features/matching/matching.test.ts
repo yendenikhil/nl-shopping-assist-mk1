@@ -78,12 +78,12 @@ describe('Matching the same Product across Stores', () => {
     const groups = await productsFor(
       [
         aListing({ store: 'ah', name: 'Campina Halfvolle melk', sizeText: '1 l' }),
-        aListing({ store: 'lidl', name: 'Campina halfvolle melk', sizeText: '' }),
+        aListing({ store: 'vomar', name: 'Campina halfvolle melk', sizeText: '' }),
       ],
       'campina melk',
     );
 
-    expect(storesPerProduct(groups)).toEqual([['ah'], ['lidl']]);
+    expect(storesPerProduct(groups)).toEqual([['ah'], ['vomar']]);
   });
 
   it.each([
@@ -108,12 +108,12 @@ describe('Matching the same Product across Stores', () => {
     const groups = await productsFor(
       [
         aListing({ store: 'ah', name: 'Campina Halfvolle melk', sizeText: '1 l' }),
-        aListing({ store: 'lidl', name: 'Campina halfv. melk', sizeText: '1 L' }),
+        aListing({ store: 'vomar', name: 'Campina halfv. melk', sizeText: '1 L' }),
       ],
       'campina melk',
     );
 
-    expect(storesPerProduct(groups)).toEqual([['ah', 'lidl']]);
+    expect(storesPerProduct(groups)).toEqual([['ah', 'vomar']]);
   });
 
   it('does not link a name that differs in more than word order', async () => {
@@ -154,12 +154,12 @@ describe('Matching the same Product across Stores', () => {
     const groups = await productsFor(
       [
         aListing({ store: 'ah', name: 'Campina Langlekker Halfvolle Melk', sizeText: '1 l' }),
-        aListing({ store: 'lidl', name: 'Campina halfv. melk fles langl.', sizeText: '1 l' }),
+        aListing({ store: 'vomar', name: 'Campina halfv. melk fles langl.', sizeText: '1 l' }),
       ],
       'campina',
     );
 
-    expect(storesPerProduct(groups)).toEqual([['ah', 'lidl']]);
+    expect(storesPerProduct(groups)).toEqual([['ah', 'vomar']]);
   });
 
   it('links Listings with the same EAN even when their names differ', async () => {
@@ -245,7 +245,7 @@ describe('Search grouped by Product', () => {
     const groups = await productsFor(
       [
         aListing({ store: 'ah', name: 'Campina Halfvolle melk', sizeText: '1 l', priceCents: 149 }),
-        aListing({ store: 'lidl', name: 'Campina halfv. melk', sizeText: '1 L', priceCents: 139 }),
+        aListing({ store: 'vomar', name: 'Campina halfv. melk', sizeText: '1 L', priceCents: 139 }),
       ],
       'halfvolle',
     );
@@ -254,7 +254,7 @@ describe('Search grouped by Product', () => {
       expect.objectContaining({
         name: 'Campina Halfvolle melk',
         listings: [
-          expect.objectContaining({ store: expect.objectContaining({ code: 'lidl' }), priceCents: 139 }),
+          expect.objectContaining({ store: expect.objectContaining({ code: 'vomar' }), priceCents: 139 }),
           expect.objectContaining({ store: expect.objectContaining({ code: 'ah' }), priceCents: 149 }),
         ],
       }),

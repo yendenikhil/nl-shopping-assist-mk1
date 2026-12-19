@@ -7,9 +7,9 @@
  * (`AH Biologisch …`, `Jumbo's roodmerk …`, `1 de Beste …`). Labels are per Store: `G'woon` at
  * Vomar is own label, but `AH …` sold at Jumbo would not be.
  *
- * Not detectable: own-label Listings with no brand in the name (most of Lidl:
- * `Verse halfvolle melk`, and unbranded fresh produce). The shopper can still put those on
- * the List as Store brand items explicitly.
+ * Not detectable: own-label Listings with no brand in the name (`Verse halfvolle melk`, and
+ * unbranded fresh produce). The shopper can still put those on the List as Store brand items
+ * explicitly.
  */
 import type { StoreCode } from '../../stores.ts';
 
@@ -17,13 +17,6 @@ import type { StoreCode } from '../../stores.ts';
 export const STORE_BRAND_LABELS: Readonly<Record<StoreCode, readonly string[]>> = {
   ah: ['AH'],
   jumbo: ['Jumbo'],
-  lidl: [
-    'Lidl', 'Milbona', 'Pilos', 'Cien', 'W5', 'Solevita', 'Freeway', 'Combino', 'Crownfield',
-    'Chef Select', 'Deluxe', 'Favorina', 'Snack Day', 'Vitasia', 'Italiamo', 'Eridanous',
-    'Bellarom', 'Perlenbacher', 'Lupilu', 'Dulano', 'Golden Seafood', 'Nixe', 'Alesto',
-    'Sondey', 'Tastino', 'Fin Carré', 'Baresa', 'Silvercrest', 'Parkside', 'Livarno', 'Crivit',
-    'Esmara',
-  ],
   dirk: ['Dirk', '1 de Beste', 'Bio+', "G'woon"],
   vomar: ['Vomar', "G'woon"],
 };
