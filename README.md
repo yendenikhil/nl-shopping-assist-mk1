@@ -291,10 +291,10 @@ Known limits:
 
 ## Catalogue refresh
 
-A Store's whole range and current prices, from the Store itself (GLOSSARY, spec #72), each Store on its own: `refreshCatalogue(deps, store)` in `src/features/catalogue/catalogue-refresh.ts`. So far Vomar, Dirk and Jumbo have a `fetchRange`; Jumbo's is its known Listings only (see Jumbo Connector). By hand:
+A Store's whole range and current prices, from the Store itself (GLOSSARY, spec #72), each Store on its own: `refreshCatalogue(deps, store)` in `src/features/catalogue/catalogue-refresh.ts`. AH, Vomar, Dirk and Jumbo have a `fetchRange`; Jumbo's is its known Listings only (see Jumbo Connector). By hand:
 
 ```sh
-npm run refresh:catalogue -- vomar   # or dirk or jumbo; prints "vomar: 6389 Listings, … new, … updated"
+npm run refresh:catalogue -- vomar   # or ah, dirk or jumbo; prints "vomar: 6389 Listings, … new, … updated"
 ```
 
 or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). Nothing runs it on a schedule yet.
@@ -611,7 +611,7 @@ A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<
 4. **`healthCheck()`**: one cheap real request (#25).
 5. **Wire it** into `connectors` in `productionDeps()` (`src/config.ts`). The daily Offer fetch and the Price check then include it with no other change.
 
-A Connector signals failure by throwing (see the price source interface for which error); it never returns partial data to hide one. `PoliteHttp` aborts a request unanswered after 8 s.
+A Connector signals failure by throwing (see the price source interface for which error); it never returns partial data to hide one. `PoliteHttp` aborts a request unanswered after 8 s (30 s at AH, whose category pages are about 3 MB).
 
 ### "Connector broken" status
 
@@ -648,10 +648,17 @@ It runs daily at 07:00 (see Daily jobs). A failed check is not retried (a Store 
 - **Token**: `POST /mobile-auth/v1/auth/token/anonymous` with `{"clientId":"appie-ios"}`, sent with the AH app's headers (`ah-connector.ts`). It is kept in memory and replaced once on a 401 (it lasts about 7 days). Anonymous means national prices and national Bonus only, never personal Bonus.
 - **Listings and Offers**: `GET /mobile-services/product/search/v2/products?ids=…&sortOn=INPUT_PRODUCT_IDS`, 50 ids per request. `storeListingId` is `wi<webshopId>`, as in the Baseline catalogue. AH's Bonus pages list groups without product ids, so `fetchListings()` and `fetchOffers()` without refs return nothing.
 - **Search**: `GET /mobile-services/product/search/v2?query=…`, without sponsored products.
+- **Whole range** (`fetchRange`, #78), in two steps:
+  1. Every page of each of AH's 27 top-level categories (`TOP_CATEGORIES` in `ah-connector.ts`): `GET /mobile-services/product/search/v2?query=&sortOn=RELEVANCE&taxonomyId=<id>&page=<n>&size=1000`. A top-level category gives everything under it, milk and other small sub-categories included. On 19 December 2026: 59 requests and 42,837 rows, which overlap (a product counts once, by `webshopId`). A category without any product fails the refresh.
+  2. Every known AH Listing that no category returned, by id, 50 per request. The categories are incomplete, so only this shows that AH no longer sells a Listing: it answers with a gone status, or leaves the id out.
+
+  About 170 to 200 requests in all. That is an estimate: a whole refresh has not yet been measured against AH.
+- **What the range does not cover.** A *new* product that is in none of the 27 categories is not found (a known one is, by id). AH's API gives no list of categories (the facet of an unfiltered search is cut off), so the top-level ids are written down and a category AH adds goes unnoticed. Seasonal ones such as `Kerst` and `AH Voordeelshop` turn up inside `1057` (Koken, tafelen, vrije tijd), but may not be wholly under it. How many products the categories miss has not been measured.
+- **No longer sold**: `orderAvailabilityStatus` `NO_LONGER_IN_ASSORTMENT` or `NOT_IN_ASSORTMENT`. AH still returns such a product, with a price, in categories and by id; it is never a Listing, so neither a refresh nor a Price check counts it as seen.
 - **Health check**: a new token, then product 3834; ok if it has a `priceBeforeBonus`.
-- **Prices**: the Listing's price is `priceBeforeBonus` (the shelf price, always present). `currentPrice` is set only when a Bonus changes the single-item price, and is **null for multi-buy Bonuses** (1+1, 2e halve prijs, 2 voor €X), which is why the Effective price is computed. The Unit price comes from `salesUnitSize`, as for every Store, not from `unitPriceDescription`, which is null on some Bonuses.
+- **Prices**: the Listing's price is `priceBeforeBonus` (the shelf price). A few products come without it (seen on announced Bonus products in category pages); they are left out rather than given a wrong price, so they are not offered until AH gives the price again. `currentPrice` is set only when a Bonus changes the single-item price, and is **null for multi-buy Bonuses** (1+1, 2e halve prijs, 2 voor €X), which is why the Effective price is computed. The Unit price comes from `salesUnitSize`, as for every Store, not from `unitPriceDescription`, which is null on some Bonuses.
 - **Mechanism**: read from `discountLabels[].code`, not from the `bonusMechanism` text, whose casing and wording vary: `DISCOUNT_X_PLUS_Y_FREE` (`count`, `freeCount`), `DISCOUNT_ONE_HALF_PRICE` (`count`), `DISCOUNT_X_FOR_Y` (`count`, `price`), `DISCOUNT_FIXED_PRICE` (`price`), `DISCOUNT_PERCENTAGE` and `DISCOUNT_AMOUNT` (`currentPrice`, or computed), `DISCOUNT_BONUS` (`currentPrice`). Only `promotionType: NATIONAL` counts. Online-only bundles (`DISCOUNT_BUNDLE`, `AHONLINE`), permanent "volume voordeel" multipacks (`DISCOUNT_BUNDLE_BULK`, until 2999-12-31) and `Feestfavoriet` are not Offers. Every AH Offer is tagged `bonuskaart`.
-- Recordings: `test/recordings/ah-*.json` (week 50, 2026). `ah-search-n-voor-x.json` includes sponsored products.
+- Recordings: `test/recordings/ah-*.json` (week 50, 2026). `ah-search-n-voor-x.json` includes sponsored products. From 19 December 2026: `ah-category-6401-page0.json` and `page1.json` (a category of two pages, trimmed to three products each), `ah-products-by-ids-assortment.json` (one product sold, two gone) and `ah-blocked-403.html` (AH's block page).
 
 ### Vomar Connector
 
