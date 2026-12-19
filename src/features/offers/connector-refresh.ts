@@ -12,10 +12,8 @@
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import type { Connector, ListingRef } from '../../price-sources/price-source.ts';
-import { upsertListing } from '../catalogue/listings.ts';
-import { recordPricePoint } from '../catalogue/price-history.ts';
+import { keepStoreAnswer } from '../catalogue/store-answer.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
-import { attachFolderOffers } from './offer-folder.ts';
 import { replaceOffers } from './offers.ts';
 
 export interface RefreshResult {
@@ -61,11 +59,7 @@ export async function refreshFromConnector(
       if (!answer) break;
       const seenAt = clock.now();
       transaction(db, () => {
-        for (const listing of answer.listings) {
-          upsertListing(db, listing, seenAt, { live: true });
-          recordPricePoint(db, listing, seenAt);
-        }
-        attachFolderOffers(db);
+        keepStoreAnswer(db, answer.listings, seenAt, { live: true });
         result.listings += answer.listings.length;
         result.offers += replaceOffers(db, batch, answer.offers, seenAt);
       });

@@ -6,11 +6,9 @@
 import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { type Connector, type SourceListing, StoreBlockedError } from '../../price-sources/price-source.ts';
-import { findListingById, findListingIdByStoreId, upsertListing } from '../catalogue/listings.ts';
-import { recordPricePoint } from '../catalogue/price-history.ts';
+import { findListingById } from '../catalogue/listings.ts';
+import { keepStoreAnswer } from '../catalogue/store-answer.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
-import { matchUnmatchedListings } from '../matching/products.ts';
-import { attachFolderOffers } from '../offers/offer-folder.ts';
 import { autocomplete, type Candidate, candidatesBeyond } from './autocomplete.ts';
 
 /** Shorter search text than this is not worth asking Jumbo about. */
@@ -72,21 +70,6 @@ export function jumboSearch({ db, clock, priceSources }: AppDeps): (query: strin
 
 /** Stores Jumbo's answer; returns the Listings' ids, those new to the catalogue first. */
 function keep(db: Database, listings: readonly SourceListing[], seenAt: Date): number[] {
-  return transaction(db, () => {
-    const created: number[] = [];
-    const updated: number[] = [];
-    for (const listing of listings) {
-      const known = findListingIdByStoreId(db, listing.store, listing.storeListingId);
-      upsertListing(db, listing, seenAt, { live: true });
-      recordPricePoint(db, listing, seenAt);
-      if (known === undefined) created.push(findListingIdByStoreId(db, listing.store, listing.storeListingId)!);
-      else updated.push(known);
-    }
-    // Matching reads the whole catalogue: only a new Listing needs it.
-    if (created.length > 0) {
-      matchUnmatchedListings(db, seenAt);
-      attachFolderOffers(db);
-    }
-    return [...created, ...updated];
-  });
+  const { created, updated } = transaction(db, () => keepStoreAnswer(db, listings, seenAt, { live: true }));
+  return [...created, ...updated];
 }

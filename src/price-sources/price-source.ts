@@ -109,6 +109,11 @@ export interface Connector extends PriceSource {
    */
   readonly batchSize: number;
   /**
+   * The Store's range may not be crawled (Jumbo, ADR-0006): `fetchRange` only re-prices the known
+   * Listings, so there is nothing to refresh until the Catalogue has some.
+   */
+  readonly knownListingsOnly?: boolean;
+  /**
    * The Store's whole Offer folder (this week's, and the next week's if published), national
    * Offers only. Absent on a Connector that cannot read one. Rejects when the Store cannot be
    * read, so the caller keeps the last folder.

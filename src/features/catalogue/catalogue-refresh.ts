@@ -13,10 +13,8 @@ import {
 } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
-import { matchUnmatchedListings } from '../matching/products.ts';
-import { attachFolderOffers } from '../offers/offer-folder.ts';
-import { countListings, listingRefsOfStore, markSoldWithoutPrice, upsertListing } from './listings.ts';
-import { forgetFrozenPriceHistory, recordPricePoint } from './price-history.ts';
+import { listingRefsOfStore, markSoldWithoutPrice } from './listings.ts';
+import { forgetFrozenPriceHistory } from './price-history.ts';
 import { lockStoreRefresh } from './refresh-lock.ts';
 import {
   attemptMark,
@@ -29,15 +27,10 @@ import {
   type StoreRefreshStatus,
   succeededBy,
 } from './refresh-log.ts';
+import { keepStoreAnswer } from './store-answer.ts';
 
 /** An answer with fewer than this share of the last successful refresh's Listings is refused. */
 const MIN_SHARE_OF_LAST = 0.8;
-
-/**
- * The Stores whose range may not be crawled: their refresh only re-prices the Listings the
- * Catalogue has, so there is nothing to refresh until it has some.
- */
-const KNOWN_LISTINGS_ONLY: readonly StoreCode[] = ['jumbo'];
 
 export interface RefreshedCatalogue {
   store: StoreCode;
@@ -63,7 +56,7 @@ export class NotRefreshableError extends Error {}
 /** Another run is refreshing this Store: the Store is not asked a second time meanwhile. */
 export class RefreshRunningError extends NotRefreshableError {}
 
-const nothingToRefresh = (store: StoreCode, known: number): boolean => KNOWN_LISTINGS_ONLY.includes(store) && known === 0;
+const nothingToRefresh = (connector: Connector, known: number): boolean => connector.knownListingsOnly === true && known === 0;
 
 type RefreshDeps = Pick<AppDeps, 'db' | 'clock' | 'priceSources'>;
 type RangeConnector = Connector & Required<Pick<Connector, 'fetchRange'>>;
@@ -83,7 +76,7 @@ export async function refreshCatalogue(deps: RefreshDeps, store: string): Promis
 /** The refresh itself, for a caller that holds the Store's lock. */
 async function refreshLocked({ db, clock }: RefreshDeps, connector: RangeConnector): Promise<RefreshedCatalogue> {
   const known = listingRefsOfStore(db, connector.store);
-  if (nothingToRefresh(connector.store, known.length)) {
+  if (nothingToRefresh(connector, known.length)) {
     throw new NotRefreshableError(`No Listings of "${connector.store}" to re-price yet`);
   }
 
@@ -197,9 +190,10 @@ export function refreshableStores({ db, priceSources }: Pick<AppDeps, 'db' | 'pr
   lastAttempt: StoreRefreshStatus['lastAttempt'];
 }> {
   const statuses = refreshStatuses(db);
-  return priceSources.connectors.flatMap(({ store, fetchRange }) => {
+  return priceSources.connectors.flatMap((connector) => {
+    const { store, fetchRange } = connector;
     const known = listingRefsOfStore(db, store).length;
-    if (!fetchRange || nothingToRefresh(store, known) || isBeingRefreshed(db, store)) return [];
+    if (!fetchRange || nothingToRefresh(connector, known) || isBeingRefreshed(db, store)) return [];
     const lastAttempt = statuses.find((status) => status.store === store)?.lastAttempt ?? null;
     return [{ store, empty: known === 0, lastAttempt }];
   });
@@ -239,16 +233,8 @@ function write(
 ): RefreshedCatalogue {
   return transaction(db, () => {
     forgetFrozenPriceHistory(db, store);
-    const before = countListings(db);
-    for (const listing of listings) {
-      upsertListing(db, listing, seenAt);
-      recordPricePoint(db, listing, seenAt);
-    }
-    const created = countListings(db) - before;
+    const created = keepStoreAnswer(db, listings, seenAt, { rematch: true }).created.length;
     for (const storeListingId of unpriced) markSoldWithoutPrice(db, { store, storeListingId }, seenAt);
-    matchUnmatchedListings(db, seenAt);
-    // Offer folders (#58): an Offer stored for a product the catalogue lacked attaches to its new Listing.
-    attachFolderOffers(db);
     recordRefreshSuccess(db, store, seenAt, listings.length);
     return { store, listings: listings.length, created, updated: listings.length - created };
   });

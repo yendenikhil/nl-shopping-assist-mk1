@@ -131,10 +131,6 @@ export function listingRefsOfStore(db: Database, store: StoreCode): ListingRef[]
   return rows.map((row) => ({ store, storeListingId: row.store_listing_id }));
 }
 
-export function countListings(db: Database): number {
-  return Number(db.prepare('SELECT COUNT(*) AS n FROM listings').get()?.n);
-}
-
 /**
  * Keeps a query to the Listings of today's Stores. A Lidl Listing a Trip or an Item still refers to
  * stays in the table: it is read by id only.

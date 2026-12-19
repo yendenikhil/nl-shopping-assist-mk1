@@ -62,6 +62,7 @@ export class JumboConnector implements Connector {
   readonly name = 'jumbo-connector';
   readonly store = 'jumbo' as const;
   readonly batchSize = BATCH_SIZE;
+  readonly knownListingsOnly = true;
   private readonly http: PoliteHttp;
   /** The last products response, kept for the `fetchOffers` call that follows `fetchListings`. */
   private lastFetch: { key: string; parsed: JumboParsed } | undefined;
