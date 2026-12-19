@@ -102,12 +102,12 @@ The scheduler checks once a minute and runs each due job as its own process, one
 
 On **Friday at 03:00** each Store is refreshed from the Store itself, one after another (see Catalogue refresh), so prices are fresh for the weekend.
 
-- **Machine off.** A run that did not begin between 03:00 and 04:00 was missed. It is made at the next 03:00, whatever the day, never when the machine comes back. The run after it is on Friday again.
+- **Machine off.** A run that did not begin between 03:00 and 04:00 was missed. It is made at the next 03:00, whatever the day, never when the machine comes back. The run after it is on Friday again. A run that did begin goes on to every Store, however long the ones before take.
 - **A network failure** is tried again 20 minutes later, at most 3 times that night (until 06:00), for that Store only. After that it waits for the next Friday.
 - **A block**, or any other failure (a refused answer, say), is not retried before the next Friday.
 - **A Store with no Listings** (a new install) is filled at once, whatever the time, with the same 3 retries after a network failure. Jumbo is left out until the Catalogue has Jumbo Listings, as its refresh only re-prices those. So a new install fills itself from the Stores, except Jumbo, which starts empty.
 - **One Store failing** does not stop the Stores after it.
-- **A restart** neither repeats nor loses a run: what each refresh brought is in the database, and `scheduler.json` holds when each was started. A run cut off midway has written nothing; it is started again 20 minutes later if it is still before 04:00, otherwise at the next 03:00. No Store is started more than 4 times a day.
+- **A restart** neither repeats nor loses a run: what each refresh brought is in the database, and `scheduler.json` holds when each was started. A refresh cut off midway has written nothing; it is started again 20 minutes later if it is still before 04:00, otherwise at the next 03:00, as are the Stores the run had not come to. No Store is started more than 4 times a day.
 - **A Store being refreshed** by an update or by hand is left alone until that run is done.
 
 ## Stack

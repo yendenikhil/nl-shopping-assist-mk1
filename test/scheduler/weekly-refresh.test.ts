@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../src/clock.ts';
 import { type JobRuns, recordRun } from '../../src/scheduler/daily-jobs.ts';
-import { refreshesDue, refreshRunName, type StoreRefreshState } from '../../src/scheduler/weekly-refresh.ts';
+import { refreshesDue, refreshRunName, runDueRefreshes, type StoreRefreshState } from '../../src/scheduler/weekly-refresh.ts';
 
 // The weekly Catalogue refresh (#76): Friday 03:00 Amsterdam time. Times here are written with
 // Amsterdam's offset; 2026-12-11 is a Friday in winter time (UTC+1).
@@ -152,5 +153,39 @@ describe('Weekly Catalogue refresh', () => {
     const stores = (['ah', 'jumbo', 'dirk'] as const).map((store) => vomar({ store }));
 
     expect(refreshesDue(stores, {}, new Date('2026-12-11T03:00:00+01:00'))).toEqual(['ah', 'jumbo', 'dirk']);
+  });
+});
+
+describe('A run of the weekly Catalogue refresh', () => {
+  /** The four Stores, one after another from Friday 03:00, each refresh taking 40 minutes. */
+  async function aRun(meanwhile: (states: StoreRefreshState[]) => void = () => {}) {
+    const clock = new FakeClock('2026-12-11T03:00:00+01:00');
+    const states = (['ah', 'jumbo', 'dirk', 'vomar'] as const).map((store) => vomar({ store }));
+    const refreshed: string[] = [];
+    let runs: JobRuns = {};
+    await runDueRefreshes(
+      (at) => refreshesDue(states, runs, at),
+      clock.now(),
+      async (store) => {
+        refreshed.push(store);
+        runs = recordRun(runs, refreshRunName(store), clock.now(), true);
+        states.find((state) => state.store === store)!.lastAttempt = { at: clock.now().toISOString(), kind: null };
+        clock.set(new Date(clock.now().getTime() + 40 * 60 * 1000));
+        meanwhile(states);
+      },
+    );
+    return refreshed;
+  }
+
+  it('reaches every Store when it began in time, however long the ones before take', async () => {
+    expect(await aRun()).toEqual(['ah', 'jumbo', 'dirk', 'vomar']);
+  });
+
+  it('leaves out a Store that was refreshed by hand meanwhile', async () => {
+    const byHand = (states: StoreRefreshState[]) => {
+      states[2]!.lastAttempt = { at: '2026-12-11T03:30:00+01:00', kind: null };
+    };
+
+    expect(await aRun(byHand)).toEqual(['ah', 'jumbo', 'vomar']);
   });
 });

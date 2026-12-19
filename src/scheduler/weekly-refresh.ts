@@ -20,7 +20,7 @@ export interface StoreRefreshState {
 
 export const REFRESH_WEEKDAY = 5; // Friday, as Date.getUTCDay counts.
 export const REFRESH_AT = '03:00';
-/** A run not begun by now has been missed, and waits for the next night. */
+/** A run not begun by now has been missed, and waits for the next night; one begun goes on. */
 const START_BEFORE = '04:00';
 /** Retries end here: after it the day has begun. */
 const NIGHT_ENDS = '06:00';
@@ -54,6 +54,21 @@ const isNight = (at: Date): boolean => {
 /** The Stores to refresh at `now`, in the order given. */
 export function refreshesDue(stores: readonly StoreRefreshState[], runs: JobRuns, now: Date): StoreCode[] {
   return stores.filter((store) => isDue(store, runs[refreshRunName(store.store)], now)).map(({ store }) => store);
+}
+
+/**
+ * One run: refreshes the Stores due when it begins, one after another. Before each turn it asks
+ * again whether that Store is still due (another run may have refreshed it meanwhile), but as of
+ * when the run began, so a run begun in time reaches every Store however long those before take.
+ */
+export async function runDueRefreshes(
+  dueAt: (at: Date) => StoreCode[],
+  began: Date,
+  refresh: (store: StoreCode) => Promise<void>,
+): Promise<void> {
+  for (const store of dueAt(began)) {
+    if (dueAt(began).includes(store)) await refresh(store);
+  }
 }
 
 function isDue({ empty, lastAttempt }: StoreRefreshState, run: JobRuns[string] | undefined, now: Date): boolean {
