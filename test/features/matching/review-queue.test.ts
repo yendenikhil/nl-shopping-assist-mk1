@@ -61,7 +61,7 @@ describe('Match review queue', () => {
     api.baseline.listings = [
       { ...pindakaas350, priceCents: pindakaas350.priceCents + 10 },
       { ...pindakaas650, name: 'Calvé Pindakaas original' },
-      aListing({ store: 'lidl', storeListingId: 'l-650', name: 'Calvé Pindakaas', sizeText: '650 g' }),
+      aListing({ store: 'vomar', storeListingId: 'l-650', name: 'Calvé Pindakaas', sizeText: '650 g' }),
     ];
     await api.post('/api/catalogue/import');
 

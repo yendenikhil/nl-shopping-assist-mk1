@@ -6,7 +6,7 @@ const catalogue = [
   aListing({ store: 'ah', name: 'AH Biologisch Halfvolle melk', priceCents: 135, sizeText: '1 l' }),
   aListing({ store: 'jumbo', name: "Jumbo's roodmerk filterkoffie 500 g", priceCents: 529 }),
   aListing({ store: 'dirk', name: '1 de Beste Halfvolle melk', priceCents: 99, sizeText: '1 l' }),
-  aListing({ store: 'lidl', name: 'Verse halfvolle melk', priceCents: 109, sizeText: '1 l' }),
+  aListing({ store: 'dirk', name: 'Verse halfvolle melk', priceCents: 109, sizeText: '1 l' }),
   aListing({ store: 'ah', name: 'Campina Halfvolle melk', priceCents: 149, sizeText: '1 l' }),
 ];
 
@@ -58,13 +58,13 @@ describe('Store brand items', () => {
     expect(added.body.kind).toBe('product');
   });
 
-  it("lets the shopper mark an own label with no brand in its name (Lidl's) as a Store brand item", async () => {
+  it("lets the shopper mark an own label with no brand in its name as a Store brand item", async () => {
     const api = await aShopper();
     const listingId = await pickFromSearch(api, 'verse halfvolle');
 
     const added = await api.post('/api/list/items', { listingId, kind: 'store_brand' });
     expect(added.status).toBe(201);
-    expect(added.body).toEqual(expect.objectContaining({ kind: 'store_brand', store: { code: 'lidl', name: 'Lidl' } }));
+    expect(added.body).toEqual(expect.objectContaining({ kind: 'store_brand', store: { code: 'dirk', name: 'Dirk' } }));
   });
 
   it('raises the quantity when the same Store brand item is added again', async () => {

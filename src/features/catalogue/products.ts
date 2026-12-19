@@ -4,6 +4,7 @@
  * was picked as; its Product is that Listing's `productId`.
  */
 import type { Database } from '../../db/database.ts';
+import { isStoreCode } from '../../stores.ts';
 import { latestBaselineImportAt } from './baseline-import.ts';
 import {
   findHandEnteredListingsOfProducts,
@@ -30,6 +31,8 @@ export function productListings(db: Database, listingId: number): Listing[] {
  * stays true for it. A hand-entered price counts as sold until the shopper replaces it.
  */
 export function isSoldNow(db: Database, listing: Listing): boolean {
+  // Lidl left the app: a Listing kept for a past Trip or a List Item is never sold.
+  if (!isStoreCode(listing.store.code)) return false;
   // A hand-entered price is never in an import; it goes stale instead (#21).
   if (listing.handEntered) return true;
   const latestImport = latestBaselineImportAt(db);

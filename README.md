@@ -18,7 +18,7 @@ The catalogue starts empty. Fill it once:
 
 ```sh
 npm run import:baseline                                                  # live Checkjebon dataset (~10 MB)
-npm run import:baseline -- --recording test/recordings/checkjebon-sample.json   # offline, 184 Listings
+npm run import:baseline -- --recording test/recordings/checkjebon-sample.json   # offline, 144 Listings
 ```
 
 Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can connect), `DATABASE_PATH` (`data/shopping.db`, git-ignored).
@@ -87,7 +87,7 @@ src/
   config.ts                 env settings + productionDeps()
   deps.ts                   AppDeps: { db, clock, priceSources, priceCheckTimeoutMs?, sleep? } (the last two only let tests shorten waits)
   clock.ts                  Clock interface, systemClock, FakeClock
-  stores.ts                 the Store codes in scope
+  stores.ts                 the Store codes in scope, and the order Stores are shown in
   db/                       openDatabase(), transaction(), migration runner
   price-sources/
     price-source.ts         THE price source interface, the Offer model, Connector, PriceSources
@@ -96,7 +96,6 @@ src/
     ah/                     AH Connector: ah-parser.ts (pure) + ah-connector.ts (HTTP)
     dirk/                   Dirk Connector: dirk-parser.ts (pure) + dirk-connector.ts (HTTP)
     jumbo/                  Jumbo Connector: jumbo-parser.ts (pure) + jumbo-connector.ts (HTTP)
-    lidl/                   Lidl Connector: lidl-parser.ts (pure) + lidl-connector.ts (HTTP)
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
@@ -143,7 +142,7 @@ These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g
 
 The app receives its sources as `deps.priceSources`: `{ baseline, connectors }` (`PriceSources` in the same file). A `Connector` is a `PriceSource` with a `store`; add yours to `connectors` in `productionDeps()` (`src/config.ts`). Nothing outside `src/price-sources/` and `src/config.ts` imports a concrete source. Prices are integer euro cents throughout. Offers and Connectors: see the Offers and Connectors sections.
 
-`CheckjebonPriceSource` (`src/price-sources/checkjebon/`) is the Baseline catalogue. `parseCheckjebonDataset` turns the raw `supermarkets.json` into `SourceListing`s. It derives a stable `storeListingId` per Store: AH `wi…`, Jumbo SKU+suffix, Vomar's trailing number, and the whole value for Dirk and Lidl. Listings are unique on `(store, storeListingId)`.
+`CheckjebonPriceSource` (`src/price-sources/checkjebon/`) is the Baseline catalogue. `parseCheckjebonDataset` turns the raw `supermarkets.json` into `SourceListing`s. It derives a stable `storeListingId` per Store: AH `wi…`, Jumbo SKU+suffix, Vomar's trailing number, and the whole value for Dirk. A Store the app does not cover, Lidl included, is skipped. Listings are unique on `(store, storeListingId)`.
 
 ## The clock
 
@@ -188,7 +187,7 @@ it('updates a Listing with the next day\'s price', async () => {
 
 `GET /api/search?q=…` searches the names of every Store's Listings, which covers brands because the brand starts the name. Matching ignores case, accents and punctuation (`calve` finds `Calvé`, `coca-cola` finds `Coca cola`). Every query word must match a word in the name: exactly, as the start of a word, inside a word, or with one typo (two for words of 8 or more letters; not within the first three letters). Results are ranked by match quality, then shorter name, then price, and capped at 50.
 
-The response is `{ results, products }`. `results` is the ranked Listings. `products` groups the same Listings by Product, in the order each Product first ranks: `[{ productId, name, listings }]`. Each group holds **all** of that Product's Listings, cheapest first, including Listings at other Stores whose names did not match the query (Lidl's `Campina halfv. melk` appears when you search `halfvolle`). A Store brand Listing is a group of its own with `productId: null`. The search page shows these groups.
+The response is `{ results, products }`. `results` is the ranked Listings. `products` groups the same Listings by Product, in the order each Product first ranks: `[{ productId, name, listings }]`. Each group holds **all** of that Product's Listings, cheapest first, including Listings at other Stores whose names did not match the query (Vomar's `Campina halfv. melk` appears when you search `halfvolle`). A Store brand Listing is a group of its own with `productId: null`. The search page shows these groups.
 
 **Live or catalogue price (#41).** Each Listing carries `liveAt`: when a Store's Connector fetched its current price, or null for a Baseline catalogue price. The search page shows "live 12:59" or "catalogue 09:27" under the price. Validation only refreshes the List's Products, so other results stay at the catalogue price until "Check live prices" calls `POST /api/listings/refresh { listingIds }` (1–50 ids; returns `{ listings }`; best effort like Validation). A Baseline import does not overwrite a price fetched live in the last 24 h (`LIVE_PRICE_KEPT_MS`, `listings.live_at`); after that the catalogue price wins again and `liveAt` is null.
 
@@ -277,11 +276,11 @@ The ADR-0002 rule is not part of any Matcher. It is `isAutoLink(verdict)`: `scor
 - It takes the first word as the brand.
 - It extracts attributes: bio, gezouten / ongezouten / licht gezouten, vol / halfvol / mager, any `N%` (fat %), light, zero, suikervrij, minder zout / suiker, lactose-, gluten- and cafeïnevrij, plat / bruisend, zonder fluoride.
 
-The score is 0.25 × same brand, plus 0.5 × name-word similarity, plus 0.25 × identical Pack size. Name-word similarity is Dice over words. A one-letter typo, or a truncated **last** word (Lidl), counts as nearly equal. When both names have words the other lacks (`latte caramel` / `latte macchiato`), the similarity is multiplied by 0.8. Extend the attribute and abbreviation tables when real names need them.
+The score is 0.25 × same brand, plus 0.5 × name-word similarity, plus 0.25 × identical Pack size. Name-word similarity is Dice over words. A one-letter typo, or a truncated **last** word, counts as nearly equal. When both names have words the other lacks (`latte caramel` / `latte macchiato`), the similarity is multiplied by 0.8. Extend the attribute and abbreviation tables when real names need them.
 
 Known limits:
-- Lidl own labels with no brand in the name cannot be recognised, so they are matched like branded goods. They seldom pass, because their first word is not a brand.
-- A name with a word the other lacks, on either side (`Optimel Griekse Yoghurt Vanille` / `… Vanille Stevia`, `Coca-Cola Zero` / `… Zero Cherry`), is never auto-linked: it goes to review with a `words` difference. Filler words, sizes and a truncated last word do not count. On the 184-Listing sample this changes nothing (10 auto, 27 pending before and after).
+- Own labels with no brand in the name cannot be recognised, so they are matched like branded goods. They seldom pass, because their first word is not a brand.
+- A name with a word the other lacks, on either side (`Optimel Griekse Yoghurt Vanille` / `… Vanille Stevia`, `Coca-Cola Zero` / `… Zero Cherry`), is never auto-linked: it goes to review with a `words` difference. Filler words, sizes and a truncated last word do not count.
 - Jumbo names like `… 1L Pak` with an empty size string have no Pack size, so they are never auto-linked.
 
 ## Baseline catalogue import
@@ -305,13 +304,17 @@ The Checkjebon file carries no date of its own, so two checks tell whether the c
 
 `GET /api/catalogue/status`: `{ importedAt, fileChangedAt, stale, frozenStores: [{ store, unchangedSince }] }`, with Stores unchanged for 7 days or more. Every page warns about both (`public/banner.js`).
 
+## Lidl
+
+Lidl is no longer a Store (#74): it does not publish enough of its range. There is no Connector, the catalogue import skips its part of the dataset, and nothing is fetched from it. The migration `202612191939_remove-lidl.sql` deletes its Listings, Offers, Matches and Price history, except what a Trip refers to, so a past Trip reads as before. A List Item whose only Listing was at Lidl keeps it, so it loads and can be removed. Such a kept Listing stays in `listings` with its row in `stores`: it is read by id only, and is never searched, compared, matched or refreshed (`STORE_CODES` in `src/stores.ts` does not have it).
+
 ## Store brands
 
 A Store brand Listing is a Store's own label (GLOSSARY: Store brand item). It is pinned to its Store, never compared and never matched. Ask `isStoreBrand(store, name)` in `src/features/catalogue/store-brand.ts`; do not re-derive it.
 
-- It is true when the name starts with one of that Store's labels in `STORE_BRAND_LABELS`, as a whole word or phrase, ignoring case: AH `AH …` (covers `AH Biologisch`, `AH Terra`, `AH Excellent`), Jumbo `Jumbo …` / `Jumbo's …`, Dirk `1 de Beste`, `Bio+`, `G'woon`, Vomar `Vomar`, `G'woon`, and Lidl's labels (`Milbona`, `Pilos`, `Cien`, …).
+- It is true when the name starts with one of that Store's labels in `STORE_BRAND_LABELS`, as a whole word or phrase, ignoring case: AH `AH …` (covers `AH Biologisch`, `AH Terra`, `AH Excellent`), Jumbo `Jumbo …` / `Jumbo's …`, Dirk `1 de Beste`, `Bio+`, `G'woon`, Vomar `Vomar`, `G'woon`.
 - Labels are per Store: `AH …` sold at Jumbo would not count. Add labels to the list as they turn up.
-- It cannot see own labels with no brand in the name (most of Lidl: `Verse halfvolle melk`). The shopper marks those by hand when adding them to the List (`kind: 'store_brand'`), so for an Item, `kind` is the source of truth, not `isStoreBrand`.
+- It cannot see own labels with no brand in the name (`Verse halfvolle melk`). The shopper marks those by hand when adding them to the List (`kind: 'store_brand'`), so for an Item, `kind` is the source of truth, not `isStoreBrand`.
 - The Matcher must skip every Listing for which `isStoreBrand` is true.
 
 ## Running List
@@ -480,7 +483,7 @@ Page: `public/settings.html` (the Settings tab). Code: `src/features/settings/`.
 | request | does |
 |---|---|
 | `GET /api/settings` | every setting's current value, defaults included: `{ moveThresholdCents: 50, storeCap: 3, homeBranches: {}, ntfyServerUrl: '', ntfyTopic: '' }` |
-| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–5 (default 3), `homeBranches` see below, `ntfyServerUrl` and `ntfyTopic` see Watches and alerts (ntfy push) |
+| `PATCH /api/settings` `{ <setting>: value, ... }` | changes the named settings, keeps the rest, returns all of them. All or nothing: 400 for an unknown setting, an invalid value or an empty body. `moveThresholdCents` is a whole number 0–10000, `storeCap` 1–4 (default 3), `homeBranches` see below, `ntfyServerUrl` and `ntfyTopic` see Watches and alerts (ntfy push) |
 
 `homeBranches` holds the Home branch per Store as free text, e.g. `{ "dirk": "3026 Amsterdam Sierplein" }` (Store codes as keys, at most 100 characters each). A change replaces the whole map, and a blank entry clears that Store. **It is for display only: no price depends on it** (AH prices are national; Dirk prices are not branch-specific, see Dirk Connector).
 
@@ -500,7 +503,7 @@ Every page's nav shows the List's size, the open Trip's state (draft / shopping)
 
 ### Price check
 
-`checkPrices` (`src/features/trips/price-check.ts`) runs before Validation plans the Trip, and on the Trip's Price check: every Connector at once calls `refreshFromConnector` with the Listings of the Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with; no hand-entered prices). Each Connector is asked in batches of its declared `batchSize` (AH 50, Dirk 50, Jumbo 20, Lidl `Infinity`: one page), in the order the refs are given (each Item's own Listings Item by Item, then the other Pack sizes, which only Upsize suggestions use: `listingRefsOf`), and each batch is written in its own transaction as it arrives. Each Store has a time budget, measured on the injected clock: 10 s for Validation and the Trip (`validationBudget`; `deps.priceCheckTimeoutMs` in tests), and `listPriceCheckBudget` for the List's Price check (10 s plus 1.5 s for each batch after the first, at most 30 s). When it runs out, the batches written stay and the rest keep their last known prices; a late answer is dropped. A Store is marked "Connector broken" (see Connectors) only on an outright failure: an error, a block, or not one batch answered in time. `checkPrices` returns `{ store, checked, unchecked }` for each Store. Validation carries on with the last known prices and never fails because of a Store.
+`checkPrices` (`src/features/trips/price-check.ts`) runs before Validation plans the Trip, and on the Trip's Price check: every Connector at once calls `refreshFromConnector` with the Listings of the Items (chosen and fallback Products, and the other Pack sizes of the good that Upsize suggestions compare with; no hand-entered prices). Each Connector is asked in batches of its declared `batchSize` (AH 50, Dirk 50, Jumbo 20), in the order the refs are given (each Item's own Listings Item by Item, then the other Pack sizes, which only Upsize suggestions use: `listingRefsOf`), and each batch is written in its own transaction as it arrives. Each Store has a time budget, measured on the injected clock: 10 s for Validation and the Trip (`validationBudget`; `deps.priceCheckTimeoutMs` in tests), and `listPriceCheckBudget` for the List's Price check (10 s plus 1.5 s for each batch after the first, at most 30 s). When it runs out, the batches written stay and the rest keep their last known prices; a late answer is dropped. A Store is marked "Connector broken" (see Connectors) only on an outright failure: an error, a block, or not one batch answered in time. `checkPrices` returns `{ store, checked, unchecked }` for each Store. Validation carries on with the last known prices and never fails because of a Store.
 
 ### Check prices on the List
 
@@ -520,7 +523,7 @@ A Connector returns `SourceOffer`s (`src/price-sources/price-source.ts`):
 | `mechanism` | one of four kinds, below |
 | `description` | the Store's own short text, shown as is: `1+1 gratis`, `2e halve prijs`, `2 voor 3.79` |
 | `validFrom`, `validUntil` | first and last day, `YYYY-MM-DD` in Europe/Amsterdam, both inclusive |
-| `loyaltyCard` | `'bonuskaart'`, `'lidl_plus'` or `null`. The household carries both, so tagged Offers count |
+| `loyaltyCard` | `'bonuskaart'` or `null`. The household carries the card, so tagged Offers count |
 
 | `mechanism.kind` | fields | covers |
 |---|---|---|
@@ -595,11 +598,11 @@ After the daily Offer fetch, Products of List Items on Offer are pushed through 
 
 ## Connectors
 
-A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<store>/`. #26 Jumbo, #27 Dirk and #28 Lidl follow the AH Connector:
+A Connector (ADR-0001) is a `PriceSource` for one Store, in `src/price-sources/<store>/`. #26 Jumbo and #27 Dirk follow the AH Connector:
 
-1. **`<store>-parser.ts`, pure.** Raw response text in, `{ listings: SourceListing[], offers: SourceOffer[] }` out. Map the Store's promotions onto the four mechanisms here, and nowhere else. One exception: a folder text that needs the shelf price (Jumbo's "25% korting", which comes with no price) is stored with no mechanism, and `runningOffers` prices it from the Listing (see Offer folders). Use the Store's structured fields where it has them, not display text. Use the same `storeListingId` the Baseline catalogue derives for that Store (see the price source interface), so the Connector updates the Listing already there instead of adding a second one. If the Store describes goods less precisely than the catalogue, set `keepsCatalogueDetails`. Tested on recordings (Seam 2), including one with an Offer.
+1. **`<store>-parser.ts`, pure.** Raw response text in, `{ listings: SourceListing[], offers: SourceOffer[] }` out. Map the Store's promotions onto the four mechanisms here, and nowhere else. One exception: a folder text that needs the shelf price (Jumbo's "25% korting", which comes with no price) is stored with no mechanism, and `runningOffers` prices it from the Listing (see Offer folders). Use the Store's structured fields where it has them, not display text. Use the same `storeListingId` the Baseline catalogue derives for that Store (see the price source interface), so the Connector updates the Listing already there instead of adding a second one. Tested on recordings (Seam 2), including one with an Offer.
 2. **`<store>-connector.ts`, HTTP.** `class XConnector implements Connector`, with `store` and `batchSize` (how many Listings one Price check batch asks about; the Seam 2 test checks it fetches exactly those refs). Every request goes through one `PoliteHttp` per Connector, passed in through the constructor (default `new PoliteHttp()`). It sends one request at a time, at least 1 s apart, over a plain connection: no proxies, nothing that gets around bot protection. The one exception is Jumbo, which sends the website's own client headers and nothing else (ADR-0005). Tested with a fake `fetch` answering recordings.
-3. **`fetchListings(refs)` then `fetchOffers(refs)`** are called back to back for the same refs by `refreshFromConnector`. If one response carries both (as at AH; likely at Dirk, Jumbo and Lidl too), keep it in `fetchListings` and use it up in the next `fetchOffers` for the same refs, so a refresh costs one request per batch. Ignore refs of other Stores and ids that aren't yours. Return only what was asked for.
+3. **`fetchListings(refs)` then `fetchOffers(refs)`** are called back to back for the same refs by `refreshFromConnector`. If one response carries both (as at AH; likely at Dirk and Jumbo too), keep it in `fetchListings` and use it up in the next `fetchOffers` for the same refs, so a refresh costs one request per batch. Ignore refs of other Stores and ids that aren't yours. Return only what was asked for.
 4. **`healthCheck()`**: one cheap real request (#25).
 5. **Wire it** into `connectors` in `productionDeps()` (`src/config.ts`). The daily Offer fetch and the Price check then include it with no other change.
 
@@ -674,25 +677,11 @@ It runs daily at 07:00 (see Daily jobs). A failed check is not retried (a Store 
 - **Offer folder (#59).** `fetchOfferFolder()` is one request to the query the aanbiedingen page (`www.jumbo.com/aanbiedingen/nu`) is built from: `promotions { id title tags { text } group hidden active start { iso } end { iso } url products { sku title link } }`, 1.2 MB, with the headers of ADR-0005 and nothing else. No page, category or product is walked and no `price` is asked: a product's `price` is null inside a promotion. About 400 promotions (399, 7,757 skus on 2026-12-09), this week's, next week's and the seasonal ones. Kept: `group` `Week` and `Seizoen` that are `active` and not `hidden` (exactly the 180 the page shows). Left out: `GeenBestelkosten` (delivery deals: "Gratis bezorging", "€ 3,00 bezorgkorting"), `Nvt` (vouchers, repricing and other system promotions), any promotion tagged `Alleen online` (also `Alleen online - OP=OP`), and `Alleen in de slijterij` (a liquor store; AH's Gall & Gall is left out too). `Alleen in de winkel` stays. Each sku in a promotion is one `FolderOffer`: name and link from the product, the promotion's tag as the text and dates (`start`/`end` day, Amsterdam), no loyalty card. A promotion with no skus (`Welke biermerken zijn bij jouw Jumbo in de aanbieding?`) is a group, linking to its own page. A product Jumbo no longer has (`__MISSING_PRODUCT__`) is skipped. **Mechanism** is read from the tag text as for Listings (`1+1 gratis`, `2+1 gratis`, `2e halve prijs`, `N voor X,XX`) plus `voor X,XX` (one item costs that); `25% korting`, `4,00 korting` and the like have no shelf price to apply to, so they are `mechanism: null` with the text, and `runningOffers` prices them from the Listing's own price (see Offer folders). Recording: `test/recordings/jumbo-promotions.json` (2026-12-09, 19 promotions of the 399 with at most 4 skus each; it keeps one of each kind left out).
 - Recordings: `test/recordings/jumbo-*.json`, trimmed from live responses of 2026-12-09 (`jumbo-search.json`, `jumbo-products.json`, `jumbo-graphql-error.json`, `jumbo-promotions.json`). `Ne halve prijs` was not seen live; its test edits a recording's tag text.
 
-### Lidl Connector
-
-`src/price-sources/lidl/`. Lidl sells no groceries online and publishes no price list, so the Connector is the weekly offers page (`https://www.lidl.nl/c/store/aanbiedingen/a10008785`, needs a Dutch IP) and nothing more. One request gets the whole page; each product card carries its data as JSON in a `data-grid-data` attribute. A Lidl Listing that is not on the page keeps its Baseline catalogue price and has no Offer: that is not a failure.
-
-- **Attaching to Listings**: by article number only. A card's `ians` are Lidl's article numbers, and the Baseline catalogue's Lidl ids (via boodschaapje.nl) are those same numbers. Nothing is attached by name, so ADR-0002 is untouched. A card whose number the catalogue lacks attaches to nothing. Of the 59 cards recorded on 2026-12-09, 49 attach to the 2026-12-08 catalogue, and 27 of the 32 cards with an Offer (21 Lidl Plus, 6 for everyone).
-- **Names and sizes**: the card's title can drop the variant (`Gerardus bier` for the Tripel), so the catalogue's name is kept (`SourceListing.keepsCatalogueDetails`). Lidl's Pack size replaces the catalogue's, which is often wrong (a 6-pack listed as `0.33 L`); when the card has no readable size the known one stays. The next Baseline catalogue import brings its own size back until the Offer fetch runs again, and Matches made on a wrong catalogue size are not revisited.
-- **Offers** (all `straight_price`): `currentLidlPlusPrice` and announced `futureLidlPlusPrices`, tagged `lidl_plus`; and a `currentPrice` with a struck-through price and an end date, untagged. A price of the week without a struck-through price (`Actie`, `4-pack`) updates the Listing's price but is not an Offer. An Offer's window is the days both the price and the card's time in the shops (`storeStartDate`/`storeEndDate`) cover.
-- **Search**: none. Lidl's `robots.txt` disallows `*search?q=*`. Product pages (which carry an EAN) are not fetched.
-- **Health check**: the offers page answers with at least one product card. A page without cards also fails a fetch, so a changed format never wipes the stored Offers.
-- Recording: `test/recordings/lidl-aanbiedingen.html`, 7 of the page's cards, each verbatim.
-
-
 ## Known limits
 
 Behaviour that is understood and left as it is, until the owner decides otherwise.
 
-- **Lidl Pack size (#28).** On 11 of the 49 recorded Lidl cards, the Pack size differs from the catalogue's. The Connector's size replaces the catalogue's, but Matches made on a wrong catalogue size are not revisited, and each Baseline catalogue import brings the catalogue size back until the next Offer fetch.
-- **Lidl "price of the week" with no struck-through price (#29).** Such a price is recorded as the Listing's price, so it also enters Price history, and a week of it can pull the Usual price down. The page gives no field that tells it from a normal shelf price (`Actie`, `4-pack` and `1 kilo` labels are not reliable enough to act on), so this is not filtered. An Offer with no history is judged against the shelf price and is On Offer only when the Effective price is at least 5% below it.
-- **Prices of Listings off the List.** Daily Offer fetch and the Price check ask about the chosen and fallback Products and, for Upsize suggestions, other Pack sizes of the same good; any other Listing keeps yesterday's price. Its Offers come from the AH, Dirk and Jumbo Offer folders (#58, #59); Lidl has no folder, so its Offers are known only for the household's Listings; Vomar has no Connector (ADR-0001).
+- **Prices of Listings off the List.** Daily Offer fetch and the Price check ask about the chosen and fallback Products and, for Upsize suggestions, other Pack sizes of the same good; any other Listing keeps yesterday's price. Its Offers come from the AH, Dirk and Jumbo Offer folders (#58, #59); Vomar has no Connector (ADR-0001).
 - **Folder Offers with no price (#59).** A folder Offer whose text gives no price and is not "N% korting" or "N,NN korting" (Jumbo's "1,59 per 100 gram") is shown on This week's Offers but is not On Offer on the Listing: with no Effective price there is nothing to judge it against the Usual price (GLOSSARY: On Offer), so it is not in search, autocomplete or the List, and it triggers no alert.
 - **Dirk and Home branch (#27).** Dirk prices are national, not for the Home branch.
-- **Online vs in-store prices.** Every price here comes from a chain's website or app, or from a third-party copy of it (Checkjebon), not from the shelf. Jumbo is documented (Consumentenbond, 2018 and 2020) as using several price levels per branch, also online, so its price may not match your branch. Lidl Plus prices need the Lidl Plus app. Dirk says it has no card or app prices and the site prices every user at one internal store id (66), but whether branches differ is unknown. For AH no difference in regular prices was found, but some Bonus items are store-only, some bundles are online-only (`AHONLINE`), and Bonus prices need the Bonus card. For Vomar nothing could be checked. Checkjebon may also be stale: issue #24 reports Dirk and Vomar unchanged from July to September 2026 and Lidl unchanged from September to November 2026, which the research could not verify. See [docs/research/online-vs-store-prices.md](docs/research/online-vs-store-prices.md).
+- **Online vs in-store prices.** Every price here comes from a chain's website or app, or from a third-party copy of it (Checkjebon), not from the shelf. Jumbo is documented (Consumentenbond, 2018 and 2020) as using several price levels per branch, also online, so its price may not match your branch. Dirk says it has no card or app prices and the site prices every user at one internal store id (66), but whether branches differ is unknown. For AH no difference in regular prices was found, but some Bonus items are store-only, some bundles are online-only (`AHONLINE`), and Bonus prices need the Bonus card. For Vomar nothing could be checked. Checkjebon may also be stale: issue #24 reports Dirk and Vomar unchanged from July to September 2026, which the research could not verify. See [docs/research/online-vs-store-prices.md](docs/research/online-vs-store-prices.md).

@@ -11,7 +11,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import { findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
-import type { StoreCode } from '../../stores.ts';
+import { isStoreCode, type StoreCode } from '../../stores.ts';
 import { fuzzyMatcher } from './fuzzy-matcher.ts';
 import { isAutoLink, type MatchableListing, type Matcher, type MatchVerdict, REVIEW_THRESHOLD } from './matcher.ts';
 
@@ -58,6 +58,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
     }
   };
 
+  // A Listing kept from Lidl takes no part: nothing is compared with it.
   const matched = db
     .prepare(
       `SELECT l.id, l.store, l.name, l.size_text, l.ean, l.product_id, p.brand
@@ -65,7 +66,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
        WHERE l.store_listing_id NOT LIKE 'hand:%' ORDER BY l.id`,
     )
     .all() as unknown as Array<ListingRow & { product_id: number; brand: string }>;
-  for (const row of matched) {
+  for (const row of matched.filter((r) => isStoreCode(r.store))) {
     const product = products.get(row.product_id) ?? { id: row.product_id, listings: [], stores: new Set() };
     remember(product, toMatchable(row), row.brand);
   }
@@ -85,7 +86,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (listing_id, product_id) DO NOTHING`,
   );
 
-  for (const row of unmatched) {
+  for (const row of unmatched.filter((r) => isStoreCode(r.store))) {
     const listing = toMatchable(row);
     const features = matcher.read(listing);
     if (!features) continue; // Store brand item: never matched.

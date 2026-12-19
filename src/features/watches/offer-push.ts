@@ -81,8 +81,7 @@ function line({ name, sizeText, offers }: WatchedProduct): string {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function offerText({ store, description, validUntil, loyaltyCard }: WatchedOffer): string {
+function offerText({ store, description, validUntil }: WatchedOffer): string {
   const [, month, day] = validUntil.split('-').map(Number);
-  const card = loyaltyCard === 'lidl_plus' ? ' with Lidl Plus' : '';
-  return `${store.name} ${description}${card} (until ${day} ${MONTHS[month! - 1]})`;
+  return `${store.name} ${description} (until ${day} ${MONTHS[month! - 1]})`;
 }

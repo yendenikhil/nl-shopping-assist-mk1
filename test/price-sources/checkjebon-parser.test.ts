@@ -12,11 +12,12 @@ describe('Checkjebon Baseline catalogue parser', () => {
       (l) => l.store === store && l.name === name && (sizeText === undefined || l.sizeText === sizeText),
     );
 
-  it('yields one Listing per product entry for the five Stores', () => {
+  it('yields one Listing per product entry for the four Stores, and none for Lidl', () => {
     const perStore = Object.fromEntries(
-      ['ah', 'jumbo', 'lidl', 'dirk', 'vomar'].map((s) => [s, listings.filter((l) => l.store === s).length]),
+      ['ah', 'jumbo', 'dirk', 'vomar'].map((s) => [s, listings.filter((l) => l.store === s).length]),
     );
-    expect(perStore).toEqual({ ah: 40, jumbo: 40, lidl: 40, dirk: 40, vomar: 24 });
+    expect(perStore).toEqual({ ah: 40, jumbo: 40, dirk: 40, vomar: 24 });
+    expect(listings).toHaveLength(144);
   });
 
   it('keeps name, price in cents, raw size string and product URL', () => {
@@ -39,8 +40,7 @@ describe('Checkjebon Baseline catalogue parser', () => {
   });
 
   it('rounds float prices to whole cents', () => {
-    // 0.01 and 19.55 are not exact in binary floating point.
-    expect(find('lidl', 'Calvé sauzen display')?.priceCents).toBe(1);
+    // 19.55 is not exact in binary floating point.
     expect(find('ah', 'Coca-Cola Zero sugar tray')?.priceCents).toBe(1955);
   });
 
@@ -50,9 +50,8 @@ describe('Checkjebon Baseline catalogue parser', () => {
     expect(find('jumbo', 'Campina Halfvolle Melk 6 x 1L Pak')?.storeListingId).toBe('698702DSL');
     // Vomar: the trailing number; the category prefix may change.
     expect(find('vomar', 'Coca cola zero gekoeld 375ml')?.storeListingId).toBe('143795');
-    // Dirk and Lidl: the whole value.
+    // Dirk: the whole value.
     expect(find('dirk', 'Calvé Pindakaas', '650 g')?.storeListingId).toBe('44287');
-    expect(find('lidl', 'Campina halfv. melk')?.storeListingId).toBe('8127604');
   });
 
   it('gives every Listing a unique id within its Store', () => {

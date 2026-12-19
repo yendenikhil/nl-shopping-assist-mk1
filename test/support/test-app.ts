@@ -4,7 +4,7 @@
  */
 import { createApp } from '../../src/app.ts';
 import { FakeClock } from '../../src/clock.ts';
-import { openDatabase } from '../../src/db/database.ts';
+import { type Database, openDatabase } from '../../src/db/database.ts';
 import type { Connector, PriceSource, SourceListing } from '../../src/price-sources/price-source.ts';
 import { FakePriceSource } from './fake-price-source.ts';
 
@@ -19,10 +19,12 @@ export interface TestAppOptions {
   now?: string;
   /** Shortens how long Validation waits for a Connector, to test one that hangs. */
   priceCheckTimeoutMs?: number;
+  /** An already migrated database, e.g. one holding data from before a migration. A fresh one by default. */
+  db?: Database;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
-  const db = openDatabase(':memory:');
+  const db = options.db ?? openDatabase(':memory:');
   const clock = new FakeClock(options.now ?? '2026-12-08T09:00:00Z');
   const fakeBaseline = new FakePriceSource(options.listings ?? []);
   const app = createApp({

@@ -1,7 +1,7 @@
 /** Persistence for Listings. Other features read Listings through this module, not raw SQL. */
 import type { Database } from '../../db/database.ts';
 import type { SourceListing } from '../../price-sources/price-source.ts';
-import { STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
+import { byStoreOrder, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
 import { listingPackSize, type PackSize, type UnitPrice, unitPrice } from './pack-size.ts';
 import { normaliseForSearch } from './search-text.ts';
 
@@ -61,19 +61,12 @@ export const HAND_ENTERED_ID_PREFIX = 'hand:';
 export const LIVE_PRICE_KEPT_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Inserts the Listing, or updates the existing one for the same Store and store listing id. A source
- * that sets `keepsCatalogueDetails` leaves the known name, and the known size if it has none.
+ * Inserts the Listing, or updates the existing one for the same Store and store listing id.
  * `live`: the price comes from a Store's Connector, so the Listing's `live_at` is set. A Baseline
  * catalogue price does not overwrite a price fetched live within LIVE_PRICE_KEPT_MS. Returns the
  * price the Listing now has.
  */
-export function upsertListing(db: Database, source: SourceListing, seenAt: Date, { live = false } = {}): number {
-  const known = source.keepsCatalogueDetails
-    ? (db
-        .prepare('SELECT name, size_text FROM listings WHERE store = ? AND store_listing_id = ?')
-        .get(source.store, source.storeListingId) as { name: string; size_text: string } | undefined)
-    : undefined;
-  const listing = known ? { ...source, name: known.name, sizeText: source.sizeText || known.size_text } : source;
+export function upsertListing(db: Database, listing: SourceListing, seenAt: Date, { live = false } = {}): number {
   const keepLiveSince = live ? null : new Date(seenAt.getTime() - LIVE_PRICE_KEPT_MS).toISOString();
   db.prepare(
     `INSERT INTO listings (store, store_listing_id, name, price_cents, size_text, url, search_text, updated_at, ean, live_at)
@@ -124,6 +117,12 @@ export function countListings(db: Database): number {
   return Number(db.prepare('SELECT COUNT(*) AS n FROM listings').get()?.n);
 }
 
+/**
+ * Keeps a query to the Listings of today's Stores. A Lidl Listing a Trip or an Item still refers to
+ * stays in the table: it is read by id only.
+ */
+const AT_A_STORE = `l.store IN (${STORE_CODES.map((code) => `'${code}'`).join(', ')})`;
+
 const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
   l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at,
   s.catalogue_unchanged_since AS store_unchanged_since`;
@@ -137,7 +136,7 @@ export function findListingsContainingAll(db: Database, fragments: readonly stri
   return db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE ${where} AND l.store_listing_id NOT LIKE '${HAND_ENTERED_ID_PREFIX}%'`,
+       WHERE ${where} AND ${AT_A_STORE} AND l.store_listing_id NOT LIKE '${HAND_ENTERED_ID_PREFIX}%'`,
     )
     .all(...fragments.map((f) => `%${escapeLike(f)}%`)) as unknown as ListingRow[];
 }
@@ -204,10 +203,13 @@ function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-/** The Stores in scope with their display names, in Store order. The `stores` table belongs to this module. */
+/**
+ * Every Store's code and display name, in the order shown, including Lidl, which a past Trip can
+ * name. The `stores` table belongs to this module.
+ */
 export function allStores(db: Database): StoreRef[] {
   const rows = db.prepare('SELECT code, name FROM stores').all() as Array<{ code: StoreCode; name: string }>;
-  return STORE_CODES.flatMap((code) => rows.filter((row) => row.code === code));
+  return rows.map((row) => ({ code: row.code, name: row.name })).sort(byStoreOrder);
 }
 
 /** The Listing with this id, or undefined if there is none. */
@@ -219,7 +221,7 @@ export function findListingById(db: Database, id: number): Listing | undefined {
 }
 
 /**
- * Every real Listing of these Products, cheapest first. The Listings that only carry a hand-entered
+ * Every real Listing of these Products at today's Stores, cheapest first. The Listings that only carry a hand-entered
  * price are left out: a Product has at most one Listing per Store, and the real one counts.
  */
 export function findListingsOfProducts(db: Database, productIds: readonly number[]): Listing[] {
@@ -227,11 +229,17 @@ export function findListingsOfProducts(db: Database, productIds: readonly number
   const rows = db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')})
+       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')}) AND ${AT_A_STORE}
          AND l.store_listing_id NOT LIKE '${HAND_ENTERED_ID_PREFIX}%' ORDER BY l.price_cents, l.id`,
     )
     .all(...productIds) as unknown as ListingRow[];
   return rows.map(toListing);
+}
+
+/** The ids of every Listing of the Product, one kept from Lidl included: which Items are of this Product. */
+export function listingIdsOfProduct(db: Database, productId: number): number[] {
+  const rows = db.prepare('SELECT id FROM listings WHERE product_id = ?').all(productId) as Array<{ id: number }>;
+  return rows.map((row) => row.id);
 }
 
 /**

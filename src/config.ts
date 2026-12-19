@@ -7,7 +7,6 @@ import { AhConnector } from './price-sources/ah/ah-connector.ts';
 import { CheckjebonPriceSource } from './price-sources/checkjebon/checkjebon-price-source.ts';
 import { DirkConnector } from './price-sources/dirk/dirk-connector.ts';
 import { JumboConnector } from './price-sources/jumbo/jumbo-connector.ts';
-import { LidlConnector } from './price-sources/lidl/lidl-connector.ts';
 
 /** Settings from the environment, with defaults that suit the Pi and local development. */
 export const config = {
@@ -25,7 +24,7 @@ export function productionDeps(overrides: Partial<AppDeps> = {}): AppDeps {
     clock: systemClock,
     priceSources: {
       baseline: new CheckjebonPriceSource(),
-      connectors: [new AhConnector(), new JumboConnector(), new DirkConnector(), new LidlConnector()],
+      connectors: [new AhConnector(), new JumboConnector(), new DirkConnector()],
     },
     ...overrides,
   };

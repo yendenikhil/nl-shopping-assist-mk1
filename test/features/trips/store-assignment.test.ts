@@ -220,9 +220,9 @@ describe('Store assignment: the move threshold per Item', () => {
 
 describe('Store assignment: the Store cap', () => {
   // Each is cheapest at a different Store, by well over the move threshold.
-  const koffie = aProductAt('Douwe Egberts Aroma rood', '500 g', { ah: 500, jumbo: 300, lidl: 600 });
-  const thee = aProductAt('Pickwick Engelse melange', '20 stuks', { ah: 300, jumbo: 300, lidl: 100 });
-  const pasta = aProductAt('Barilla Spaghetti n5', '500 g', { ah: 100, jumbo: 200, lidl: 200 });
+  const koffie = aProductAt('Douwe Egberts Aroma rood', '500 g', { ah: 500, jumbo: 300, dirk: 600 });
+  const thee = aProductAt('Pickwick Engelse melange', '20 stuks', { ah: 300, jumbo: 300, dirk: 100 });
+  const pasta = aProductAt('Barilla Spaghetti n5', '500 g', { ah: 100, jumbo: 200, dirk: 200 });
   const hagelslagOnlyAtVomar = aListing({ store: 'vomar', name: 'De Ruijter Hagelslag puur', priceCents: 299, sizeText: '390 g' });
 
   async function shopperWithThreeItems(): Promise<Api> {
@@ -241,17 +241,17 @@ describe('Store assignment: the Store cap', () => {
 
     expect(storesOf(trip)).toEqual({
       'Douwe Egberts Aroma rood': 'jumbo',
-      'Pickwick Engelse melange': 'lidl',
+      'Pickwick Engelse melange': 'dirk',
       'Barilla Spaghetti n5': 'jumbo',
     });
     expect(itemNamed(trip, 'Barilla Spaghetti n5')).toMatchObject({ reason: 'store_cap', best: { effectivePriceCents: 200 } });
   });
 
   it('defaults to a cap of 3 Stores, so a 4th Store is not used even when it would save more', async () => {
-    const wijn = aProductAt('Gall Wijn rood', '750 ml', { ah: 100, jumbo: 300, lidl: 300, dirk: 300 });
-    const rijst = aProductAt('Lassie Rijst', '1 kg', { ah: 300, jumbo: 100, lidl: 300, dirk: 300 });
-    const brood = aProductAt('Bolletje Beschuit', '300 g', { ah: 300, jumbo: 300, lidl: 100, dirk: 300 });
-    const kaas = aProductAt('Old Amsterdam Kaas', '500 g', { ah: 400, jumbo: 400, lidl: 400, dirk: 200 });
+    const wijn = aProductAt('Gall Wijn rood', '750 ml', { ah: 100, jumbo: 300, dirk: 300, vomar: 300 });
+    const rijst = aProductAt('Lassie Rijst', '1 kg', { ah: 300, jumbo: 100, dirk: 300, vomar: 300 });
+    const brood = aProductAt('Bolletje Beschuit', '300 g', { ah: 300, jumbo: 300, dirk: 100, vomar: 300 });
+    const kaas = aProductAt('Old Amsterdam Kaas', '500 g', { ah: 400, jumbo: 400, dirk: 400, vomar: 200 });
     const api = await aShopper([...wijn, ...rijst, ...brood, ...kaas]);
     for (const q of ['gall wijn', 'lassie rijst', 'beschuit', 'old amsterdam']) await addToList(api, q);
 
@@ -267,7 +267,7 @@ describe('Store assignment: the Store cap', () => {
 
     await api.patch('/api/settings', { storeCap: 3 });
     const threeStores = (await api.post('/api/trips')).body;
-    expect(new Set(Object.values(storesOf(threeStores)))).toEqual(new Set(['ah', 'jumbo', 'lidl']));
+    expect(new Set(Object.values(storesOf(threeStores)))).toEqual(new Set(['ah', 'jumbo', 'dirk']));
 
     await api.patch('/api/settings', { storeCap: 1 });
     const oneStore = (await api.get('/api/trips/latest')).body;
@@ -325,10 +325,10 @@ describe('Store assignment: the Store cap', () => {
 describe('Store assignment: Store brand items and the Store cap', () => {
   const ahPindakaas = aListing({ store: 'ah', name: 'AH Pindakaas', priceCents: 189, sizeText: '600 g' });
   const jumboMelk = aListing({ store: 'jumbo', name: 'Jumbo Halfvolle melk', priceCents: 109, sizeText: '1 l' });
-  const lidlYoghurt = aListing({ store: 'lidl', name: 'Milbona Yoghurt naturel', priceCents: 99, sizeText: '500 g' });
+  const vomarYoghurt = aListing({ store: 'vomar', name: 'Vomar Yoghurt naturel', priceCents: 99, sizeText: '500 g' });
 
   it('never uses more Stores than the cap, even when Store brand items force them', async () => {
-    const api = await aShopper([ahPindakaas, jumboMelk, lidlYoghurt]);
+    const api = await aShopper([ahPindakaas, jumboMelk, vomarYoghurt]);
     await api.patch('/api/settings', { storeCap: 2 });
     await addToList(api, 'pindakaas');
     await addToList(api, 'halfvolle melk');
@@ -339,17 +339,17 @@ describe('Store assignment: Store brand items and the Store cap', () => {
     // The Items added first keep their Stores; the one that would need a 3rd Store is not matched.
     expect(storesOf(trip)).toEqual({ 'AH Pindakaas': 'ah', 'Jumbo Halfvolle melk': 'jumbo' });
     expect(trip.notMatched).toEqual([
-      expect.objectContaining({ name: 'Milbona Yoghurt naturel', reason: 'store_cap' }),
+      expect.objectContaining({ name: 'Vomar Yoghurt naturel', reason: 'store_cap' }),
     ]);
   });
 
   it('keeps every Store brand item whose Store the Trip already uses', async () => {
     const ahYoghurt = aListing({ store: 'ah', name: 'AH Yoghurt naturel', priceCents: 89, sizeText: '500 g' });
-    const api = await aShopper([ahPindakaas, jumboMelk, ahYoghurt, lidlYoghurt]);
+    const api = await aShopper([ahPindakaas, jumboMelk, ahYoghurt, vomarYoghurt]);
     await api.patch('/api/settings', { storeCap: 2 });
     await addToList(api, 'pindakaas');
     await addToList(api, 'halfvolle melk');
-    await addToList(api, 'milbona');
+    await addToList(api, 'vomar yoghurt');
     await addToList(api, 'ah yoghurt');
 
     const trip = (await api.post('/api/trips')).body;
