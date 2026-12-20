@@ -12,12 +12,15 @@ import { systemClock } from '../clock.ts';
 import { config } from '../config.ts';
 import type { AppDeps } from '../deps.ts';
 import { refreshableStores } from '../features/catalogue/catalogue-refresh.ts';
-import { DAILY_JOBS, type JobRuns, jobsDue, recordRun } from './daily-jobs.ts';
-import { REFRESH_AT, refreshesDue, refreshRunName, runDueRefreshes } from './weekly-refresh.ts';
+import { dailyJobs, type JobRuns, jobsDue, recordRun } from './daily-jobs.ts';
+import { refreshesDue, refreshRunName, runDueRefreshes } from './weekly-refresh.ts';
+import { loadTimetable, type Timetable } from './timetable.ts';
 import type { StoreCode } from '../stores.ts';
 
 const CHECK_EVERY_MS = 60 * 1000;
 const stateFile = join(dirname(config.databasePath), 'scheduler.json');
+/** This installation's own times, drawn the first time and kept (#121). */
+const timetableFile = join(dirname(config.databasePath), 'timetable.json');
 
 function readRuns(): JobRuns {
   try {
@@ -55,9 +58,9 @@ async function refresh(store: StoreCode): Promise<void> {
   writeRuns({ ...runs, [name]: { ...runs[name]!, succeeded } });
 }
 
-async function tick(deps: AppDeps): Promise<void> {
-  await runDueRefreshes((at) => refreshesDue(refreshableStores(deps), readRuns(), at), systemClock.now(), refresh);
-  for (const job of jobsDue(readRuns(), systemClock.now())) {
+async function tick(deps: AppDeps, timetable: Timetable): Promise<void> {
+  await runDueRefreshes((at) => refreshesDue(refreshableStores(deps), readRuns(), at, timetable), systemClock.now(), refresh);
+  for (const job of jobsDue(readRuns(), systemClock.now(), dailyJobs(timetable))) {
     const succeeded = await run(job.name, [job.script]);
     writeRuns(recordRun(readRuns(), job.name, systemClock.now(), succeeded));
   }
@@ -66,12 +69,14 @@ async function tick(deps: AppDeps): Promise<void> {
 /** Starts the checks, one a minute; the first at once. Returns a function that stops them. */
 export function startScheduler(deps: AppDeps): () => void {
   mkdirSync(dirname(stateFile), { recursive: true });
-  const daily = DAILY_JOBS.map((job) => `${job.name} at ${job.at}`).join(', ');
-  console.log(`Scheduler: ${daily}, Catalogue refresh on Friday at ${REFRESH_AT} (Europe/Amsterdam)`);
+  const timetable = loadTimetable(timetableFile);
+  const daily = dailyJobs(timetable).map((job) => `${job.name} at ${job.at}`).join(', ');
+  const weekday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][timetable.refreshWeekday];
+  console.log(`Scheduler: ${daily}, Catalogue refresh on ${weekday} at ${timetable.refreshAt} (Europe/Amsterdam)`);
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   const loop = async (): Promise<void> => {
-    await tick(deps).catch((error: Error) => console.error(`Scheduler: ${error.message}`));
+    await tick(deps, timetable).catch((error: Error) => console.error(`Scheduler: ${error.message}`));
     if (!stopped) timer = setTimeout(loop, CHECK_EVERY_MS);
   };
   void loop();

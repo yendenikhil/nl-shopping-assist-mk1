@@ -1,10 +1,10 @@
 /**
- * The daily jobs and when they run: the one schedule, used both under Docker
- * (#49). A run missed while the machine was off is caught up, and a failed Offer fetch is retried
+ * The daily jobs and when they run (#49), at the times of the installation's timetable (#121). A run missed while the machine was off is caught up, and a failed Offer fetch is retried
  * every RETRY_AFTER_MS, at most MAX_TRIES a day. Pure: src/scheduler/run-scheduler.ts owns the clock, the
  * loop and the state file.
  */
 import { householdDay } from '../features/catalogue/price-history.ts';
+import type { Timetable } from './timetable.ts';
 
 export interface DailyJob {
   name: string;
@@ -16,11 +16,12 @@ export interface DailyJob {
   noRetry?: boolean;
 }
 
-export const DAILY_JOBS: readonly DailyJob[] = [
+/** The daily jobs at this installation's own times (timetable.ts). */
+export const dailyJobs = (timetable: Timetable): readonly DailyJob[] => [
   // Not retried: a Store that is down would be asked again and again. The Offer fetch and any live
   // refresh clear "Connector broken" once it answers.
-  { name: 'health-check', at: '07:00', script: 'src/cli/check-connectors.ts', noRetry: true },
-  { name: 'offers', at: '08:30', script: 'src/cli/fetch-offers.ts' },
+  { name: 'health-check', at: timetable.healthCheckAt, script: 'src/cli/check-connectors.ts', noRetry: true },
+  { name: 'offers', at: timetable.offersAt, script: 'src/cli/fetch-offers.ts' },
 ];
 
 export const RETRY_AFTER_MS = 20 * 60 * 1000;
@@ -38,7 +39,7 @@ const timeFormat = new Intl.DateTimeFormat('en-GB', {
 });
 
 /** The jobs to run at `now`, in order. */
-export function jobsDue(runs: JobRuns, now: Date, jobs: readonly DailyJob[] = DAILY_JOBS): DailyJob[] {
+export function jobsDue(runs: JobRuns, now: Date, jobs: readonly DailyJob[]): DailyJob[] {
   const day = householdDay(now);
   const time = timeFormat.format(now);
   return jobs.filter((job) => {

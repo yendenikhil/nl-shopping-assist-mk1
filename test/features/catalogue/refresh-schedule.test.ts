@@ -19,7 +19,7 @@ describe('The Stores the schedule finds due', () => {
     const db = openDatabase(':memory:');
     // Tuesday.
     const api = createTestApp({ db, connectors, now: '2026-12-08T09:00:00Z' });
-    const due = (now: string) => refreshesDue(refreshableStores({ db, priceSources: api.priceSources }), {}, new Date(now));
+    const due = (now: string) => refreshesDue(refreshableStores({ db, priceSources: api.priceSources }), {}, new Date(now), { healthCheckAt: '07:00', offersAt: '08:30', refreshWeekday: 5, refreshAt: '03:00' });
 
     // A new install: Jumbo cannot be filled from nothing.
     expect(due('2026-12-08T09:00:00Z')).toEqual(['ah', 'vomar']);
