@@ -1,22 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { DAILY_JOBS, type JobRuns, jobsDue, recordRun } from '../../src/scheduler/daily-jobs.ts';
+import { dailyJobs, type JobRuns, jobsDue as jobsDueWith, recordRun } from '../../src/scheduler/daily-jobs.ts';
+import type { Timetable } from '../../src/scheduler/timetable.ts';
 
-// The daily jobs (#49), one schedule: two jobs at fixed Amsterdam times, a
+// The daily jobs (#49), at the installation's own times (#121): two jobs at Amsterdam times, a
 // missed run caught up, a failed Offer fetch retried every 20 minutes, 3 times.
 
+const timetable: Timetable = { healthCheckAt: '07:00', offersAt: '08:30', refreshWeekday: 5, refreshAt: '03:00' };
+const jobsDue = (runs: JobRuns, now: Date, own: Timetable = timetable) => jobsDueWith(runs, now, dailyJobs(own));
 const names = (jobs: readonly { name: string }[]) => jobs.map((job) => job.name);
 // 2026-12-09 is winter time: Amsterdam is UTC+1.
 const at = (amsterdam: string) => new Date(`2026-12-09T${amsterdam}:00+01:00`);
 
 describe('Daily jobs', () => {
-  it('runs the health check at 07:00 and the Offer fetch at 08:30, Amsterdam time', () => {
-    expect(DAILY_JOBS.map((job) => [job.name, job.at])).toEqual([
+  it('runs the health check and the Offer fetch at the timetable\'s times, Amsterdam time', () => {
+    expect(dailyJobs(timetable).map((job) => [job.name, job.at])).toEqual([
       ['health-check', '07:00'],
       ['offers', '08:30'],
     ]);
     expect(names(jobsDue({}, at('06:59')))).toEqual([]);
     expect(names(jobsDue({}, at('07:00')))).toEqual(['health-check']);
     expect(names(jobsDue({}, at('08:31')))).toEqual(['health-check', 'offers']);
+  });
+
+  it('follows another installation\'s times', () => {
+    const own: Timetable = { ...timetable, healthCheckAt: '06:12', offersAt: '08:47' };
+
+    expect(names(jobsDue({}, at('06:11'), own))).toEqual([]);
+    expect(names(jobsDue({}, at('06:12'), own))).toEqual(['health-check']);
+    expect(names(jobsDue({}, at('08:46'), own))).toEqual(['health-check']);
+    expect(names(jobsDue({}, at('08:47'), own))).toEqual(['health-check', 'offers']);
   });
 
   it('runs a job once a day', () => {

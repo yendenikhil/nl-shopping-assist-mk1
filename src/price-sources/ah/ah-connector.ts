@@ -20,6 +20,7 @@ import {
   StoreBlockedError,
 } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
+import { USER_AGENT } from '../user-agent.ts';
 import { parseStoreJson, statusError } from '../store-answers.ts';
 import {
   type AhParsed,
@@ -76,11 +77,9 @@ const TOP_CATEGORIES = [
 /** A product that has been in the range for years, for the health check. */
 const HEALTH_CHECK_PRODUCT_ID = 3834;
 
-/** The headers the AH app sends (appie-go). */
+/** The headers AH needs: our User-Agent, plus `x-application`, without which AH does not answer (ADR-0009). */
 const APP_HEADERS = {
-  'user-agent': 'Appie/9.28 (iPhone17,3; iPhone; CPU OS 26_1 like Mac OS X)',
-  'x-client-name': 'appie-ios',
-  'x-client-version': '9.28',
+  'user-agent': USER_AGENT,
   'x-application': 'AHWEBSHOP',
   accept: 'application/json',
   'content-type': 'application/json',

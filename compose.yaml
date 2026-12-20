@@ -1,12 +1,11 @@
 # Shopping Assist NL in Docker: one service, one port, one volume. The app runs its own scheduler
 # (07:00 health check, 08:30 Offer fetch, Friday 03:00 Catalogue refresh, Europe/Amsterdam).
-# Built locally until the release images exist. Settings: .env next to this file (see README).
+# Runs the published image. For a local build: docker build -t shopping-assist-nl . Settings: .env next to this file (see README).
 name: shopping-assist-nl
 
 services:
   app:
-    build: .
-    image: shopping-assist-nl:latest
+    image: ghcr.io/yendenikhil/shopping-assist-nl:1
     restart: unless-stopped
     # No login (ADR-0003): keep the port off the internet. Docker's published ports bypass ufw, so
     # set BIND_ADDRESS to the VM's Tailscale IP (or 127.0.0.1) to limit who can connect.
