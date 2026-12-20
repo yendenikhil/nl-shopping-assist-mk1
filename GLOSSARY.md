@@ -20,6 +20,10 @@ _Avoid_: User, account
 A **Member** who runs the **Installation**: decides which **Stores** are **Allowed**, and which **Households** and **Members** it has.
 _Avoid_: Admin, operator
 
+**Invitation**:
+A link that lets one person become a **Member** of a given **Household**: one that already exists, or a new one an **Owner** has made. It is made by an Owner or by a Member of that Household.
+_Avoid_: Invite code, sign-up link
+
 ## List
 
 **List**:
