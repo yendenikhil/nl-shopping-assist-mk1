@@ -4,6 +4,8 @@ The Jumbo mobile API that the first design planned on is gone: `mobileapi.jumbo.
 
 ## Why this is a deviation
 
+**Corrected on 2026-12-20 (ADR-0009)**: Jumbo wants a client name, but not its website's: it answered a search that gave this app's own name. The website's headers described here go away with #96.
+
 The endpoint answers an Apollo CSRF-prevention error unless the request carries the web client's Apollo headers. Sending them is a way of identifying as the site's own front end, which is not what plain polite fetching (ADR-0007) means. We accept that, for Jumbo only, because it is the one live route to Jumbo's prices and Offers. `robots.txt` does not disallow `/api/`.
 
 ## Exactly what is sent
@@ -37,7 +39,7 @@ The first four are what the endpoint needs. The User-Agent is ours and says so: 
 
 ## The risk the owner accepted
 
-About 770 requests in one run is far more than Jumbo has seen from this app, and may get it blocked. A block would not cost only the weekly refresh: **Jumbo's Offers and Price checks would be lost too**, since they come from the same API. The owner accepted that rather than leave Jumbo's prices to age.
+About 770 requests in one run is far more than Jumbo has seen from this app, and may get it blocked. A block would not cost only the weekly refresh: **Jumbo's Offers and Price checks would be lost too**, since they come from the same API. The owner accepted that, for their own household, rather than leave Jumbo's prices to age. Who accepts it in other installations, and what happens if Jumbo objects in writing, is in ADR-0009.
 
 ## If Jumbo blocks us
 
