@@ -1,7 +1,7 @@
 /**
  * The AH Connector (ADR-0007): Listings and national Bonus Offers from the AH mobile API
  * (api.ah.nl), with an anonymous token, so national prices only and never personal Bonus.
- * Reference: gwillem/appie-go. Endpoints and fields are in the README ("AH Connector").
+ * Reference: gwillem/appie-go. Endpoints and fields are in how-it-works ("AH Connector").
  *
  * - Listings and Offers for given refs: `product/search/v2/products?ids=…`, 50 ids per request.
  *   One response carries both the price and the Bonus, so `fetchOffers` right after

@@ -1,6 +1,6 @@
 /**
  * The Vomar Connector: Listings from the JSON API behind www.vomar.nl. Endpoints are in the
- * README ("Vomar Connector").
+ * how-it-works ("Vomar Connector").
  *
  * - The whole range (`fetchRange`): the department list, then the products of each main group.
  * - Particular Listings: `/api/products/<article number>`, one request each, the data the product
