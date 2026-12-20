@@ -2,10 +2,24 @@
 
 A household grocery assistant for the Netherlands: it keeps a running shopping list, compares prices across supermarket chains, and splits the list into one list per store for each shopping run.
 
+## Installation
+
+**Installation**:
+One running copy of the app, with its own **Catalogue** and **Stores**, used by one or more **Households**.
+_Avoid_: Instance, server, deployment
+
+**Household**:
+The people who share one **List**, its **Trips** and their own **Match** decisions. Each person belongs to exactly one; a Household never sees another's.
+_Avoid_: Family, account, user, tenant
+
+**Owner**:
+The person who runs an **Installation** and decides which **Stores** it may ask.
+_Avoid_: Admin, operator
+
 ## List
 
 **List**:
-The household's single, lasting list of the things it buys: Items stay on it after they are bought, ready to be Picked again.
+The **Household**'s single, lasting list of the things it buys: Items stay on it after they are bought, ready to be Picked again.
 _Avoid_: Basket, cart
 
 **Item**:
@@ -31,7 +45,7 @@ A supermarket chain in scope (AH, Jumbo, Dirk, Vomar).
 _Avoid_: Shop, retailer, supermarket
 
 **Home branch**:
-The one physical branch of a Store whose prices apply to this household.
+The one physical branch of a Store whose prices apply to a **Household**.
 _Avoid_: Location, outlet
 
 **Product**:
@@ -47,7 +61,7 @@ A Listing kept from a hand-entered price only because an Item or a Trip still re
 _Avoid_: Placeholder, hidden Listing
 
 **Match**:
-The link asserting that Listings at different Stores are the same Product.
+The link asserting that Listings at different Stores are the same Product. One made automatically is shared by the **Installation**; one a **Household** confirms, rejects or makes is its own, and overrides the automatic one for it alone.
 _Avoid_: Mapping, equivalence
 
 **Pack size**:
@@ -124,7 +138,7 @@ The component that fetches Listings and Offers from one Store.
 _Avoid_: Scraper, adapter, integration
 
 **Catalogue**:
-All the Listings the household can find and compare, across every Store.
+All the Listings an **Installation** can find and compare, across every Store, shared by its **Households**.
 _Avoid_: Baseline catalogue, dataset, dump
 
 **Block**:
