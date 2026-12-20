@@ -60,21 +60,25 @@ docker compose up -d --build           # with the older checkout when rolling ba
 
 One scheduler, `src/scheduler/run-scheduler.ts`, started by the server in its own process (`npm run dev` has it too), runs the daily jobs (`src/scheduler/daily-jobs.ts`) and the weekly Catalogue refresh (`src/scheduler/weekly-refresh.ts`). Times are Europe/Amsterdam, summer time included.
 
+#### Your installation's times
+
+Each installation draws its own times once, at random, and keeps them in `timetable.json` next to the database (delete it to draw again). There is no setting for them, so that installations do not all ask the Stores at the same moment (ADR-0010). The daily jobs fall between 06:00 and 09:00, the health check first; the weekly refresh starts on one night of the week between 00:00 and 05:00. The scheduler prints them when it starts.
+
 #### Daily jobs
 
 | Time | Job | If it fails |
 |---|---|---|
-| 07:00 | Connector health check (`check-connectors.ts`) | not retried: a Store that is down is not asked again and again |
-| 08:30 | Offer fetch (`fetch-offers.ts`) | retried every 20 min, 4 tries a day |
+| 06:00–09:00, first | Connector health check (`check-connectors.ts`) | not retried: a Store that is down is not asked again and again |
+| 06:00–09:00, after the health check | Offer fetch (`fetch-offers.ts`) | retried every 20 min, 4 tries a day |
 
 The scheduler checks once a minute and runs each due job as its own process, one at a time. It records each day's runs in `scheduler.json` next to the database, so a restart neither repeats a run nor loses one, and a daily job missed while the machine was off is caught up when it is back. The jobs and the server share the SQLite file (WAL mode, 30 s busy timeout); a `transaction()` takes the write lock when it starts, so it waits for another process's write instead of failing.
 
 #### Weekly Catalogue refresh
 
-On **Friday at 03:00** each Store is refreshed from the Store itself, one after another (see Catalogue refresh), so prices are fresh for the weekend.
+On **its night of the week** (00:00–05:00 start) each Store is refreshed from the Store itself, one after another (see Catalogue refresh).
 
-- **Machine off.** A run that did not begin between 03:00 and 04:00 was missed. It is made at the next 03:00, whatever the day, never when the machine comes back. The run after it is on Friday again. A run that did begin goes on to every Store, however long the ones before take.
-- **A network failure** is tried again 20 minutes later, at most 3 times that night (until 06:00), for that Store only. After that it waits for the next Friday.
+- **Machine off.** A run that did not begin within the hour after its start was missed. It is made at the next start, whatever the day, never when the machine comes back. The run after it is on the usual night again. A run that did begin goes on to every Store, however long the ones before take.
+- **A network failure** is tried again 20 minutes later, at most 3 times that night (until 06:00), for that Store only. After that it waits for the next night.
 - **A block**, or any other failure (a refused answer, say), is not retried before the next Friday.
 - **A Store with no Listings** (a new install) is filled at once, whatever the time, with the same 3 retries after a network failure. Jumbo is left out until the Catalogue has Jumbo Listings, as its refresh only re-prices those. So a new install fills itself from the Stores, except Jumbo, which starts empty.
 - **One Store failing** does not stop the Stores after it.
