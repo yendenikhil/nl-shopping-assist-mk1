@@ -9,11 +9,15 @@ One running copy of the app, with its own **Catalogue** and **Stores**, used by 
 _Avoid_: Instance, server, deployment
 
 **Household**:
-The people who share one **List**, its **Trips** and their own **Match** decisions. Each person belongs to exactly one; a Household never sees another's.
+The people who share one **List**, its **Trips** and their own **Match** decisions. Each **Member** belongs to exactly one; a Household never sees another's.
 _Avoid_: Family, account, user, tenant
 
+**Member**:
+A person who signs in to an **Installation**, belonging to exactly one **Household**.
+_Avoid_: User, account
+
 **Owner**:
-The person who runs an **Installation** and decides which **Stores** it may ask.
+A **Member** who runs the **Installation**: decides which **Stores** it may ask, and which **Households** and **Members** it has.
 _Avoid_: Admin, operator
 
 ## List
