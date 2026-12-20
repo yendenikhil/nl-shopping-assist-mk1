@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../src/clock.ts';
 import { AhConnector } from '../../src/price-sources/ah/ah-connector.ts';
 import { PoliteHttp } from '../../src/price-sources/polite-http.ts';
+import { USER_AGENT } from '../../src/price-sources/user-agent.ts';
 import { readRecording } from '../support/recordings.ts';
 
 interface SentRequest {
   method: string;
   url: string;
   authorization: string | null;
+  headers: Record<string, string>;
   at: number;
 }
 
@@ -22,7 +24,7 @@ function fakeAh(options: { expireFirstToken?: boolean } = {}) {
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     const headers = new Headers(init?.headers);
-    sent.push({ method: init?.method ?? 'GET', url, authorization: headers.get('authorization'), at: clock.now().getTime() });
+    sent.push({ method: init?.method ?? 'GET', url, authorization: headers.get('authorization'), headers: Object.fromEntries(headers), at: clock.now().getTime() });
     if (url.endsWith('/mobile-auth/v1/auth/token/anonymous')) {
       tokens += 1;
       return Response.json({ access_token: `token-${tokens}`, refresh_token: 'r', expires_in: 604798 });
@@ -55,6 +57,20 @@ describe('AH Connector', () => {
     ]);
     expect(sent[0]!.authorization).toBeNull();
     expect(sent[1]!.authorization).toBe('Bearer token-1');
+  });
+
+  it('names this app and sends only the two headers AH needs to answer', async () => {
+    const { connector, sent } = fakeAh();
+
+    await connector.fetchListings(refs('wi3834'));
+
+    expect(sent[0]!.headers).toEqual({
+      'user-agent': USER_AGENT,
+      'x-application': 'AHWEBSHOP',
+      accept: 'application/json',
+      'content-type': 'application/json',
+    });
+    expect(sent[1]!.headers).toEqual({ ...sent[0]!.headers, authorization: 'Bearer token-1' });
   });
 
   it('leaves at least 1 second between any two requests', async () => {
