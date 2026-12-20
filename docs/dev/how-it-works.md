@@ -18,8 +18,6 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ## Layout
 
 ```
-deploy/install.sh           install or update under systemd; deploy/docker-install.sh: under Docker (Dockerfile, compose.yaml)
-deploy/systemd/             units: the server and the scheduler of the daily jobs and the weekly refresh
 migrations/                 one .sql file per schema change (see Migrations)
 public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, more.html (phone: Review, Linked, Settings), styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
 src/

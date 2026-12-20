@@ -1,24 +1,23 @@
 /**
- * Runs the daily jobs (src/scheduler/daily-jobs.ts) and the weekly Catalogue refresh
- * (src/scheduler/weekly-refresh.ts) forever: the Docker `scheduler` service and the systemd
- * shopping-assist-nl-scheduler.service both run this (#49, #76). Checks once a minute; runs each
- * due job and Store refresh as its own CLI, one at a time, and keeps which ran in a file next to
- * the database (refreshes are also recorded in it), so a restart neither repeats nor loses a run.
- *   npm run scheduler
+ * Runs the daily jobs (daily-jobs.ts) and the weekly Catalogue refresh (weekly-refresh.ts) for as
+ * long as the server runs (#118): src/server.ts starts it, so the one process that opens the
+ * database first is the one that migrates it. Checks once a minute; runs each due job and Store
+ * refresh as its own CLI process, one at a time, and keeps which ran in a file next to the
+ * database (refreshes are also recorded in it), so a restart neither repeats nor loses a run.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { systemClock } from '../clock.ts';
-import { config, productionDeps } from '../config.ts';
+import { config } from '../config.ts';
+import type { AppDeps } from '../deps.ts';
 import { refreshableStores } from '../features/catalogue/catalogue-refresh.ts';
-import { DAILY_JOBS, type JobRuns, jobsDue, recordRun } from '../scheduler/daily-jobs.ts';
-import { REFRESH_AT, refreshesDue, refreshRunName, runDueRefreshes } from '../scheduler/weekly-refresh.ts';
+import { DAILY_JOBS, type JobRuns, jobsDue, recordRun } from './daily-jobs.ts';
+import { REFRESH_AT, refreshesDue, refreshRunName, runDueRefreshes } from './weekly-refresh.ts';
 import type { StoreCode } from '../stores.ts';
 
 const CHECK_EVERY_MS = 60 * 1000;
 const stateFile = join(dirname(config.databasePath), 'scheduler.json');
-mkdirSync(dirname(stateFile), { recursive: true });
 
 function readRuns(): JobRuns {
   try {
@@ -47,16 +46,6 @@ async function run(name: string, args: string[]): Promise<boolean> {
   return ok;
 }
 
-/** The Stores whose Catalogue refresh is due at `at`. The database is opened (and migrated) as the server does. */
-function dueRefreshes(at: Date) {
-  const deps = productionDeps();
-  try {
-    return refreshesDue(refreshableStores(deps), readRuns(), at);
-  } finally {
-    deps.db.close();
-  }
-}
-
 async function refresh(store: StoreCode): Promise<void> {
   const name = refreshRunName(store);
   // Recorded before it starts, so a run that is cut off is not started again at once.
@@ -66,17 +55,28 @@ async function refresh(store: StoreCode): Promise<void> {
   writeRuns({ ...runs, [name]: { ...runs[name]!, succeeded } });
 }
 
-async function tick(): Promise<void> {
-  await runDueRefreshes(dueRefreshes, systemClock.now(), refresh);
+async function tick(deps: AppDeps): Promise<void> {
+  await runDueRefreshes((at) => refreshesDue(refreshableStores(deps), readRuns(), at), systemClock.now(), refresh);
   for (const job of jobsDue(readRuns(), systemClock.now())) {
     const succeeded = await run(job.name, [job.script]);
     writeRuns(recordRun(readRuns(), job.name, systemClock.now(), succeeded));
   }
 }
 
-const daily = DAILY_JOBS.map((job) => `${job.name} at ${job.at}`).join(', ');
-console.log(`Scheduler: ${daily}, Catalogue refresh on Friday at ${REFRESH_AT} (Europe/Amsterdam)`);
-for (;;) {
-  await tick().catch((error: Error) => console.error(`Scheduler: ${error.message}`));
-  await new Promise((resolve) => setTimeout(resolve, CHECK_EVERY_MS));
+/** Starts the checks, one a minute; the first at once. Returns a function that stops them. */
+export function startScheduler(deps: AppDeps): () => void {
+  mkdirSync(dirname(stateFile), { recursive: true });
+  const daily = DAILY_JOBS.map((job) => `${job.name} at ${job.at}`).join(', ');
+  console.log(`Scheduler: ${daily}, Catalogue refresh on Friday at ${REFRESH_AT} (Europe/Amsterdam)`);
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+  const loop = async (): Promise<void> => {
+    await tick(deps).catch((error: Error) => console.error(`Scheduler: ${error.message}`));
+    if (!stopped) timer = setTimeout(loop, CHECK_EVERY_MS);
+  };
+  void loop();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }

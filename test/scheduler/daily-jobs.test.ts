@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DAILY_JOBS, type JobRuns, jobsDue, recordRun } from '../../src/scheduler/daily-jobs.ts';
 
-// The daily jobs (#49), one schedule for Docker and systemd: two jobs at fixed Amsterdam times, a
+// The daily jobs (#49), one schedule: two jobs at fixed Amsterdam times, a
 // missed run caught up, a failed Offer fetch retried every 20 minutes, 3 times.
 
 const names = (jobs: readonly { name: string }[]) => jobs.map((job) => job.name);
