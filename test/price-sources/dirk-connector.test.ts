@@ -105,7 +105,14 @@ describe("Dirk Connector, Dirk's whole range", () => {
 
     expect(sent.map((r) => r.productIds?.length)).toEqual([undefined, 50, 50, 6]);
     for (let i = 1; i < sent.length; i++) expect(sent[i]!.at - sent[i - 1]!.at).toBeGreaterThanOrEqual(1000);
-    for (const request of sent) expect(request.headers['user-agent']).toBe(USER_AGENT);
+    expect(sent[0]!.headers).toEqual({ accept: 'application/xml', 'user-agent': USER_AGENT });
+    for (const request of sent.slice(1)) {
+      expect(request.headers).toEqual({
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'user-agent': USER_AGENT,
+      });
+    }
   });
 
   const blockPage = () => new Response(readRecording('ah-blocked-403.html'), { status: 200 });
