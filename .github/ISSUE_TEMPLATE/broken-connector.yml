@@ -1,0 +1,30 @@
+name: Broken Connector
+description: A Store's prices or Offers stopped coming in
+labels: [needs-triage, bug]
+body:
+  - type: input
+    id: store
+    attributes:
+      label: Store
+    validations:
+      required: true
+  - type: input
+    id: since
+    attributes:
+      label: Since when
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: Remove household details (names, addresses, list contents) first.
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Does the Store's site work in a browser from the same connection?
+      options: [Yes, No, Not tried]
+    validations:
+      required: true
