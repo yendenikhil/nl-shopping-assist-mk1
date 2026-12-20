@@ -30,10 +30,11 @@ Docker is the only supported install. On a machine with Docker and Compose v2, f
 
 ```sh
 git clone https://github.com/yendenikhil/shopping-assist-nl.git && cd shopping-assist-nl
-docker compose up -d --build        # first install, and every update after `git pull`
+docker compose up -d                # first install
+docker compose pull && docker compose up -d   # every update
 ```
 
-`compose.yaml` has one service (`app`), one port and one volume (`shopping-assist-nl_data`, the database, which survives every update). The image is built on the machine that runs it (`Dockerfile`, `node:24-slim`). The app starts its own scheduler (see Scheduled jobs), so there is no second service. Back up the database before an update (see Backups). An update refreshes no Catalogue: Stores keep their prices until the next Friday run, except a chosen Store with no Listings, which is filled at once.
+`compose.yaml` has one service (`app`), one port and one volume (`shopping-assist-nl_data`, the database, which survives every update). The image is the published `ghcr.io/yendenikhil/shopping-assist-nl:1`; for a local build run `docker build -t ghcr.io/yendenikhil/shopping-assist-nl:1 .` (`Dockerfile`, `node:24-slim`). The app starts its own scheduler (see Scheduled jobs), so there is no second service. Back up the database before an update (see Backups). An update refreshes no Catalogue: Stores keep their prices until the next Friday run, except a chosen Store with no Listings, which is filled at once.
 
 Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. The container's health check is `GET /api/health`, which answers `200 ok`. Logs: `docker compose logs -f app`. A job by hand: `docker compose exec app node src/cli/fetch-offers.ts`.
 
