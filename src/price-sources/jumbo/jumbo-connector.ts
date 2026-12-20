@@ -19,7 +19,7 @@ import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, S
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { type JumboParsed, parseJumboFolder, parseJumboProducts } from './jumbo-parser.ts';
-import { USER_AGENT } from '../user-agent.ts';
+import { USER_AGENT, VERSION } from '../user-agent.ts';
 
 const ENDPOINT = 'https://www.jumbo.com/api/graphql';
 const BATCH_SIZE = 20;
@@ -27,15 +27,14 @@ const BATCH_SIZE = 20;
 const HEALTH_CHECK_SEARCH = 'halfvolle melk';
 
 /**
- * The only client identification sent besides content negotiation: the two Apollo headers the
- * Jumbo website's own search client sends (without them the server answers with an Apollo
- * CSRF-prevention error), and a User-Agent that names this app. See ADR-0006.
+ * The only client identification sent besides content negotiation: the two Apollo headers that
+ * name this app (without them the server answers with an Apollo CSRF-prevention error), and a User-Agent that names this app. See ADR-0006.
  */
 export const JUMBO_HEADERS = {
   'content-type': 'application/json',
   accept: 'application/json',
-  'apollographql-client-name': 'JUMBO_WEB-search',
-  'apollographql-client-version': 'master',
+  'apollographql-client-name': 'shopping-assist-nl',
+  'apollographql-client-version': VERSION,
   'user-agent': USER_AGENT,
 };
 
