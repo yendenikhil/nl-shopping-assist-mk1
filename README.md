@@ -4,7 +4,7 @@ A household grocery List with cross-Store price comparison, for one household, r
 
 ## Run it
 
-Needs Node.js 22.18 or later. Node runs the TypeScript directly, so there is no build step. SQLite is Node's built-in `node:sqlite`, so nothing native has to compile on the Pi.
+Needs Node.js 24.7 or later. Node runs the TypeScript directly, so there is no build step. SQLite is Node's built-in `node:sqlite`, so nothing native has to compile on the Pi.
 
 ```sh
 npm install
