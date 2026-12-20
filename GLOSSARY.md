@@ -1,4 +1,4 @@
-# NL Shopping Assist
+# Shopping Assist NL
 
 A household grocery assistant for the Netherlands: it keeps a running shopping list, compares prices across supermarket chains, and splits the list into one list per store for each shopping run.
 

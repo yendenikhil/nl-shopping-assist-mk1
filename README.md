@@ -1,4 +1,4 @@
-# NL Shopping Assist
+# Shopping Assist NL
 
 A household grocery List with cross-Store price comparison, for one household, running on a Raspberry Pi and reached over Tailscale (ADR-0003). Vocabulary: `GLOSSARY.md`. Decisions: `docs/adr/`. Coding standards: `CODING_STANDARDS.md`. Spec: issue #1.
 
@@ -29,24 +29,24 @@ Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can conn
 On a Linux machine with systemd, from a checkout, as the user the app should run as (not root):
 
 ```sh
-git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-shopping-assist-mk1
+git clone https://github.com/yendenikhil/shopping-assist-nl.git && cd shopping-assist-nl
 ./deploy/install.sh          # first install
 git pull && ./deploy/install.sh   # every update
 ```
 
-`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs and the weekly Catalogue refresh (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. An update first stops the scheduled jobs (they run from the checkout, so the new version of one would migrate the database) and backs up the database (see Backups); if the backup fails, it stops there. It then restarts the server, waits until it answers, restarts the scheduler and runs the first Catalogue refresh (see First refresh after an update). Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never overwritten. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
+`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`shopping-assist-nl.service`) and the scheduler of the daily jobs and the weekly Catalogue refresh (`shopping-assist-nl-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. An update first stops the scheduled jobs (they run from the checkout, so the new version of one would migrate the database) and backs up the database (see Backups); if the backup fails, it stops there. It then restarts the server, waits until it answers, restarts the scheduler and runs the first Catalogue refresh (see First refresh after an update). Settings go in `/etc/shopping-assist-nl.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never overwritten. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
 
 ### Install with Docker
 
 On a machine with Docker and Compose v2, from a checkout:
 
 ```sh
-git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-shopping-assist-mk1
+git clone https://github.com/yendenikhil/shopping-assist-nl.git && cd shopping-assist-nl
 ./deploy/docker-install.sh          # first install
 git pull && ./deploy/docker-install.sh   # every update
 ```
 
-The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`), backs up the database (see Backups; if that fails, it stops and the old version keeps running), starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs and the weekly Catalogue refresh), from the same image, and runs the first Catalogue refresh (see First refresh after an update). The database is in the Docker volume `nl-shopping-assist_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
+The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`), backs up the database (see Backups; if that fails, it stops and the old version keeps running), starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs and the weekly Catalogue refresh), from the same image, and runs the first Catalogue refresh (see First refresh after an update). The database is in the Docker volume `shopping-assist-nl_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
 
 Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. Logs: `docker compose logs -f app scheduler`. A job by hand: `docker compose exec app node src/cli/fetch-offers.ts`.
 
@@ -65,12 +65,12 @@ Every run of either script backs up the database before the new version can migr
 Under systemd:
 
 ```sh
-sudo systemctl stop nl-shopping-assist nl-shopping-assist-scheduler
+sudo systemctl stop shopping-assist-nl shopping-assist-nl-scheduler
 ls data/backups                        # pick the one the update printed
 cp data/backups/<backup>.db data/shopping.db
 rm -f data/shopping.db-wal data/shopping.db-shm
 git checkout <commit>                  # rolling back only
-./deploy/install.sh                    # rolling back only; to restore only: sudo systemctl start nl-shopping-assist nl-shopping-assist-scheduler
+./deploy/install.sh                    # rolling back only; to restore only: sudo systemctl start shopping-assist-nl shopping-assist-nl-scheduler
 ```
 
 With Docker:
@@ -83,7 +83,7 @@ git checkout <commit>                  # rolling back only
 ./deploy/docker-install.sh             # rolling back only; to restore only: docker compose up -d
 ```
 
-`git checkout main` returns to the newest version later. Under systemd, use the `DATABASE_PATH` of `/etc/nl-shopping-assist.env` if it is not `data/shopping.db`.
+`git checkout main` returns to the newest version later. Under systemd, use the `DATABASE_PATH` of `/etc/shopping-assist-nl.env` if it is not `data/shopping.db`.
 
 ### Scheduled jobs
 

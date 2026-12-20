@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds and (re)starts NL Shopping Assist with Docker Compose (#49). Run from the checkout:
+# Builds and (re)starts Shopping Assist NL with Docker Compose (#49). Run from the checkout:
 #   ./deploy/docker-install.sh               first install, and every update after `git pull`
 #   ./deploy/docker-install.sh --skip-tests  skip the typecheck and tests
 #   ./deploy/docker-install.sh --dry-run     print what it would do, change nothing
-# The database is in the Docker volume `nl-shopping-assist_data` and survives every update. Each
+# The database is in the Docker volume `shopping-assist-nl_data` and survives every update. Each
 # run backs it up there (data/backups/) before the new version can migrate it, and gives every
 # Store that has never had a Catalogue refresh its first one (about 25 minutes).
 set -euo pipefail
@@ -34,7 +34,7 @@ fi
 
 if [ "$SKIP_TESTS" = false ]; then
   echo "== Typecheck and tests (in Docker)"
-  run docker build --target check --tag nl-shopping-assist:check .
+  run docker build --target check --tag shopping-assist-nl:check .
 fi
 
 echo "== Build"
@@ -50,7 +50,7 @@ run docker compose run --rm --no-deps -T app node src/cli/backup.ts || {
 echo "== Start"
 run docker compose up -d --remove-orphans
 # Old images of the app are left dangling by each rebuild.
-run docker image prune -f --filter label=app=nl-shopping-assist >/dev/null
+run docker image prune -f --filter label=app=shopping-assist-nl >/dev/null
 
 if [ "$DRY_RUN" = false ]; then
   echo "== Waiting for the app"

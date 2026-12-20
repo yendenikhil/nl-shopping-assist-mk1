@@ -17,7 +17,7 @@ content-type: application/json
 accept: application/json
 apollographql-client-name: JUMBO_WEB-search
 apollographql-client-version: master
-user-agent: nl-shopping-assist/0.1 (personal household use)
+user-agent: shopping-assist-nl/<version> (+https://github.com/yendenikhil/shopping-assist-nl)
 ```
 
 The first four are what the endpoint needs. The User-Agent is ours and says so: we do not present a browser's. Cookies the site sets are not stored or sent back. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, 8 s timeout.

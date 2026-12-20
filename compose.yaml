@@ -1,12 +1,12 @@
-# NL Shopping Assist in Docker (#49): the app, and the scheduler that runs under systemd elsewhere
+# Shopping Assist NL in Docker (#49): the app, and the scheduler that runs under systemd elsewhere
 # (07:00 health check, 08:30 Offer fetch, Friday 03:00 Catalogue refresh, Europe/Amsterdam).
 # Install or update with deploy/docker-install.sh. Settings: .env next to this file (see README).
-name: nl-shopping-assist
+name: shopping-assist-nl
 
 services:
   app:
     build: .
-    image: nl-shopping-assist:latest
+    image: shopping-assist-nl:latest
     restart: unless-stopped
     # No login (ADR-0003): keep the port off the internet. Docker's published ports bypass ufw, so
     # set BIND_ADDRESS to the VM's Tailscale IP (or 127.0.0.1) to limit who can connect.
@@ -16,7 +16,7 @@ services:
       - data:/app/data
 
   scheduler:
-    image: nl-shopping-assist:latest
+    image: shopping-assist-nl:latest
     restart: unless-stopped
     command: ["node", "src/cli/scheduler.ts"]
     # The image's healthcheck asks the web server, which this container does not run.
