@@ -753,3 +753,12 @@ Behaviour that is understood and left as it is, until the owner decides otherwis
 - **Folder Offers with no price (#59).** A folder Offer whose text gives no price and is not "N% korting" or "N,NN korting" (Jumbo's "1,59 per 100 gram") is shown on This week's Offers but is not On Offer on the Listing: with no Effective price there is nothing to judge it against the Usual price (GLOSSARY: On Offer), so it is not in search, autocomplete or the List, and it triggers no alert.
 - **Dirk and Home branch (#27).** Dirk prices are national, not for the Home branch.
 - **Online vs in-store prices.** Every price here comes from a chain's website or app, not from the shelf. Jumbo is documented (Consumentenbond, 2018 and 2020) as using several price levels per branch, also online, so its price may not match your branch. Dirk says it has no card or app prices and the site prices every user at one internal store id (66), but whether branches differ is unknown. For AH no difference in regular prices was found, but some Bonus items are store-only, some bundles are online-only (`AHONLINE`), and Bonus prices need the Bonus card. For Vomar nothing could be checked. See [docs/research/online-vs-store-prices.md](docs/research/online-vs-store-prices.md).
+
+## Licence
+
+Released under the GNU Affero General Public License, version 3 or any later version (`AGPL-3.0-or-later`, see `LICENSE` and [ADR-0008](docs/adr/0008-released-under-agpl.md)). Copyright (c) 2026 Nik.
+
+- **Covered**: the code, the tests, the documentation and the ADRs.
+- **Not covered**: the skills in `.claude/skills/`, which keep their own licences, and the Stores' names and data, including the recorded answers in `test/recordings/`.
+- **Contributions** come in under the same licence, with no contributor agreement.
+- If you change the app and let others use it over a network, offer them your changed source. The More page links to it; set `SOURCE_URL` to its address.
