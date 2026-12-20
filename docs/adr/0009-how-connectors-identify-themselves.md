@@ -15,7 +15,7 @@ The app is being made ready for others to run (#84), so what one owner accepted 
 | Dirk | Nothing | Nothing |
 | Vomar | Nothing | Nothing |
 
-Tried on 2026-12-20 with eleven requests in all: AH's token, product, category and Bonus overview requests, Jumbo's search and Dirk's products query answered this way. The other requests are checked when the code changes (#96); until then it still sends the old headers.
+Tried on 2026-12-20 with ten requests in all: AH's token, product, category and Bonus overview requests, Jumbo's search and Dirk's products query answered this way. The other requests are checked when the code changes (#96); until then it still sends the old headers.
 
 **A Store that answers only to its own app or site has blocked us.** The borrowed identity is not put back, and a contribution that does so is not accepted. That may cost a Store, even AH.
 
