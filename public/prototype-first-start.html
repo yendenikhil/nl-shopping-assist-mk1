@@ -1,0 +1,90 @@
+<!doctype html>
+<!--
+  PROTOTYPE, throwaway (issue #93, "The first start for a new household", map #84).
+  Three variants of the first start, switchable via ?variant=A|B|C, on this throwaway route.
+  Nothing here calls the API: all state is made up and lives in memory. Never merge to main.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f7a4d" />
+    <title>PROTOTYPE first start · NL Shopping Assist</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <style>
+      /* Prototype-only styles. */
+      body.no-nav { padding-bottom: 6rem; }
+      .proto-screen { max-width: 36rem; margin: 0 auto; padding: 1rem; padding-bottom: 7rem; }
+      .proto-step { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.25rem; }
+      .proto-screen h2 { margin: 0 0 0.75rem; font-size: 1.35rem; }
+      .proto-screen p { line-height: 1.45; }
+      .proto-field { display: grid; gap: 0.3rem; margin-bottom: 0.9rem; }
+      .proto-field input, .proto-add input {
+        padding: 0.7rem 0.8rem; font-size: 1.05rem; border: 1px solid var(--line); border-radius: 0.5rem; width: 100%;
+      }
+      .proto-field .size, .proto-hint { color: var(--muted); font-size: 0.85rem; }
+      .proto-code { overflow-wrap: anywhere; font-family: ui-monospace, monospace; background: #eef2f0; padding: 0.1rem 0.35rem; border-radius: 0.3rem; }
+      .proto-stores { display: grid; gap: 0.5rem; margin: 0.75rem 0; }
+      .proto-store {
+        display: grid; grid-template-columns: auto 4.5rem 1fr; align-items: center; gap: 0.75rem;
+        min-height: var(--tap); padding: 0.6rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem;
+      }
+      .proto-store input { width: 1.5rem; height: 1.5rem; accent-color: var(--accent); margin: 0; }
+      .proto-store.disabled { opacity: 0.5; }
+      .proto-terms { background: #f1f8f4; border-left: 3px solid var(--accent); padding: 0.6rem 0.8rem; border-radius: 0.4rem; font-size: 0.92rem; }
+      .proto-nav-buttons { display: flex; gap: 0.75rem; align-items: center; }
+      .proto-nav-buttons .primary-button { flex: 1; }
+      .proto-fill { display: grid; gap: 0.5rem; margin: 0.75rem 0; }
+      .proto-fill-row {
+        display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.25rem 0.75rem; align-items: center;
+        padding: 0.6rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem;
+      }
+      .proto-fill-row .bar { grid-column: 2; height: 0.4rem; background: var(--line); border-radius: 1rem; overflow: hidden; }
+      .proto-fill-row .bar > span { display: block; height: 100%; background: var(--accent); }
+      .proto-fill-row.failed { border-color: #e8b45a; background: #fff8ec; }
+      .proto-fill-row.blocked { border-color: #e0a0a0; background: #fff1f1; }
+      .proto-strip { margin: 0 0 0.75rem; padding: 0.6rem 0.8rem; background: #f1f8f4; border: 1px solid #cfe6da; border-radius: 0.6rem; font-size: 0.9rem; }
+      .proto-card { background: var(--card); border: 1px solid var(--line); border-radius: 0.9rem; padding: 0.9rem; margin-bottom: 1rem; }
+      .proto-card h3 { margin: 0 0 0.5rem; font-size: 1.05rem; }
+      .proto-check { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.6rem; align-items: start; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+      .proto-check summary { cursor: pointer; min-height: 1.5rem; }
+      .proto-check .done { color: var(--accent); font-weight: 700; }
+      .proto-add { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+      .proto-add input { flex: 1; min-width: 0; }
+      .proto-add button { min-width: var(--tap); flex: none; }
+      .proto-result { display: grid; gap: 0.35rem; padding: 0.7rem 0.8rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; margin-bottom: 0.5rem; }
+      .proto-prices { display: flex; flex-wrap: wrap; gap: 0.4rem; font-size: 0.85rem; }
+      .proto-price { display: inline-flex; gap: 0.3rem; align-items: center; }
+      .proto-pending { color: var(--muted); font-size: 0.85rem; }
+      .proto-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0; }
+      .proto-chip { padding: 0.35rem 0.7rem; background: #eef2f0; border-radius: 1rem; font-size: 0.95rem; }
+      .proto-chip button { border: 0; background: none; font: inherit; color: var(--muted); min-width: 1.5rem; min-height: 1.5rem; cursor: pointer; }
+      .proto-offer { color: #b3261e; font-weight: 600; font-size: 0.85rem; }
+      .proto-ask { background: #fffbe6; border: 1px solid #ecd77a; border-radius: 0.6rem; padding: 0.7rem 0.8rem; margin-bottom: 0.75rem; font-size: 0.92rem; }
+
+      /* The prototype's own controls: deliberately unlike the app. */
+      .proto-switcher {
+        position: fixed; left: 50%; transform: translateX(-50%); z-index: 50;
+        bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 0.5rem);
+        display: flex; align-items: center; gap: 0.25rem; padding: 0.3rem; border-radius: 2rem;
+        background: #16161a; color: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); font: 600 0.85rem system-ui, sans-serif;
+      }
+      body.no-nav .proto-switcher { bottom: calc(env(safe-area-inset-bottom) + 0.75rem); }
+      .proto-switcher button { width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: #2c2c33; color: #fff; font-size: 1rem; cursor: pointer; }
+      .proto-switcher span { padding: 0 0.5rem; white-space: nowrap; }
+      .proto-sim {
+        position: fixed; top: calc(env(safe-area-inset-top) + 0.4rem); right: 0.4rem; z-index: 50;
+        max-width: min(22rem, calc(100vw - 0.8rem)); font: 0.8rem system-ui, sans-serif; color: #fff;
+      }
+      .proto-sim > summary { list-style: none; cursor: pointer; padding: 0.4rem 0.7rem; border-radius: 1rem; background: #16161a; box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); text-align: right; }
+      .proto-sim[open] > div { margin-top: 0.3rem; padding: 0.7rem; background: #16161a; border-radius: 0.7rem; box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); max-height: 70vh; overflow: auto; }
+      .proto-sim button, .proto-sim select { font: inherit; margin: 0.15rem 0.15rem 0.15rem 0; padding: 0.35rem 0.55rem; border: 0; border-radius: 0.4rem; background: #2c2c33; color: #fff; cursor: pointer; }
+      .proto-sim pre { white-space: pre-wrap; word-break: break-word; background: #000; padding: 0.5rem; border-radius: 0.4rem; margin: 0.4rem 0 0; font-size: 0.72rem; }
+      .proto-sim .lbl { color: #aaa; margin: 0.4rem 0 0.1rem; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/prototype-first-start.js"></script>
+  </body>
+</html>
