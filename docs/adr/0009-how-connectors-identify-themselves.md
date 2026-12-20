@@ -32,7 +32,7 @@ Jumbo's and Dirk's terms forbid automated reading. Whether that binds someone wi
 
 ## When a Store objects in writing
 
-- **To the maintainer, about the app**: the maintainer's household stops using that Store, and the next release leaves its Connector out, saying why in the release notes and the README. It comes back only if the Store agrees. Installations already running cannot be switched off from here; their owners are told and asked to stop.
+- **To the maintainer, about the app**: the maintainer's household stops using that Store, and the next release leaves its Connector out, saying why in the release notes and the README. It comes back only if the Store agrees. Installations already running stop asking that Store through the daily notices check (ADR-0015, which replaces what this said before).
 - **To one household**: that household turns the Store off and is asked to report it. The Connector stays for the others, unless the objection is about the app itself.
 
 ## Considered options
