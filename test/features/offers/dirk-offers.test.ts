@@ -17,7 +17,7 @@ it("prices a List Item with Dirk's current price and Offer after the daily Offer
   const [found] = (await api.get('/api/search?q=rode+kool')).body.results;
   await api.post('/api/list/items', { listingId: found.id, quantity: 2 });
 
-  const fetched = await api.post('/api/offers/fetch');
+  const fetched = await api.fetchOffers();
   const trip = await api.post('/api/trips');
 
   expect(fetched.body.connectors).toEqual([{ store: 'dirk', ok: true, listings: 1, offers: 1 }]);

@@ -35,7 +35,7 @@ async function watch(api: Api, query: string): Promise<void> {
 }
 
 async function dailyFetch(api: Api) {
-  const res = await api.post('/api/offers/fetch');
+  const res = await api.fetchOffers();
   expect(res.status).toBe(200);
   return res.body;
 }

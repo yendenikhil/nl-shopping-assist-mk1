@@ -6,7 +6,15 @@ import { createApp } from '../../src/app.ts';
 import { FakeClock } from '../../src/clock.ts';
 import type { AppDeps } from '../../src/deps.ts';
 import { type Database, openDatabase } from '../../src/db/database.ts';
+import {
+  CatalogueRefreshError,
+  NotRefreshableError,
+  refreshCatalogue as refreshStore,
+  RefreshRunningError,
+} from '../../src/features/catalogue/catalogue-refresh.ts';
 import { upsertListing } from '../../src/features/catalogue/listings.ts';
+import { checkConnectorHealth } from '../../src/features/connector-status/health-check.ts';
+import { fetchOffersDaily } from '../../src/features/offers/offer-fetch.ts';
 import type { Connector, SourceListing } from '../../src/price-sources/price-source.ts';
 import { FakeConnector } from './fake-price-source.ts';
 
@@ -61,9 +69,25 @@ export function createTestApp(options: TestAppOptions = {}) {
       const listings = range.listings.filter((listing) => listing.store === store);
       // Jumbo's refresh only re-prices what the Catalogue has, so its Listings are put there first.
       if (store === 'jumbo') for (const listing of listings) upsertListing(db, listing, clock.now());
-      const seeding = createApp({ db, clock, priceSources: { connectors: [new FakeConnector(store).serveRange(listings)] } });
-      const res = await seeding.request(`/api/catalogue/refresh/${store}`, { method: 'POST' });
-      if (res.status !== 200) throw new Error(`Refresh of ${store}: ${await res.text()}`);
+      const seeding = { db, clock, priceSources: { connectors: [new FakeConnector(store).serveRange(listings)] } };
+      const res = await refresh(seeding, store);
+      if (res.status !== 200) throw new Error(`Refresh of ${store}: ${JSON.stringify(res.body)}`);
+    }
+  }
+
+  /**
+   * The commands the web no longer runs (ADR-0010), as what they print: `{ status, body }` with the
+   * status 200 for success, 409 for a refresh already running, 400 for a Store that cannot be
+   * refreshed, 502 for one that failed (`kind` in the body).
+   */
+  async function refresh(on: Pick<AppDeps, 'db' | 'clock' | 'priceSources'>, store: string) {
+    try {
+      return { status: 200, body: await refreshStore(on, store) as unknown };
+    } catch (error) {
+      if (error instanceof RefreshRunningError) return { status: 409, body: { error: error.message } };
+      if (error instanceof NotRefreshableError) return { status: 400, body: { error: error.message } };
+      if (error instanceof CatalogueRefreshError) return { status: 502, body: { error: error.message, kind: error.kind } };
+      throw error;
     }
   }
 
@@ -77,6 +101,12 @@ export function createTestApp(options: TestAppOptions = {}) {
     /** The Listings the next `refreshCatalogue()` brings; assign or push to change it. */
     range,
     refreshCatalogue,
+    /** The Catalogue refresh command for one Store. */
+    refresh: (store: string) => refresh(deps, store),
+    /** The Offer fetch command. */
+    fetchOffers: async () => ({ status: 200, body: JSON.parse(JSON.stringify(await fetchOffersDaily(deps))) }),
+    /** The health check command. */
+    checkHealth: async () => ({ status: 200, body: JSON.parse(JSON.stringify({ connectors: await checkConnectorHealth(deps) })) }),
     get: (path: string) => request('GET', path),
     post: (path: string, body?: unknown) => request('POST', path, body),
     put: (path: string, body?: unknown) => request('PUT', path, body),

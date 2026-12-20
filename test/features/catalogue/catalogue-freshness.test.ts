@@ -33,7 +33,7 @@ const storesWithOldPrices = async (api: TestApp) => (await api.get('/api/catalog
 async function refresh(api: TestApp, ...stores: ReadonlyArray<(typeof STORES)[number]>) {
   for (const store of stores) {
     if (store === 'jumbo') await api.get('/api/list/autocomplete/jumbo?q=melk');
-    expect((await api.post(`/api/catalogue/refresh/${store}`)).status).toBe(200);
+    expect((await api.refresh(store)).status).toBe(200);
   }
 }
 
@@ -59,7 +59,7 @@ describe('Freshness of the Catalogue', () => {
     api.clock.set('2026-12-11T02:00:00Z');
     await refresh(api, 'ah', 'jumbo');
     connector('dirk').failWith = new Error('boom');
-    await api.post('/api/catalogue/refresh/dirk');
+    await api.refresh('dirk');
 
     api.clock.set('2026-12-12T02:00:01Z');
     expect(await storesWithOldPrices(api)).toEqual([old('dirk', '2026-12-04T02:00:00.000Z'), old('vomar', '2026-12-04T02:00:00.000Z')]);

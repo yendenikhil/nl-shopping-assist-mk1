@@ -18,7 +18,7 @@ async function aShopper(listings: SourceListing[], offers: SourceOffer[], quanti
   const api = createTestApp({ now: '2026-12-09T09:00:00Z', listings, connectors: [ah] });
   await api.refreshCatalogue();
   const itemId = await add(api, listings[0]!, quantity);
-  await api.post('/api/offers/fetch');
+  await api.fetchOffers();
   return { api, itemId, ah };
 }
 
@@ -173,7 +173,7 @@ describe('Upsize suggestion with Offers', () => {
     const { api, itemId } = await aShopper([small, large], [anOffer(large, { mechanism: { kind: 'straight_price', priceCents: 500 } })]);
     // The daily Offer fetch covers Products the household has listed: list the large pack once.
     await api.delete(`/api/list/items/${await add(api, large)}`);
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     const trip = await validate(api);
 
@@ -231,7 +231,7 @@ describe('Deciding on a multi-buy Offer suggestion', () => {
     ah.offers = [anOffer(blueBand, { mechanism: onePlusOne, validFrom: '2026-12-14', validUntil: '2026-12-20' })];
     const again = itemId;
     await api.patch(`/api/list/items/${again}`, { picked: true });
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     expect((await validate(api)).items[0].suggestions).toEqual([]);
 
     await api.delete(`/api/list/items/${again}/rejected-suggestions`);

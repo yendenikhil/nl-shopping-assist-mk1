@@ -54,9 +54,9 @@ describe('One refresh of a Store at a time', () => {
     const first = createTestApp({ db: connection(), connectors: [slow.connector] });
     const second = same ? first : createTestApp({ db: connection(), connectors: [vomar] });
 
-    const running = first.post('/api/catalogue/refresh/vomar');
+    const running = first.refresh('vomar');
     await slow.isAsked;
-    const refused = await second.post('/api/catalogue/refresh/vomar');
+    const refused = await second.refresh('vomar');
     const all = await refreshAllCatalogues(second.deps);
 
     expect(refused).toEqual({ status: 409, body: { error: '"vomar" is already being refreshed' } });
@@ -67,7 +67,7 @@ describe('One refresh of a Store at a time', () => {
 
     slow.answer();
     expect((await running).status).toBe(200);
-    expect((await second.post('/api/catalogue/refresh/vomar')).status).toBe(200);
+    expect((await second.refresh('vomar')).status).toBe(200);
   });
 
   it('is not found due by the schedule, so that no try is spent on it', async () => {
@@ -76,7 +76,7 @@ describe('One refresh of a Store at a time', () => {
     const schedulers = { db: connection(), priceSources: { connectors: [new FakeConnector('vomar').serveRange([])] } };
     const stores = () => refreshableStores(schedulers).map(({ store }) => store);
 
-    const running = update.post('/api/catalogue/refresh/vomar');
+    const running = update.refresh('vomar');
     await slow.isAsked;
     expect(stores()).toEqual([]);
 
@@ -90,10 +90,10 @@ describe('One refresh of a Store at a time', () => {
     const first = createTestApp({ db: connection(), connectors: [slow.connector] });
     const second = createTestApp({ db: connection(), connectors: [new FakeConnector('vomar').serveRange([melk('vomar')])] });
 
-    const running = first.post('/api/catalogue/refresh/ah');
+    const running = first.refresh('ah');
     await slow.isAsked;
 
-    expect((await second.post('/api/catalogue/refresh/vomar')).status).toBe(200);
+    expect((await second.refresh('vomar')).status).toBe(200);
     slow.answer();
     expect((await running).status).toBe(200);
   });
@@ -104,10 +104,10 @@ describe('One refresh of a Store at a time', () => {
     const second = createTestApp({ db: connection(), connectors: [vomar] });
 
     vomar.failWith = new Error('Vomar: down');
-    expect((await first.post('/api/catalogue/refresh/vomar')).status).toBe(502);
+    expect((await first.refresh('vomar')).status).toBe(502);
     vomar.failWith = undefined;
 
-    expect((await second.post('/api/catalogue/refresh/vomar')).status).toBe(200);
+    expect((await second.refresh('vomar')).status).toBe(200);
   });
 });
 
@@ -133,7 +133,7 @@ describe('Writing while another process writes', () => {
     const api = createTestApp({ db: connection(), connectors: [new FakeConnector('vomar').serveRange([melk('vomar')])] });
     await anotherProcessWriting();
 
-    const res = await api.post('/api/catalogue/refresh/vomar');
+    const res = await api.refresh('vomar');
 
     expect(res).toEqual({ status: 200, body: { store: 'vomar', listings: 1, created: 1, updated: 0 } });
   });
