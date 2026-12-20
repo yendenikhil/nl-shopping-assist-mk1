@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { AppDeps } from './deps.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { connectorStatusRoutes } from './features/connector-status/routes.ts';
@@ -18,6 +19,16 @@ import { watchRoutes } from './features/watches/routes.ts';
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
 
+  // ADR-0013: the app sends its own headers, whatever proxy is in front.
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Referrer-Policy', 'same-origin');
+    c.header('Strict-Transport-Security', 'max-age=31536000');
+  });
+  app.use('/api/*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) }));
+
   app.route('/api', healthRoutes());
   app.route('/api', catalogueRoutes(deps));
   app.route('/api', listRoutes(deps));
@@ -30,7 +41,7 @@ export function createApp(deps: AppDeps): Hono {
 
   app.onError((error, c) => {
     console.error(error);
-    return c.json({ error: error.message }, 500);
+    return c.json({ error: 'Something went wrong' }, 500);
   });
   return app;
 }
