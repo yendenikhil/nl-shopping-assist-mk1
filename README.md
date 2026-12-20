@@ -56,7 +56,7 @@ Both scripts end by running `refresh-catalogue.ts never-refreshed`: the first Ca
 
 ### Backups
 
-Every run of either script backs up the database before the new version can migrate it, and prints where. A backup is one consistent file, `backups/shopping-<time in UTC>.db` beside the database (`data/backups/`, under Docker in the volume), made by `node src/cli/backup.ts`, which is also safe to run by hand while the app is running. Nothing deletes old backups. To copy them off a Docker install: `docker compose cp app:/app/data/backups ./backups`.
+Every run of either script backs up the database before the new version can migrate it, and prints where. A backup is one consistent file, `backups/shopping-<time in UTC>.db` beside the database (`data/backups/`, under Docker in the volume), made by `node src/cli/backup.ts`, which is also safe to run by hand while the app is running. The app also backs itself up on start whenever migrations are pending (`backups/shopping-before-migration-<time>.db`); the last 5 of those are kept, and backups made by hand are never deleted. All pending migrations run in one transaction, so a failing one leaves the database as it was; a database written by a newer version makes the app refuse to start (see Rolling back below). To copy them off a Docker install: `docker compose cp app:/app/data/backups ./backups`.
 
 **Restoring** puts the database back as it was; what changed since the backup is lost. Stop the app first, and remove the `-wal` and `-shm` files: they belong to the database being replaced.
 
