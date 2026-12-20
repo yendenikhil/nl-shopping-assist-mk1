@@ -20,6 +20,10 @@ _Avoid_: User, account
 A **Member** who runs the **Installation**: decides which **Stores** are **Allowed**, and which **Households** and **Members** it has.
 _Avoid_: Admin, operator
 
+**Activity**:
+The **Household**'s record of every change its **Members** made to its data: who, what and when. The **Installation**'s own record, of what **Owners** did, is its **Installation activity**.
+_Avoid_: Log, audit trail, history
+
 ## List
 
 **List**:
