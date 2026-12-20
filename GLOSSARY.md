@@ -49,8 +49,12 @@ A supermarket chain in scope (AH, Jumbo, Dirk, Vomar).
 _Avoid_: Shop, retailer, supermarket
 
 **Allowed**:
-Said of a **Store** the **Owner** lets the **Installation** ask. A lasting **Block** takes it away until an Owner allows the Store again.
+Said of a **Store** the **Owner** lets the **Installation** ask. A lasting **Block** takes it away until an Owner allows the Store again. A **Withdrawn** Store cannot be allowed.
 _Avoid_: Enabled, active, on
+
+**Withdrawn**:
+Said of a **Store** whose **Connector** the app no longer ships because the Store objected. No **Installation** may ask it; its data is kept in case it agrees and comes back.
+_Avoid_: Removed, dropped, deprecated
 
 **Chosen**:
 Said of an **Allowed** **Store** a **Household** compares and shops at. To that Household, a Store it has not chosen is not there.
