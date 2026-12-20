@@ -25,7 +25,7 @@ The first four are what the endpoint needs. The User-Agent is ours and says so: 
 ## How much is asked
 
 - **Weekly Catalogue refresh**: the known Listings by sku, 20 per request, about 770 requests (15,443 Jumbo Listings from Checkjebon). Nothing is walked to find products, so new Jumbo products do not come in this way.
-- **A user's own search**: the GraphQL product search, first page only. Autocomplete asks it when the shopper pauses typing (#82), and keeps what it answers; this is how new Jumbo products come in. One request per pause, none for fewer than 3 characters, not again for the same text within 10 minutes, and none for an hour after a block.
+- **A user's own search**: the GraphQL product search, first page only. Autocomplete asks it when the shopper pauses typing (#82), and keeps what it answers; this is how new Jumbo products come in. One request per pause, none for fewer than 3 characters, not again for the same text within 10 minutes, and none while Jumbo is blocking (ADR-0010).
 - **Daily**: the Offer fetch and the Price check ask about the Listings of the Products on the List; the health check is one search; the Offer folder is one `promotions` query, the one the website's aanbiedingen page is built from.
 
 ## What we still refuse
@@ -43,7 +43,7 @@ About 770 requests in one run is far more than Jumbo has seen from this app, and
 
 ## If Jumbo blocks us
 
-The refresh stops at the first 403, 429, challenge page or unexpected answer: no further request is made and nothing is written, so Jumbo keeps the prices it had, with their date. The "Connector broken" status and warning appear. The scheduled refresh is not retried after a block: the scheduler leaves Jumbo until the next weekly run, while a network failure (no answer, HTTP 5xx) may be tried again the same night. The other requests listed above are still made: the daily health check and Offer fetch (which is run again, up to 4 tries a day, while any Store fails), Price checks, the live search (nothing new for an hour after a block it met itself), and a refresh run by hand or by an update. Nothing escalates. If the block persists the owner decides whether to stop. Stopping is the expected response to a block, not an engineering problem to solve.
+The refresh stops at the first 403, 429, challenge page or unexpected answer: no further request is made and nothing is written, so Jumbo keeps the prices it had, with their date. The "Connector broken" status and warning appear. What may still be asked after that is in ADR-0010. Nothing escalates. If the block persists the owner decides whether to stop. Stopping is the expected response to a block, not an engineering problem to solve.
 
 ## How to revert
 

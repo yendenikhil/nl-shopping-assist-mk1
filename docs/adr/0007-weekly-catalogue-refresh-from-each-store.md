@@ -1,6 +1,6 @@
 # Weekly Catalogue refresh from each Store itself
 
-No Dutch supermarket offers an official product API. **The Catalogue comes from each Store itself**: once a week, on Friday at 03:00 (Europe/Amsterdam), a Catalogue refresh fetches each Store's Listings and prices through that Store's Connector, on the unofficial app or web interfaces its own site or app uses. The Connectors also give the Offers and the prices of a Price check. This replaces the earlier decision, which took the Catalogue of every Store from the open Checkjebon dataset (github.com/supermarkt/checkjebon).
+No Dutch supermarket offers an official product API. **The Catalogue comes from each Store itself**: once a week, at night (ADR-0010), a Catalogue refresh fetches each Store's Listings and prices through that Store's Connector, on the unofficial app or web interfaces its own site or app uses. The Connectors also give the Offers and the prices of a Price check. This replaces the earlier decision, which took the Catalogue of every Store from the open Checkjebon dataset (github.com/supermarkt/checkjebon).
 
 ## Why Checkjebon was dropped
 
@@ -23,9 +23,7 @@ A refresh is all or nothing per Store: nothing is written until the whole answer
 
 ## The app stops when a Store blocks it
 
-A 403, a 429, a challenge or block page, or an answer without the data that is certainly there ends that Store's Catalogue refresh at once, and **the scheduled refresh is not retried**: the scheduler leaves the Store until the next weekly run.
-
-Other requests still reach a Store that has blocked a refresh: the daily health check; the daily Offer fetch, which asks every Store and, while any Store fails, is run again every 20 minutes, 4 tries a day (and asks for a Store's Offer folder even when its Listings were just refused); a Price check; the live Jumbo search (which asks nothing new for an hour after a block it met itself); and a refresh run by hand or by an update. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, no proxies, no rotating addresses, nothing that gets around bot protection (Plus was dropped from scope for this reason). How each Connector identifies itself, the few values it borrows from a Store, and what happens when a Store objects in writing are in ADR-0009. **Stopping is the expected response to a block, not an engineering problem to solve.** If a block persists, the owner decides what happens to that Store.
+A 403, a 429, a challenge or block page, or an answer without the data that is certainly there is a block. It ends that Store's Catalogue refresh at once, and what the app may still ask that Store afterwards is in ADR-0010. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, no proxies, no rotating addresses, nothing that gets around bot protection (Plus was dropped from scope for this reason). How each Connector identifies itself, the few values it borrows from a Store, and what happens when a Store objects in writing are in ADR-0009. **Stopping is the expected response to a block, not an engineering problem to solve.** If a block persists, the owner decides what happens to that Store.
 
 ## Considered Options
 
