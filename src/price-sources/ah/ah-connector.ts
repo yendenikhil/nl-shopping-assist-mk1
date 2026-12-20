@@ -38,7 +38,8 @@ const PAGE_SIZE = 1000;
 /** AH answers 400 from the fourth such page of any listing: it gives 3000 products of one, no more. */
 const MAX_PAGES = 3;
 /** How long one request may take: a full category page is large for the Pi's connection. */
-const TIMEOUT_MS = 30_000;
+export const AH_TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = AH_TIMEOUT_MS;
 /**
  * AH's top-level categories (taxonomy ids), on 19 December 2026. Listing one gives everything under
  * it. AH's API lists no category tree, so they are written down here.

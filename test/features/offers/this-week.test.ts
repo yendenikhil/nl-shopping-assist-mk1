@@ -16,7 +16,7 @@ type Week = { stores: Array<{ store: { code: string; name: string; url: string }
 async function aWeek(folders: FakeConnector[] = [new FakeConnector('ah').serveFolder([witlofVoor, kaki, roomboter])]) {
   const api = createTestApp({ now: '2026-12-09T07:30:00Z', listings: [witlof], connectors: folders });
   await api.refreshCatalogue();
-  await api.post('/api/offers/fetch');
+  await api.fetchOffers();
   return api;
 }
 const weekOf = async (api: Awaited<ReturnType<typeof aWeek>>, q = ''): Promise<Week> =>

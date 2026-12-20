@@ -18,7 +18,7 @@ describe('The first refresh after an update', () => {
   it('refreshes each Store never refreshed, and does not repeat that when run again', async () => {
     const [ah, jumbo, vomar] = [range('ah'), range('jumbo'), range('vomar')];
     const api = createTestApp({ connectors: [ah, jumbo, vomar] });
-    await api.post('/api/catalogue/refresh/ah');
+    await api.refresh('ah');
     api.clock.advanceDays(1);
 
     const first = await refreshNeverRefreshed(api.deps);
@@ -96,7 +96,7 @@ describe('The first refresh while the scheduler fills a Store', () => {
     const scheduler = createTestApp({ db: connection(), connectors: [schedulers] });
     const update = createTestApp({ db: connection(), connectors: [updates], sleep: async () => answer() });
 
-    const running = scheduler.post('/api/catalogue/refresh/vomar');
+    const running = scheduler.refresh('vomar');
     await isAsked;
     const refreshes = await refreshNeverRefreshed(update.deps);
     await running;

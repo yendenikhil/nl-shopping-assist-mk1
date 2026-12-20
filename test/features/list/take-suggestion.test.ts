@@ -34,7 +34,7 @@ async function add(api: Api, listing: SourceListing, quantity = 1): Promise<numb
   }>;
   const { id } = found.find((r) => r.store.code === listing.store)!;
   const itemId = (await api.post('/api/list/items', { listingId: id, quantity })).body.id as number;
-  await api.post('/api/offers/fetch');
+  await api.fetchOffers();
   return itemId;
 }
 

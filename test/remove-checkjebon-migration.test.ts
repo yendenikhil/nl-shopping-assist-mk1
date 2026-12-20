@@ -70,7 +70,7 @@ describe('Removing Checkjebon', () => {
     const vomar = new FakeConnector('vomar').serveRange(range);
     const api = createTestApp({ db: databaseFromCheckjebon(), connectors: [vomar], now: '2026-12-19T12:00:00Z' });
 
-    await api.post('/api/catalogue/refresh/vomar');
+    await api.refresh('vomar');
 
     expect(await offered(api)).toEqual(['chocolademelk', 'geitenmelk', 'karnemelk', 'melk']);
   });

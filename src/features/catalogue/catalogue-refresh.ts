@@ -11,7 +11,7 @@ import {
   StoreBlockedError,
   StoreNetworkError,
 } from '../../price-sources/price-source.ts';
-import type { StoreCode } from '../../stores.ts';
+import { isStoreCode, type StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { listingRefsOfStore, markSoldWithoutPrice } from './listings.ts';
 import { forgetFrozenPriceHistory } from './price-history.ts';
@@ -56,6 +56,12 @@ export class NotRefreshableError extends Error {}
 /** Another run is refreshing this Store: the Store is not asked a second time meanwhile. */
 export class RefreshRunningError extends NotRefreshableError {}
 
+/** A refresh by hand is refused for a Store refreshed successfully this recently (ADR-0010). */
+export const MIN_HOURS_BETWEEN_HAND_REFRESHES = 24;
+
+/** The Store was refreshed successfully in the last 24 hours, so asking it again by hand is refused. */
+export class RefreshedRecentlyError extends NotRefreshableError {}
+
 const nothingToRefresh = (connector: Connector, known: number): boolean => connector.knownListingsOnly === true && known === 0;
 
 type RefreshDeps = Pick<AppDeps, 'db' | 'clock' | 'priceSources'>;
@@ -71,6 +77,23 @@ export async function refreshCatalogue(deps: RefreshDeps, store: string): Promis
   } finally {
     release();
   }
+}
+
+/**
+ * The refresh the command runs (`npm run refresh:catalogue`): as `refreshCatalogue`, but a Store
+ * refreshed successfully in the last 24 hours is refused, with when it may be refreshed again.
+ */
+export async function refreshByHand(deps: RefreshDeps, store: string): Promise<RefreshedCatalogue> {
+  const last = isStoreCode(store) ? lastSuccessfulRefresh(deps.db, store) : undefined;
+  if (last) {
+    const allowedAt = new Date(new Date(last.at).getTime() + MIN_HOURS_BETWEEN_HAND_REFRESHES * 3_600_000);
+    if (deps.clock.now() < allowedAt) {
+      throw new RefreshedRecentlyError(
+        `"${store}" was refreshed successfully in the last ${MIN_HOURS_BETWEEN_HAND_REFRESHES} hours (${last.at}); it can be refreshed again from ${allowedAt.toISOString()}`,
+      );
+    }
+  }
+  return refreshCatalogue(deps, store);
 }
 
 /** The refresh itself, for a caller that holds the Store's lock. */
@@ -106,11 +129,14 @@ export type StoreRefreshResult =
   | { store: StoreCode; error: string; kind: RefreshErrorKind }
   | { store: StoreCode; skipped: string };
 
-/** Refreshes every Store that can be, one after another; one that fails does not stop the rest. */
-export async function refreshAllCatalogues(deps: RefreshDeps): Promise<StoreRefreshResult[]> {
+/**
+ * Refreshes every Store that can be, one after another; one that fails does not stop the rest.
+ * `refresh` is what each Store gets: the commands pass `refreshByHand`.
+ */
+export async function refreshAllCatalogues(deps: RefreshDeps, refresh = refreshCatalogue): Promise<StoreRefreshResult[]> {
   const results: StoreRefreshResult[] = [];
   for (const { store, fetchRange } of deps.priceSources.connectors) {
-    if (fetchRange) results.push(await resultOf(store, () => refreshCatalogue(deps, store)));
+    if (fetchRange) results.push(await resultOf(store, () => refresh(deps, store)));
   }
   return results;
 }

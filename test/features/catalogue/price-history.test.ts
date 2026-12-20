@@ -54,11 +54,11 @@ describe('Price history from the Catalogue refresh', () => {
   it('adds no point and keeps the last price when the refresh fails', async () => {
     const dirk = new FakeConnector('dirk').serveRange([butter(355)]);
     const api = createTestApp({ now: '2026-12-08T06:30:00Z', connectors: [dirk] });
-    await api.post('/api/catalogue/refresh/dirk');
+    await api.refresh('dirk');
 
     api.clock.advanceDays(1);
     dirk.failWith = new Error('network down');
-    const failed = await api.post('/api/catalogue/refresh/dirk');
+    const failed = await api.refresh('dirk');
 
     expect(failed.status).toBe(502);
     const res = await priceHistoryOf(api, 'botergoud');
