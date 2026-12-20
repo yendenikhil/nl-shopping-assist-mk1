@@ -4,7 +4,7 @@ A household grocery List with cross-Store price comparison, for one household, r
 
 ## Run it
 
-Needs Node.js 22.18 or later. Node runs the TypeScript directly, so there is no build step. SQLite is Node's built-in `node:sqlite`, so nothing native has to compile on the Pi.
+Needs Node.js 24.7 or later. Node runs the TypeScript directly, so there is no build step. SQLite is Node's built-in `node:sqlite`, so nothing native has to compile on the Pi.
 
 ```sh
 npm install
@@ -34,7 +34,7 @@ git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-sho
 git pull && ./deploy/install.sh   # every update
 ```
 
-`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs and the weekly Catalogue refresh (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. An update first stops the scheduled jobs (they run from the checkout, so the new version of one would migrate the database) and backs up the database (see Backups); if the backup fails, it stops there. It then restarts the server, waits until it answers, restarts the scheduler and runs the first Catalogue refresh (see First refresh after an update). Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never overwritten. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
+`deploy/install.sh` checks Node (24.7+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs and the weekly Catalogue refresh (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. An update first stops the scheduled jobs (they run from the checkout, so the new version of one would migrate the database) and backs up the database (see Backups); if the backup fails, it stops there. It then restarts the server, waits until it answers, restarts the scheduler and runs the first Catalogue refresh (see First refresh after an update). Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never overwritten. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
 
 ### Install with Docker
 

@@ -54,13 +54,13 @@ if [ "$DRY_RUN" = 0 ]; then
   command -v systemctl >/dev/null || fail "systemd (systemctl) not found; this script installs systemd services"
 fi
 
-step "Checking Node.js (22.18 or later)"
+step "Checking Node.js (24.7 or later)"
 NODE_BIN="$(command -v node || true)"
-[ -n "$NODE_BIN" ] || fail "node not found. Install Node.js 22.18+ first, e.g. https://nodejs.org/en/download (Linux, nvm or NodeSource)"
+[ -n "$NODE_BIN" ] || fail "node not found. Install Node.js 24.7+ first, e.g. https://nodejs.org/en/download (Linux, nvm or NodeSource)"
 "$NODE_BIN" -e '
   const [major, minor] = process.versions.node.split(".").map(Number);
   if (major < 22 || (major === 22 && minor < 18)) {
-    console.error(`Node ${process.versions.node} is too old: 22.18 or later is needed (it runs TypeScript directly)`);
+    console.error(`Node ${process.versions.node} is too old: 24.7 or later is needed (it runs TypeScript directly)`);
     process.exit(1);
   }
   console.log(`Node ${process.versions.node} at ${process.execPath}`);
