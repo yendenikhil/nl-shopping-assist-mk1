@@ -3,8 +3,10 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createApp } from './app.ts';
 import { config, productionDeps } from './config.ts';
+import { startScheduler } from './scheduler/run-scheduler.ts';
 
-const app = createApp(productionDeps());
+const deps = productionDeps();
+const app = createApp(deps);
 // no-cache: the browser revalidates each page and script, so a changed frontend is never stale (#45).
 app.use('/*', async (c, next) => {
   await next();
@@ -17,3 +19,4 @@ app.use('/*', serveStatic({ root: 'public' }));
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`NL Shopping Assist listening on http://${config.host}:${info.port} (db: ${config.databasePath})`);
 });
+startScheduler(deps);

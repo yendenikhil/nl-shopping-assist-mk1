@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppDeps } from './deps.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { connectorStatusRoutes } from './features/connector-status/routes.ts';
+import { healthRoutes } from './features/health/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
 import { matchingRoutes } from './features/matching/routes.ts';
 import { offerRoutes } from './features/offers/routes.ts';
@@ -17,6 +18,7 @@ import { watchRoutes } from './features/watches/routes.ts';
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
 
+  app.route('/api', healthRoutes());
   app.route('/api', catalogueRoutes(deps));
   app.route('/api', listRoutes(deps));
   app.route('/api', matchingRoutes(deps));

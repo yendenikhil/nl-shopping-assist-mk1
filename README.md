@@ -12,7 +12,7 @@ npm run dev        # API + phone frontend + SQLite on http://localhost:3000, res
 npm run check      # typecheck + full test suite (what must stay green)
 ```
 
-Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch, for the Pi), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once), `npm run refresh:catalogue -- <store>|all` (a Catalogue refresh of one Store or all, see Catalogue refresh), `npm run scheduler` (the daily jobs and the weekly Catalogue refresh, see Scheduled jobs).
+Other scripts: `npm test` (tests only), `npm run test:watch`, `npm run typecheck`, `npm start` (no watch), `npm run fetch:offers` (the daily Offer fetch, once), `npm run check:connectors` (the daily Connector health check, once), `npm run refresh:catalogue -- <store>|all` (a Catalogue refresh of one Store or all, see Catalogue refresh).
 
 The Catalogue starts empty. The scheduler fills it from the Stores (see Scheduled jobs); without it, fill it once (real requests to every Store, over ten minutes):
 
@@ -24,70 +24,40 @@ Jumbo starts empty either way: its Listings come in as you search (see Autocompl
 
 Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can connect), `DATABASE_PATH` (`data/shopping.db`, git-ignored).
 
-### Install on a Pi or VM (systemd)
-
-On a Linux machine with systemd, from a checkout, as the user the app should run as (not root):
-
-```sh
-git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-shopping-assist-mk1
-./deploy/install.sh          # first install
-git pull && ./deploy/install.sh   # every update
-```
-
-`deploy/install.sh` checks Node (22.18+), runs `npm ci` and `npm run check` (`--skip-tests` skips the checks), and installs the units in `deploy/systemd/` into `/etc/systemd/system` for this checkout, this user and this `node` (so nvm works): the server (`nl-shopping-assist.service`) and the scheduler of the daily jobs and the weekly Catalogue refresh (`nl-shopping-assist-scheduler.service`), both restarted on failure and started at boot. Older installs had three timers for the jobs; the script removes them. An update first stops the scheduled jobs (they run from the checkout, so the new version of one would migrate the database) and backs up the database (see Backups); if the backup fails, it stops there. It then restarts the server, waits until it answers, restarts the scheduler and runs the first Catalogue refresh (see First refresh after an update). Settings go in `/etc/nl-shopping-assist.env` (`PORT`, `HOST`, `DATABASE_PATH`), which both read. The script writes it on the first run and never overwrites it. The database in `data/` is never overwritten. `--dry-run` prints the units and commands without installing anything. After a Node upgrade, run the script again so the units point at the new `node`.
-
 ### Install with Docker
 
-On a machine with Docker and Compose v2, from a checkout:
+Docker is the only supported install. On a machine with Docker and Compose v2, from a checkout:
 
 ```sh
 git clone https://github.com/yendenikhil/nl-shopping-assist-mk1.git && cd nl-shopping-assist-mk1
-./deploy/docker-install.sh          # first install
-git pull && ./deploy/docker-install.sh   # every update
+docker compose up -d --build        # first install, and every update after `git pull`
 ```
 
-The script runs the typecheck and tests in a build stage (`docker build --target check`, skip with `--skip-tests`), builds the image (`Dockerfile`, `node:24-slim`), backs up the database (see Backups; if that fails, it stops and the old version keeps running), starts `compose.yaml`: the `app` service and the `scheduler` service (the daily jobs and the weekly Catalogue refresh), from the same image, and runs the first Catalogue refresh (see First refresh after an update). The database is in the Docker volume `nl-shopping-assist_data` and survives every update. The image is built on the machine that runs it, so it is native there (an amd64 VM gets an amd64 image, whatever the development machine is). `--dry-run` prints the commands.
+`compose.yaml` has one service (`app`), one port and one volume (`nl-shopping-assist_data`, the database, which survives every update). The image is built on the machine that runs it (`Dockerfile`, `node:24-slim`). The app starts its own scheduler (see Scheduled jobs), so there is no second service. Back up the database before an update (see Backups). An update refreshes no Catalogue: Stores keep their prices until the next Friday run, except a chosen Store with no Listings, which is filled at once.
 
-Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. Logs: `docker compose logs -f app scheduler`. A job by hand: `docker compose exec app node src/cli/fetch-offers.ts`.
-
-### First refresh after an update
-
-Both scripts end by running `refresh-catalogue.ts never-refreshed`: the first Catalogue refresh of every Store that has never had a successful one, so the app does not keep old prices until Friday. It takes about 25 minutes, mostly Jumbo, and the app can be used meanwhile. Each Store is printed as it finishes. One that fails is named with its reason, keeps its old prices and does not stop the update; the scheduler tries it again. Running the update again refreshes only the Stores still without one, so after a block, wait for the scheduler rather than running the update again. If the update is cut off during the refresh, run it again (or leave it to Friday). On a new install the scheduler fills the empty Stores at the same moment: only one of the two asks a Store, and the update waits for the other and says how it went.
+Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. The container's health check is `GET /api/health`, which answers `200 ok`. Logs: `docker compose logs -f app`. A job by hand: `docker compose exec app node src/cli/fetch-offers.ts`.
 
 ### Backups
 
-Every run of either script backs up the database before the new version can migrate it, and prints where. A backup is one consistent file, `backups/shopping-<time in UTC>.db` beside the database (`data/backups/`, under Docker in the volume), made by `node src/cli/backup.ts`, which is also safe to run by hand while the app is running. Nothing deletes old backups. To copy them off a Docker install: `docker compose cp app:/app/data/backups ./backups`.
+Back up the database before every update, which can migrate it: `docker compose exec app node src/cli/backup.ts` prints where. A backup is one consistent file, `backups/shopping-<time in UTC>.db` beside the database (`data/backups/`, under Docker in the volume), made by `node src/cli/backup.ts`, which is also safe to run by hand while the app is running. Nothing deletes old backups. To copy them off a Docker install: `docker compose cp app:/app/data/backups ./backups`.
 
 **Restoring** puts the database back as it was; what changed since the backup is lost. Stop the app first, and remove the `-wal` and `-shm` files: they belong to the database being replaced.
 
-**Rolling back to the previous version.** An older version cannot run on a database a newer one has migrated, so restore the backup made by the update *and* check out the version from before it, in one go: starting the new version on the restored database migrates it again. `git reflog` shows the commit you were on before `git pull`. Note these commands first: the older version's README may not have them.
-
-Under systemd:
+**Rolling back to the previous version.** An older version cannot run on a database a newer one has migrated, so restore the backup made before the update *and* check out the version from before it, in one go: starting the new version on the restored database migrates it again. `git reflog` shows the commit you were on before `git pull`. Note these commands first: the older version's README may not have them.
 
 ```sh
-sudo systemctl stop nl-shopping-assist nl-shopping-assist-scheduler
-ls data/backups                        # pick the one the update printed
-cp data/backups/<backup>.db data/shopping.db
-rm -f data/shopping.db-wal data/shopping.db-shm
-git checkout <commit>                  # rolling back only
-./deploy/install.sh                    # rolling back only; to restore only: sudo systemctl start nl-shopping-assist nl-shopping-assist-scheduler
-```
-
-With Docker:
-
-```sh
-docker compose stop app scheduler
+docker compose stop app
 docker compose run --rm --no-deps app ls data/backups
 docker compose run --rm --no-deps app sh -c 'cp data/backups/<backup>.db data/shopping.db && rm -f data/shopping.db-wal data/shopping.db-shm'
 git checkout <commit>                  # rolling back only
-./deploy/docker-install.sh             # rolling back only; to restore only: docker compose up -d
+docker compose up -d --build           # with the older checkout when rolling back; to restore only: docker compose up -d
 ```
 
-`git checkout main` returns to the newest version later. Under systemd, use the `DATABASE_PATH` of `/etc/nl-shopping-assist.env` if it is not `data/shopping.db`.
+`git checkout main` returns to the newest version later.
 
 ### Scheduled jobs
 
-One scheduler, `src/cli/scheduler.ts` (`npm run scheduler`), runs the daily jobs (`src/scheduler/daily-jobs.ts`) and the weekly Catalogue refresh (`src/scheduler/weekly-refresh.ts`): the systemd scheduler service and the Docker `scheduler` service both run it, so the jobs and their times are the same either way. Times are Europe/Amsterdam, summer time included.
+One scheduler, `src/scheduler/run-scheduler.ts`, started by the server in its own process (`npm run dev` has it too), runs the daily jobs (`src/scheduler/daily-jobs.ts`) and the weekly Catalogue refresh (`src/scheduler/weekly-refresh.ts`). Times are Europe/Amsterdam, summer time included.
 
 #### Daily jobs
 
@@ -108,7 +78,7 @@ On **Friday at 03:00** each Store is refreshed from the Store itself, one after 
 - **A Store with no Listings** (a new install) is filled at once, whatever the time, with the same 3 retries after a network failure. Jumbo is left out until the Catalogue has Jumbo Listings, as its refresh only re-prices those. So a new install fills itself from the Stores, except Jumbo, which starts empty.
 - **One Store failing** does not stop the Stores after it.
 - **A restart** neither repeats nor loses a run: what each refresh brought is in the database, and `scheduler.json` holds when each was started. A refresh cut off midway has written nothing; it is started again 20 minutes later if it is still before 04:00, otherwise at the next 03:00, as are the Stores the run had not come to. No Store is started more than 4 times a day.
-- **A Store being refreshed** by an update or by hand is left alone until that run is done.
+- **A Store being refreshed** by hand is left alone until that run is done.
 
 ## Stack
 
@@ -126,8 +96,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 ## Layout
 
 ```
-deploy/install.sh           install or update under systemd; deploy/docker-install.sh: under Docker (Dockerfile, compose.yaml)
-deploy/systemd/             units: the server and the scheduler of the daily jobs and the weekly refresh
+Dockerfile, compose.yaml    the Docker install (the only supported one)
 migrations/                 one .sql file per schema change (see Migrations)
 public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, more.html (phone: Review, Linked, Settings), styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
 src/
@@ -149,8 +118,8 @@ src/
   features/<area>/          one folder per feature area (catalogue, list, matching, …)
     routes.ts               <area>Routes(deps): Hono router
     *.ts                    the feature's logic and persistence
-  cli/                      one-off commands (refresh-catalogue.ts, fetch-offers.ts, check-connectors.ts, backup.ts) and scheduler.ts (runs the daily jobs and the weekly refresh)
-  scheduler/                the daily jobs, the weekly Catalogue refresh, and when they are due (pure)
+  cli/                      one-off commands (refresh-catalogue.ts, fetch-offers.ts, check-connectors.ts, backup.ts)
+  scheduler/                the daily jobs, the weekly Catalogue refresh, when they are due (pure), and run-scheduler.ts, which runs them
 test/
   support/                  test-app.ts, fake-price-source.ts, recordings.ts
   recordings/               recorded real responses (Seam 2)
@@ -342,12 +311,12 @@ A Store's whole range and current prices, from the Store itself (GLOSSARY, spec 
 ```sh
 npm run refresh:catalogue -- vomar   # or ah, dirk or jumbo; prints "vomar: 6389 Listings, … new, … updated"
 npm run refresh:catalogue -- all     # every Store, one after another, a line for each
-npm run refresh:catalogue -- never-refreshed   # only Stores without a successful refresh, as an update does
+npm run refresh:catalogue -- never-refreshed   # only Stores without a successful refresh, 
 ```
 
 or `POST /api/catalogue/refresh/:store`, which returns `{ store, listings, created, updated }`, 400 for a Store that cannot be refreshed, and 502 `{ error, kind }` when it fails (`kind`: `blocked`, `network` or `other`; the command exits with code 1). Every Store, or only those never refreshed, is for the command alone (`all`, `never-refreshed`): one failing does not stop the rest, and `never-refreshed` waits for a Store another run is refreshing and reports how that run went.
 
-- **One run per Store at a time**, across the server, the scheduler and the update script (`refresh-lock.ts`: an exclusive lock on `<database>.refresh-<store>.lock`, which goes with its process, so a killed run leaves nothing to clear up). A second run is refused (409; `skipped` when refreshing every Store). Do not delete those files while the app runs.
+- **One run per Store at a time**, across the server, the scheduler and the command line (`refresh-lock.ts`: an exclusive lock on `<database>.refresh-<store>.lock`, which goes with its process, so a killed run leaves nothing to clear up). A second run is refused (409; `skipped` when refreshing every Store). Do not delete those files while the app runs.
 
 - **Jumbo** is refreshed only once the Catalogue has Jumbo Listings: its range may not be crawled, so a refresh re-prices known Listings and there is nothing to start from.
 
