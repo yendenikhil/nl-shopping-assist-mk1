@@ -1,4 +1,4 @@
-# NL Shopping Assist in Docker (#49). Node runs the TypeScript directly: nothing to compile.
+# Shopping Assist NL in Docker (#49). Node runs the TypeScript directly: nothing to compile.
 #   docker build --target check .   # typecheck + tests (deploy/docker-install.sh runs this first)
 #   docker compose up -d --build     # the app and the daily jobs, see compose.yaml
 FROM node:24-slim AS deps
@@ -11,7 +11,7 @@ COPY . .
 RUN npm run check
 
 FROM node:24-slim
-LABEL app=nl-shopping-assist
+LABEL app=shopping-assist-nl
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \

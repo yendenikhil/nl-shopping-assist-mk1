@@ -13,6 +13,7 @@ import type { Connector, HealthStatus, ListingRef, SourceListing, SourceOffer } 
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { parseVomarDepartments, parseVomarProduct, parseVomarProducts } from './vomar-parser.ts';
+import { USER_AGENT } from '../user-agent.ts';
 
 const API = 'https://www.vomar.nl/api';
 /** A product that has been in the range for years (Brinta Havermout), for the health check. */
@@ -20,7 +21,7 @@ const HEALTH_CHECK_ARTICLE = '118213';
 
 const HEADERS = {
   accept: 'application/json',
-  'user-agent': 'nl-shopping-assist/0.1 (personal household use)',
+  'user-agent': USER_AGENT,
 };
 
 export interface VomarConnectorOptions {
