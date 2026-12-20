@@ -17,7 +17,7 @@ A person who signs in to an **Installation**, belonging to exactly one **Househo
 _Avoid_: User, account
 
 **Owner**:
-A **Member** who runs the **Installation**: decides which **Stores** it may ask, and which **Households** and **Members** it has.
+A **Member** who runs the **Installation**: decides which **Stores** are **Allowed**, and which **Households** and **Members** it has.
 _Avoid_: Admin, operator
 
 ## List
@@ -47,6 +47,14 @@ _Avoid_: Favourite, subscription
 **Store**:
 A supermarket chain in scope (AH, Jumbo, Dirk, Vomar).
 _Avoid_: Shop, retailer, supermarket
+
+**Allowed**:
+Said of a **Store** the **Owner** lets the **Installation** ask. A lasting **Block** takes it away until an Owner allows the Store again.
+_Avoid_: Enabled, active, on
+
+**Chosen**:
+Said of an **Allowed** **Store** a **Household** compares and shops at. To that Household, a Store it has not chosen is not there.
+_Avoid_: Selected, enabled, my store
 
 **Home branch**:
 The one physical branch of a Store whose prices apply to a **Household**.
