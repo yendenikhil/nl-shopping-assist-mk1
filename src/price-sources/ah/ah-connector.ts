@@ -35,6 +35,8 @@ const API = 'https://api.ah.nl';
 const BATCH_SIZE = 50;
 /** The most products AH gives on one page of a category listing (about 3 MB). */
 const PAGE_SIZE = 1000;
+/** AH answers 400 from the fourth such page of any listing: it gives 3000 products of one, no more. */
+const MAX_PAGES = 3;
 /** How long one request may take: a full category page is large for the Pi's connection. */
 const TIMEOUT_MS = 30_000;
 /**
@@ -125,7 +127,8 @@ export class AhConnector implements Connector {
   }
 
   /**
-   * Every top-level category, all pages; then, by id, the known Listings no category returned,
+   * Every top-level category, all pages (a category over 3000 products from both ends of the price
+   * order); then, by id, the known Listings no category returned,
    * because the categories are incomplete. Only the lookup by id shows that AH no longer sells one.
    * One AH sells but gives no price for is named to `soldWithoutPrice`.
    */
@@ -134,23 +137,30 @@ export class AhConnector implements Connector {
     const unpriced = new Set<string>();
     /** Products a category reported, sold or not: they need no lookup by id. */
     const reported = new Set<number>();
+    /** Reads one page of a category into the sets above; gives the number of pages AH says it has. */
+    const read = async (category: number, sortOn: 'PRICELOWHIGH' | 'PRICEHIGHLOW', page: number): Promise<number> => {
+      const params = new URLSearchParams({
+        query: '',
+        sortOn,
+        taxonomyId: String(category),
+        page: String(page),
+        size: String(PAGE_SIZE),
+      });
+      const answer = parseAhCategoryPage(await this.get(`/mobile-services/product/search/v2?${params}`));
+      // Every top-level category holds hundreds of products, so none at all is not a real answer.
+      if (page === 0 && answer.webshopIds.length === 0) throw new StoreBlockedError(`AH: category ${category} holds no products`);
+      for (const listing of answer.listings) range.set(listing.storeListingId, listing);
+      for (const id of answer.webshopIds) reported.add(id);
+      for (const id of answer.unpriced) unpriced.add(id);
+      return answer.totalPages;
+    };
     for (const category of TOP_CATEGORIES) {
-      for (let page = 0, totalPages = 1; page < totalPages; page++) {
-        const params = new URLSearchParams({
-          query: '',
-          sortOn: 'RELEVANCE',
-          taxonomyId: String(category),
-          page: String(page),
-          size: String(PAGE_SIZE),
-        });
-        const answer = parseAhCategoryPage(await this.get(`/mobile-services/product/search/v2?${params}`));
-        // Every top-level category holds hundreds of products, so none at all is not a real answer.
-        if (page === 0 && answer.webshopIds.length === 0) throw new StoreBlockedError(`AH: category ${category} holds no products`);
-        for (const listing of answer.listings) range.set(listing.storeListingId, listing);
-        for (const id of answer.webshopIds) reported.add(id);
-        for (const id of answer.unpriced) unpriced.add(id);
-        totalPages = answer.totalPages;
-      }
+      const totalPages = await read(category, 'PRICELOWHIGH', 0);
+      for (let page = 1; page < Math.min(totalPages, MAX_PAGES); page++) await read(category, 'PRICELOWHIGH', page);
+      // The rest of a longer category is read from the other end of the price order, with a page to
+      // spare, so that products of one price on the boundary are not missed.
+      const fromTheTop = totalPages > MAX_PAGES ? Math.min(totalPages - MAX_PAGES + 1, MAX_PAGES) : 0;
+      for (let page = 0; page < fromTheTop; page++) await read(category, 'PRICEHIGHLOW', page);
     }
     const unreported = webshopIds(known).filter((id) => !reported.has(id));
     const byId = await this.fetchProducts(unreported);

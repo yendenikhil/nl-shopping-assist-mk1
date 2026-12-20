@@ -11,7 +11,7 @@ const TOP_CATEGORIES = [
 ];
 
 const categoryPage = (id: number, page: number) =>
-  `/mobile-services/product/search/v2?query=&sortOn=RELEVANCE&taxonomyId=${id}&page=${page}&size=1000`;
+  `/mobile-services/product/search/v2?query=&sortOn=PRICELOWHIGH&taxonomyId=${id}&page=${page}&size=1000`;
 
 const byId = (path: string) => path.startsWith('/mobile-services/product/search/v2/products?');
 const askedIds = (sent: { path: string }[]) =>
@@ -36,6 +36,23 @@ describe("AH Connector: the whole range", () => {
     expect(token).toBe('/mobile-auth/v1/auth/token/anonymous');
     expect(categories).toEqual([categoryPage(6401, 0), categoryPage(6401, 1), ...TOP_CATEGORIES.slice(1).map((id) => categoryPage(id, 0))]);
     expect(sent.map((r) => r.at - sent[0]!.at)).toEqual(sent.map((_, i) => i * 1000));
+  });
+
+  it('reads a category of more than 3000 products from both ends of the price order', async () => {
+    // AH answers 400 from the fourth page of any listing (19 December 2026).
+    const product = (webshopId: number) => ({ webshopId, title: `Product ${webshopId}`, priceBeforeBonus: 1 });
+    const pages: Record<string, number[]> = { 'PRICELOWHIGH 0': [1], 'PRICELOWHIGH 1': [2], 'PRICELOWHIGH 2': [3], 'PRICEHIGHLOW 0': [5], 'PRICEHIGHLOW 1': [4, 3] };
+    const { connector } = fakeAhRange((path) => {
+      const params = new URL(path, 'https://api.ah.nl').searchParams;
+      if (params.get('taxonomyId') !== '6401') return recordedAh(path);
+      if (Number(params.get('page')) > 2) return new Response('', { status: 400 });
+      const ids = pages[`${params.get('sortOn')} ${params.get('page')}`] ?? pages[`PRICELOWHIGH ${params.get('page')}`] ?? [];
+      return categoryAnswer(ids.map(product), 4);
+    });
+
+    const listings = await connector.fetchRange([]);
+
+    expect(listings.map((l) => l.storeListingId)).toEqual(expect.arrayContaining(['wi1', 'wi2', 'wi3', 'wi4', 'wi5']));
   });
 
   it('looks up by id each known Listing no category returned, and adds those AH still sells', async () => {
