@@ -4,16 +4,16 @@
 # missed refresh waits for the next 03:00.
 # Installed by deploy/install.sh, which fills in User, WorkingDirectory and the node path.
 [Unit]
-Description=NL Shopping Assist: daily jobs
+Description=Shopping Assist NL: daily jobs
 Wants=network-online.target
-After=network-online.target nl-shopping-assist.service
+After=network-online.target shopping-assist-nl.service
 
 [Service]
 Type=simple
 User=pi
-WorkingDirectory=/home/pi/nl-shopping-assist
+WorkingDirectory=/home/pi/shopping-assist-nl
 Environment=DATABASE_PATH=data/shopping.db
-EnvironmentFile=-/etc/nl-shopping-assist.env
+EnvironmentFile=-/etc/shopping-assist-nl.env
 ExecStart=/usr/bin/env node src/cli/scheduler.ts
 Restart=always
 RestartSec=30s

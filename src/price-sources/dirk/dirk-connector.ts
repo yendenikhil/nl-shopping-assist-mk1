@@ -17,6 +17,7 @@ import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, S
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { type DirkParsed, parseDirkFolder, parseDirkProducts, parseDirkSitemap } from './dirk-parser.ts';
+import { USER_AGENT } from '../user-agent.ts';
 
 const GATEWAY = 'https://web-gateway.dirk.nl/graphql';
 const SITEMAP = 'https://www.dirk.nl/products-sitemap.xml';
@@ -31,7 +32,7 @@ const HEADERS = {
   accept: 'application/json',
   origin: 'https://www.dirk.nl',
   referer: 'https://www.dirk.nl/',
-  'user-agent': 'nl-shopping-assist/0.1 (personal household use)',
+  'user-agent': USER_AGENT,
 };
 
 const SITEMAP_HEADERS = { accept: 'application/xml', 'user-agent': HEADERS['user-agent'] };

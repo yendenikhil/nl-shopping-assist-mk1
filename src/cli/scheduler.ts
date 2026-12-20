@@ -1,7 +1,7 @@
 /**
  * Runs the daily jobs (src/scheduler/daily-jobs.ts) and the weekly Catalogue refresh
  * (src/scheduler/weekly-refresh.ts) forever: the Docker `scheduler` service and the systemd
- * nl-shopping-assist-scheduler.service both run this (#49, #76). Checks once a minute; runs each
+ * shopping-assist-nl-scheduler.service both run this (#49, #76). Checks once a minute; runs each
  * due job and Store refresh as its own CLI, one at a time, and keeps which ran in a file next to
  * the database (refreshes are also recorded in it), so a restart neither repeats nor loses a run.
  *   npm run scheduler

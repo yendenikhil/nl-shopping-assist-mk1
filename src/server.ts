@@ -15,5 +15,5 @@ app.get('/watches.html', (c) => c.redirect('/offers.html', 301));
 app.use('/*', serveStatic({ root: 'public' }));
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
-  console.log(`NL Shopping Assist listening on http://${config.host}:${info.port} (db: ${config.databasePath})`);
+  console.log(`Shopping Assist NL listening on http://${config.host}:${info.port} (db: ${config.databasePath})`);
 });

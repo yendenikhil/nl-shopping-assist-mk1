@@ -19,6 +19,7 @@ import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, S
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { type JumboParsed, parseJumboFolder, parseJumboProducts } from './jumbo-parser.ts';
+import { USER_AGENT } from '../user-agent.ts';
 
 const ENDPOINT = 'https://www.jumbo.com/api/graphql';
 const BATCH_SIZE = 20;
@@ -35,7 +36,7 @@ export const JUMBO_HEADERS = {
   accept: 'application/json',
   'apollographql-client-name': 'JUMBO_WEB-search',
   'apollographql-client-version': 'master',
-  'user-agent': 'nl-shopping-assist/0.1 (personal household use)',
+  'user-agent': USER_AGENT,
 };
 
 const PRODUCT_FIELDS = `sku title packSizeDisplay link

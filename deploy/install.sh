@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds and deploys NL Shopping Assist on a Linux machine with systemd (a Pi or a VM).
+# Builds and deploys Shopping Assist NL on a Linux machine with systemd (a Pi or a VM).
 #
-#   git clone <repo> && cd nl-shopping-assist-mk1 && ./deploy/install.sh    # first install
+#   git clone <repo> && cd shopping-assist-nl && ./deploy/install.sh    # first install
 #   git pull && ./deploy/install.sh                                         # update
 #
 # Run it as the user the app should run as (not root); it asks for sudo for the systemd steps.
@@ -9,7 +9,7 @@
 # can migrate it, reinstalls dependencies, re-runs the checks, rewrites the systemd units for this
 # checkout and restarts the server and the daily-jobs scheduler. Then every Store that has never
 # had a Catalogue refresh gets its first one (about 25 minutes; the app can be used meanwhile).
-# Your database and /etc/nl-shopping-assist.env are never overwritten.
+# Your database and /etc/shopping-assist-nl.env are never overwritten.
 #
 # Options:
 #   --skip-tests   skip the typecheck and test suite (faster updates on a slow machine)
@@ -29,12 +29,12 @@ done
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_USER="$(id -un)"
-ENV_FILE=/etc/nl-shopping-assist.env
+ENV_FILE=/etc/shopping-assist-nl.env
 UNIT_DIR=/etc/systemd/system
-SERVER_UNIT=nl-shopping-assist.service
-SCHEDULER_UNIT=nl-shopping-assist-scheduler.service
+SERVER_UNIT=shopping-assist-nl.service
+SCHEDULER_UNIT=shopping-assist-nl-scheduler.service
 # The daily jobs used to be three systemd timers; the scheduler service replaced them (#49).
-OLD_UNITS=(nl-shopping-assist-{import,offers,health}.{timer,service})
+OLD_UNITS=(shopping-assist-nl-{import,offers,health}.{timer,service})
 
 step() { printf '\n==> %s\n' "$*"; }
 fail() { printf '\nError: %s\n' "$*" >&2; exit 1; }
@@ -97,7 +97,7 @@ fi
 step "Preparing the data folder"
 run mkdir -p data
 
-# The units in deploy/systemd are written for User=pi in /home/pi/nl-shopping-assist; point them
+# The units in deploy/systemd are written for User=pi in /home/pi/shopping-assist-nl; point them
 # at this checkout, this user and this node binary.
 render_unit() {
   sed -e "s|^User=.*|User=${APP_USER}|" \
@@ -122,7 +122,7 @@ if [ -e "$ENV_FILE" ]; then
   step "Keeping your settings in ${ENV_FILE}"
 else
   step "Writing default settings to ${ENV_FILE}"
-  ENV_CONTENT="# NL Shopping Assist server settings; edit, then: sudo systemctl restart ${SERVER_UNIT} ${SCHEDULER_UNIT}
+  ENV_CONTENT="# Shopping Assist NL server settings; edit, then: sudo systemctl restart ${SERVER_UNIT} ${SCHEDULER_UNIT}
 # HOST=0.0.0.0 listens on every network interface: anyone who can reach this machine can use the
 # app (no login, ADR-0003). Keep it behind Tailscale or a firewall, or use 127.0.0.1.
 PORT=3000
