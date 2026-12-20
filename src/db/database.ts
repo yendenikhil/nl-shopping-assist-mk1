@@ -10,7 +10,7 @@ export type Database = DatabaseSync;
 export function openDatabase(path: string): Database {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON');
-  // The daily import runs in its own process next to the server; wait for the other's write
+  // The scheduler's jobs run in their own processes next to the server; wait for the other's write
   // transaction instead of failing with SQLITE_BUSY.
   db.exec('PRAGMA busy_timeout = 30000');
   if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
@@ -18,9 +18,13 @@ export function openDatabase(path: string): Database {
   return db;
 }
 
-/** Runs `fn` in a transaction: all of its writes land, or none do. */
+/**
+ * Runs `fn` in a transaction: all of its writes land, or none do. It takes the write lock at once:
+ * a transaction that reads first and only then asks for it fails straight away when another process
+ * is writing, instead of waiting out `busy_timeout`.
+ */
 export function transaction<T>(db: Database, fn: () => T): T {
-  db.exec('BEGIN');
+  db.exec('BEGIN IMMEDIATE');
   try {
     const result = fn();
     db.exec('COMMIT');

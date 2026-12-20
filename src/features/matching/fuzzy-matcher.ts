@@ -3,7 +3,7 @@
  *
  * A name is read as: brand (first word) + attributes (bio, gezouten, halfvol, 1.5%, light, …) +
  * the remaining name words. Sizes in the name (`250g`, `250 gram`, `6 x 330 ml`) and filler words
- * (`pak`, `fles`) are dropped, Lidl-style abbreviations (`halfv.`) are expanded, and accents, case
+ * (`pak`, `fles`) are dropped, receipt-style abbreviations (`halfv.`) are expanded, and accents, case
  * and punctuation are ignored. Name words are compared order-free, tolerating a typo or a
  * truncated word.
  */
@@ -35,7 +35,7 @@ const ATTRIBUTE_PHRASES = new Map<string, string>([
   ['no fluoride', 'zonder fluoride'], ['zonder fluoride', 'zonder fluoride'],
 ]);
 
-/** Receipt-style abbreviations (mostly Lidl) to the full word. */
+/** Receipt-style abbreviations to the full word. */
 const ABBREVIATIONS = new Map<string, string>([
   ['halfv', 'halfvolle'], ['ongez', 'ongezouten'], ['gez', 'gezouten'], ['biol', 'biologisch'], ['mayo', 'mayonaise'],
 ]);
@@ -145,7 +145,7 @@ export const fuzzyMatcher: Matcher = {
 /**
  * Order-free Dice similarity of two word lists, where each word pairs with its most alike unused
  * word, plus the words that found no partner on each side. Only a name's last word may be a
- * truncated form of the other's (Lidl cuts names short). Unpaired words cost score (both sides
+ * truncated form of the other's (some names are cut short). Unpaired words cost score (both sides
  * having some usually means another flavour or variant: `latte caramel` / `latte macchiato`),
  * and any of them, even on one side only, stops an auto-link (the `words` difference): a long
  * Jumbo name and a short AH name may be the same good, but a person decides (ADR-0002).

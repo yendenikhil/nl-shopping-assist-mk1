@@ -1,7 +1,8 @@
 /**
  * AH mobile API responses → Listings and Offers (Seam 2). Pure: no I/O, so it is tested against
  * recorded real responses. Reads the REST product shape used by `product/search/v2` (an object
- * with `products`) and `product/search/v2/products?ids=` (a bare array).
+ * with `products`) and `product/search/v2/products?ids=` (a bare array). For the Catalogue
+ * refresh, an answer without the expected data counts as a block (StoreBlockedError).
  *
  * Price fields (research notes, connectors.md):
  *   priceBeforeBonus  the regular shelf price, always present → the Listing's price.
@@ -12,7 +13,8 @@
  * The Unit price is not read from `unitPriceDescription` (it is null on some Bonuses): the app
  * derives it from `salesUnitSize`, as for every Store.
  */
-import type { FolderOffer, OfferMechanism, SourceListing, SourceOffer } from '../price-source.ts';
+import { type FolderOffer, type OfferMechanism, type SourceListing, type SourceOffer, StoreBlockedError } from '../price-source.ts';
+import { parseStoreJson } from '../store-answers.ts';
 
 interface AhDiscountLabel {
   code: string;
@@ -42,6 +44,8 @@ interface AhProduct {
 export interface AhParsed {
   listings: SourceListing[];
   offers: SourceOffer[];
+  /** The products AH sells but gives no price for, by storeListingId: they are no Listings. */
+  unpriced: string[];
 }
 
 export interface AhParseOptions {
@@ -51,7 +55,17 @@ export interface AhParseOptions {
 
 export function parseAhProducts(json: string, options: AhParseOptions = {}): AhParsed {
   const parsed = JSON.parse(json) as AhProduct[] | { products?: AhProduct[] };
-  const products = Array.isArray(parsed) ? parsed : (parsed.products ?? []);
+  return toParsed(Array.isArray(parsed) ? parsed : (parsed.products ?? []), options);
+}
+
+/** The answer to a lookup by id: a bare array, without the ids AH does not have. */
+export function parseAhProductsById(json: string): AhParsed {
+  const products = parseStoreJson(json, 'AH');
+  if (!Array.isArray(products)) throw new StoreBlockedError('AH: the answer holds no products');
+  return toParsed(products as AhProduct[]);
+}
+
+function toParsed(products: readonly AhProduct[], options: AhParseOptions = {}): AhParsed {
   const listings: SourceListing[] = [];
   const offers: SourceOffer[] = [];
   for (const product of products) {
@@ -62,10 +76,46 @@ export function parseAhProducts(json: string, options: AhParseOptions = {}): AhP
     const offer = toOffer(product, listing);
     if (offer) offers.push(offer);
   }
-  return { listings, offers };
+  return { listings, offers, unpriced: unpricedIds(products) };
 }
 
-/** `wi` + webshopId, the same id the Baseline catalogue derives from AH product URLs. */
+function unpricedIds(products: readonly AhProduct[]): string[] {
+  return products.flatMap((p) => (isSold(p) && !hasPrice(p) ? [ahStoreListingId(p.webshopId)] : []));
+}
+
+/** AH still lists a product it no longer sells, with its last price. */
+function isSold(product: AhProduct): boolean {
+  return typeof product.webshopId === 'number' && !GONE_STATUSES.has(product.orderAvailabilityStatus ?? '');
+}
+
+function hasPrice(product: AhProduct): product is AhProduct & { priceBeforeBonus: number } {
+  return typeof product.priceBeforeBonus === 'number' && product.priceBeforeBonus > 0;
+}
+
+/** One page of a category listing: the products AH reports on it, and how many pages there are. */
+export interface AhCategoryPage {
+  /** The Listings AH sells among them. */
+  listings: SourceListing[];
+  /** The webshopId of every product on the page, one that is no longer sold or has no price included. */
+  webshopIds: number[];
+  unpriced: string[];
+  totalPages: number;
+}
+
+export function parseAhCategoryPage(json: string): AhCategoryPage {
+  const { products, page } = parseStoreJson(json, 'AH') as { products?: AhProduct[]; page?: { totalPages?: number } };
+  if (!Array.isArray(products) || typeof page?.totalPages !== 'number') {
+    throw new StoreBlockedError('AH: the answer holds no products');
+  }
+  return {
+    listings: products.flatMap((product) => toListing(product) ?? []),
+    webshopIds: products.map((product) => product.webshopId),
+    unpriced: unpricedIds(products),
+    totalPages: page.totalPages,
+  };
+}
+
+/** `wi` + webshopId, as in AH's product URLs. */
 export function ahStoreListingId(webshopId: number): string {
   return `wi${webshopId}`;
 }
@@ -76,9 +126,11 @@ export function ahWebshopId(storeListingId: string): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
+/** The assortment statuses of a product AH no longer sells. */
+const GONE_STATUSES = new Set(['NOT_IN_ASSORTMENT', 'NO_LONGER_IN_ASSORTMENT']);
+
 function toListing(product: AhProduct): SourceListing | undefined {
-  if (typeof product.webshopId !== 'number' || typeof product.priceBeforeBonus !== 'number') return undefined;
-  if (product.orderAvailabilityStatus === 'NOT_IN_ASSORTMENT') return undefined;
+  if (!isSold(product) || !hasPrice(product)) return undefined;
   const storeListingId = ahStoreListingId(product.webshopId);
   return {
     store: 'ah',

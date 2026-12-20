@@ -13,7 +13,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function aShopper(listings: SourceListing[]): Promise<Api> {
   const api = createTestApp({ listings });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -155,7 +155,7 @@ describe('Deciding on an Upsize suggestion', () => {
     expect(res.body.items[0]).toMatchObject({ best: { priceCents: 355 }, suggestions: [] });
 
     api.clock.advanceDays(7);
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     const nextWeek = await api.get('/api/trips/latest');
     expect(nextWeek.body.items[0].suggestions).toEqual([]);
     expect((await api.get('/api/list')).body.items[0]).toMatchObject({ id: itemId, rejectedSuggestions: 1 });

@@ -1,20 +1,24 @@
 /**
- * The Jumbo Connector (ADR-0001, ADR-0005): Listings and Offers from the GraphQL API behind
+ * The Jumbo Connector (ADR-0006, ADR-0007): Listings and Offers from the GraphQL API behind
  * www.jumbo.com. The Jumbo mobile API no longer exists, so this sends the website's own client
- * headers (ADR-0005 lists exactly which, and what we still refuse).
+ * headers (ADR-0006 lists exactly which, and what we still refuse).
  *
  * - Search: `searchProducts(input)`, first page only.
  * - Listings and Offers for given refs: `product(sku)`, up to 20 aliased per request. One response
  *   carries both, so `fetchOffers` right after `fetchListings` for the same refs reuses it.
+ * - The Catalogue refresh (`fetchRange`): the known Listings, asked the same way. Jumbo's range
+ *   may not be crawled (ADR-0006).
  * - Without refs it returns nothing: the app only refreshes Listings it already knows. The whole
  *   week's aanbiedingen are `fetchOfferFolder`: the one `promotions` query the aanbiedingen page
  *   itself is built from, with each promotion's skus. One request, no walk through categories.
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart). A block or
- *   challenge (403, 429, a non-JSON body) fails the call; there is no retry and no workaround.
+ *   challenge (403, 429, a non-JSON body, an answer without data) or any other failure ends the
+ *   call at that request; there is no retry and no workaround.
  */
 import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
-import { JumboError, type JumboParsed, parseJumboFolder, parseJumboProducts } from './jumbo-parser.ts';
+import { statusError } from '../store-answers.ts';
+import { type JumboParsed, parseJumboFolder, parseJumboProducts } from './jumbo-parser.ts';
 
 const ENDPOINT = 'https://www.jumbo.com/api/graphql';
 const BATCH_SIZE = 20;
@@ -24,7 +28,7 @@ const HEALTH_CHECK_SEARCH = 'halfvolle melk';
 /**
  * The only client identification sent besides content negotiation: the two Apollo headers the
  * Jumbo website's own search client sends (without them the server answers with an Apollo
- * CSRF-prevention error), and a User-Agent that names this app. See ADR-0005.
+ * CSRF-prevention error), and a User-Agent that names this app. See ADR-0006.
  */
 export const JUMBO_HEADERS = {
   'content-type': 'application/json',
@@ -58,6 +62,7 @@ export class JumboConnector implements Connector {
   readonly name = 'jumbo-connector';
   readonly store = 'jumbo' as const;
   readonly batchSize = BATCH_SIZE;
+  readonly knownListingsOnly = true;
   private readonly http: PoliteHttp;
   /** The last products response, kept for the `fetchOffers` call that follows `fetchListings`. */
   private lastFetch: { key: string; parsed: JumboParsed } | undefined;
@@ -86,6 +91,11 @@ export class JumboConnector implements Connector {
     const reused = this.lastFetch?.key === skus.join(',') ? this.lastFetch.parsed : undefined;
     this.lastFetch = undefined;
     return (reused ?? (await this.fetchProducts(skus))).offers;
+  }
+
+  /** The known Listings, asked by sku: new Jumbo products do not come in this way. */
+  async fetchRange(known: readonly ListingRef[]): Promise<SourceListing[]> {
+    return (await this.fetchProducts(jumboSkus(known))).listings;
   }
 
   /** The whole week's aanbiedingen in one request. Rejects on a block or error, so the caller keeps the last folder. */
@@ -129,18 +139,12 @@ export class JumboConnector implements Connector {
       headers: JUMBO_HEADERS,
       body: JSON.stringify({ query, variables }),
     });
-    if (!res.ok) throw new JumboError(`Jumbo: HTTP ${res.status}`);
-    const text = await res.text();
-    try {
-      return parse(text);
-    } catch (error) {
-      if (error instanceof SyntaxError) throw new JumboError('Jumbo: the answer was not JSON (a block or challenge page?)');
-      throw error;
-    }
+    if (!res.ok) throw await statusError(res, `Jumbo: HTTP ${res.status}`);
+    return parse(await res.text());
   }
 }
 
-/** The Jumbo skus among the refs (`698702PAK`), without duplicates, in order. Hand-entered ids are not skus. */
+/** The Jumbo skus among the refs (`698702PAK`), without duplicates, in order. */
 function jumboSkus(refs: readonly ListingRef[] | undefined): string[] {
   const skus = (refs ?? []).filter((ref) => ref.store === 'jumbo' && /^\d+[A-Z]+$/.test(ref.storeListingId));
   return [...new Set(skus.map((ref) => ref.storeListingId))];

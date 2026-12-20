@@ -1,10 +1,11 @@
 /**
  * Jumbo website GraphQL responses → Listings and Offers (Seam 2). Pure: no I/O, so it is tested
  * against recorded real responses. Reads `searchProducts { products }` and the aliased
- * `p0: product(sku)` shape the Connector uses to look Listings up (see ADR-0005).
+ * `p0: product(sku)` shape the Connector uses to look Listings up (see ADR-0006). An
+ * answer without data counts as a block (StoreBlockedError).
  *
  * Fields (recordings in test/recordings/jumbo-*.json):
- *   sku               the same id the Baseline catalogue has for Jumbo (`698702PAK`).
+ *   sku               Jumbo's product id, the storeListingId (`698702PAK`).
  *   price.price       the regular shelf price in euro cents → the Listing's price.
  *   price.promoPrice  the price of ONE item during a price promotion (25% korting, € korting),
  *                     null for multi-buys.
@@ -14,7 +15,8 @@
  * Promotions that do not change an item's price are no Offer: delivery deals ("Gratis bezorging",
  * "€ 3,00 bezorgkorting"), and promotions marked "Alleen online" (they do not apply in the shop).
  */
-import type { FolderOffer, OfferMechanism, SourceListing, SourceOffer } from '../price-source.ts';
+import { type FolderOffer, type OfferMechanism, type SourceListing, type SourceOffer, StoreBlockedError } from '../price-source.ts';
+import { parseStoreJson } from '../store-answers.ts';
 
 interface JumboDate {
   date: number;
@@ -67,7 +69,7 @@ const MONTHS = [
 export function parseJumboProducts(json: string): JumboParsed {
   const listings: SourceListing[] = [];
   const offers: SourceOffer[] = [];
-  for (const product of readProducts(JSON.parse(json) as JumboResponse)) {
+  for (const product of readProducts(parseStoreJson(json, 'Jumbo') as JumboResponse)) {
     const listing = toListing(product);
     if (!listing) continue;
     listings.push(listing);
@@ -80,11 +82,11 @@ export function parseJumboProducts(json: string): JumboParsed {
 /** The products in a response; a sku Jumbo does not know comes back as null and is left out. */
 function readProducts({ data, errors }: JumboResponse): JumboProduct[] {
   if (errors?.length) throw new JumboError(`Jumbo: ${errors.map((e) => e.message).join('; ')}`);
-  if (!data) throw new JumboError('Jumbo: response has no data');
+  if (!data) throw new StoreBlockedError('Jumbo: response has no data');
   const search = data.searchProducts as { products?: JumboProduct[] } | undefined;
   if (search) return search.products ?? [];
   const aliased = Object.values(data) as Array<JumboProduct | null>;
-  if (aliased.length === 0) throw new JumboError('Jumbo: response has no products');
+  if (aliased.length === 0) throw new StoreBlockedError('Jumbo: response has no products');
   return aliased.filter((p): p is JumboProduct => p !== null);
 }
 
@@ -194,12 +196,12 @@ const FOLDER_GROUPS = new Set(['Week', 'Seizoen']);
  * "Alleen in de slijterij" (a liquor store, like AH's Gall & Gall), hidden and inactive promotions.
  */
 export function parseJumboFolder(json: string): FolderOffer[] {
-  const { data, errors } = JSON.parse(json) as {
+  const { data, errors } = parseStoreJson(json, 'Jumbo') as {
     data?: { promotions?: Array<JumboFolderPromotion | null> | null } | null;
     errors?: Array<{ message: string }>;
   };
   if (errors?.length) throw new JumboError(`Jumbo: ${errors.map((e) => e.message).join('; ')}`);
-  if (!data?.promotions) throw new JumboError('Jumbo: response has no promotions');
+  if (!data?.promotions) throw new StoreBlockedError('Jumbo: response has no promotions');
   const folder: FolderOffer[] = [];
   const seen = new Set<string>();
   const add = (offer: FolderOffer) => {

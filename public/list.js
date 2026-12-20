@@ -1,6 +1,8 @@
 // List page: the shared running List. Type to get autocomplete candidates (Products added before
 // first) and tap one to add it (check "Store brand" for an own label); tap an Item's name to swap its
 // variant; "+ fallback" chooses a fallback Product the same way; change quantities or remove.
+// The local candidates show at once; once the typing pauses, what Jumbo's own search adds to them is
+// appended under them (#82), so no row moves.
 // An Item not on the Trip shows its best option (Store, Effective price, Offer, On Offer) and its
 // Suggestions, with Take it (puts that one Item on the Trip) and No thanks.
 import { CARD } from '/loyalty-card.js';
@@ -27,8 +29,13 @@ const sameItemClear = document.querySelector('#same-item-clear');
 
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 const MAX_QUANTITY = 99;
+/** How long after the local candidates show before Jumbo is asked too: a pause in typing. */
+const JUMBO_PAUSE_MS = 600;
 let debounce;
+let jumboPause;
 let latestQuery = '';
+// Counts the searches, so that an answer to an earlier one is dropped.
+let latestSearch = 0;
 // What tapping a suggestion does: null adds a new Item; { item, mode: 'swap' | 'fallback' } swaps
 // that Item's variant or sets its fallback Product.
 let picking = null;
@@ -40,6 +47,7 @@ let tripOptions = new Map();
 
 input.addEventListener('input', () => {
   clearTimeout(debounce);
+  clearTimeout(jumboPause);
   debounce = setTimeout(() => search(input.value), 200);
 });
 
@@ -76,7 +84,10 @@ function idleStatus() {
   return `Choose ${what} (Esc or clear to cancel)`;
 }
 
-async function search(query) {
+/** Shows the candidates for `query`; with `askJumbo`, adds Jumbo's after a pause. */
+async function search(query, { askJumbo = true } = {}) {
+  clearTimeout(jumboPause);
+  const searchNo = ++latestSearch;
   latestQuery = query;
   if (!query.trim()) {
     addResults.replaceChildren();
@@ -91,20 +102,42 @@ async function search(query) {
     const candidates = linking
       ? (await api('GET', `/api/list/items/${picking.item.id}/same-item-candidates?q=${encodeURIComponent(query)}`)).candidates.map((l) => ({ ...l, listings: [l] }))
       : (await api('GET', `/api/list/autocomplete?q=${encodeURIComponent(query)}`)).candidates;
-    if (query !== latestQuery) return;
-    const name = picking && itemListing(picking.item).name;
-    const action = !picking
-      ? 'add it'
-      : picking.mode === 'swap' ? `swap ${name} for it`
-      : picking.mode === 'link' ? `mark it the same item as ${name}` : `make it the fallback for ${name}`;
+    if (searchNo !== latestSearch) return;
     addStatus.textContent = candidates.length
-      ? (picking ? `Tap a product to ${action}` : 'Tap a product to add it, or mark two at different Stores and press Same item')
+      ? tapStatus()
       : (linking ? 'Nothing at another Store that is not linked yet' : 'No products found');
     addResults.replaceChildren(...candidates.map(renderCandidate));
     setLinkMarks(linkMarks.filter((t) => candidates.some((c) => c.listings?.some((l) => l.id === t.id))));
+    if (askJumbo && !linking) jumboPause = setTimeout(() => addFromJumbo(query, searchNo), JUMBO_PAUSE_MS);
   } catch (error) {
     addStatus.textContent = `Search failed: ${error.message}`;
   }
+}
+
+/** What tapping a candidate does. */
+function tapStatus() {
+  if (!picking) return 'Tap a product to add it, or mark two at different Stores and press Same item';
+  const name = itemListing(picking.item).name;
+  const action = picking.mode === 'swap'
+    ? `swap ${name} for it`
+    : picking.mode === 'link' ? `mark it the same item as ${name}` : `make it the fallback for ${name}`;
+  return `Tap a product to ${action}`;
+}
+
+/**
+ * Appends what Jumbo's own search adds to the candidates shown. Dropped when the search text has
+ * changed meanwhile; a Jumbo that fails leaves the local candidates as they are.
+ */
+async function addFromJumbo(query, searchNo) {
+  let candidates;
+  try {
+    ({ candidates } = await api('GET', `/api/list/autocomplete/jumbo?q=${encodeURIComponent(query)}`));
+  } catch {
+    return;
+  }
+  if (searchNo !== latestSearch || input.value !== query || candidates.length === 0) return;
+  if (addResults.children.length === 0) addStatus.textContent = tapStatus();
+  addResults.append(...candidates.map(renderCandidate));
 }
 
 /** A candidate Product: its name, and the price at each Store that sells it. */
@@ -271,7 +304,8 @@ function startPicking(item, mode) {
   input.value = itemListing(item).name;
   input.focus();
   input.select();
-  search(input.value);
+  // The Item's name, not something typed: Jumbo is asked once the shopper types.
+  search(input.value, { askJumbo: false });
 }
 
 function stopPicking(message) {
@@ -282,6 +316,8 @@ function stopPicking(message) {
 }
 
 function clearSearch() {
+  clearTimeout(jumboPause);
+  latestSearch++;
   input.value = '';
   latestQuery = '';
   addResults.replaceChildren();
@@ -400,14 +436,20 @@ function tripNote({ option, quantity }) {
   return el;
 }
 
-/** The chosen Listing's last known price, for an Item the List does not compare (a Store brand item). */
+/**
+ * The chosen Listing's last known price, for an Item the List does not compare (a Store brand item,
+ * or one no Store sells). A Listing left without a price has none to show, and no price is shown for
+ * a Listing kept from Lidl, which is no longer a Store.
+ */
 function priceNote(item, product) {
+  if (product.store.code === 'lidl') return note('Lidl is no longer in the app');
+  if (!product.priceCents) return note(`No price at ${product.store.name}`);
   return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
 }
 
 /**
  * An Item not on the Trip: "€6,00 at Dirk", its Offer, On Offer (with the Usual price) or Usual price,
- * and "€0,21 less at Lidl" when a Store not on the confirmed Trip is cheaper.
+ * and "€0,21 less at Dirk" when a Store not on the confirmed Trip is cheaper.
  */
 function bestNote({ best, cheapest }) {
   const el = document.createElement('span');

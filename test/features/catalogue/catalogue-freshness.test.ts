@@ -1,160 +1,71 @@
 import { describe, expect, it } from 'vitest';
-import { CheckjebonPriceSource } from '../../../src/price-sources/checkjebon/checkjebon-price-source.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
-// How fresh the Baseline catalogue is (#47, #48). The Checkjebon file has no date of its own, so
-// the import asks GitHub when the file last changed. A Store frozen inside a file that still
-// changes daily is caught by its own part of the catalogue staying the same across imports.
+// Which Stores' prices may be old: those whose last successful Catalogue refresh is more than 8 days
+// ago, or that never had one. Every page shows one line naming them (public/banner.js).
 
-const milk = aListing({ store: 'dirk', storeListingId: '1', name: 'Halfvolle melk', priceCents: 109, sizeText: '1 l' });
-const vomarMilk = aListing({ store: 'vomar', storeListingId: '9', name: 'Vomar halfvolle melk', priceCents: 99, sizeText: '1 l' });
+const STORES = ['ah', 'jumbo', 'dirk', 'vomar'] as const;
+const NAMES = { ah: 'AH', jumbo: 'Jumbo', dirk: 'Dirk', vomar: 'Vomar' };
 
-type Api = ReturnType<typeof createTestApp>;
+const old = (code: (typeof STORES)[number], refreshedAt: string | null) => ({
+  store: { code, name: NAMES[code] },
+  refreshedAt,
+});
 
-async function vomarSearchResult(api: Api) {
-  const { results } = (await api.get('/api/search?q=vomar%20halfvolle')).body;
-  return results[0] as { updatedAt: string; prices: { fetched: { at: string } } };
+/** Every Store with a range of one Listing, the clock on a Friday night. */
+function everyStore(now = '2026-12-04T02:00:00Z') {
+  const connectors = STORES.map((store) => {
+    const range = [aListing({ store, storeListingId: '1', name: `Melk ${store}` })];
+    // `listings` too: what Jumbo's live search answers from.
+    return new FakeConnector(store, range).serveRange(range);
+  });
+  const api = createTestApp({ connectors, now });
+  const connector = (store: (typeof STORES)[number]) => connectors[STORES.indexOf(store)]!;
+  return { api, connector };
 }
 
-/** Imports once a day, `days` times; Dirk's price moves every day, Vomar's never does. */
-async function importDaily(api: Api, days: number, startCents = 109) {
-  for (let day = 0; day < days; day++) {
-    api.baseline.listings = [{ ...milk, priceCents: startCents + day }, vomarMilk];
-    await api.post('/api/catalogue/import');
-    api.clock.advanceDays(1);
+type TestApp = ReturnType<typeof createTestApp>;
+
+const storesWithOldPrices = async (api: TestApp) => (await api.get('/api/catalogue/status')).body.storesWithOldPrices;
+
+/** Refreshes these Stores now; Jumbo needs a Listing to re-price, so it gets one first. */
+async function refresh(api: TestApp, ...stores: ReadonlyArray<(typeof STORES)[number]>) {
+  for (const store of stores) {
+    if (store === 'jumbo') await api.get('/api/list/autocomplete/jumbo?q=melk');
+    expect((await api.post(`/api/catalogue/refresh/${store}`)).status).toBe(200);
   }
 }
 
-describe('Catalogue file date (#47)', () => {
-  it('records when the catalogue file last changed with each import', async () => {
-    const api = createTestApp({ now: '2026-12-09T07:00:00Z', listings: [milk] });
-    api.baseline.fileChangedAt = '2026-12-09T06:41:00Z';
+describe('Freshness of the Catalogue', () => {
+  it('names every Store that has never been refreshed, without a date', async () => {
+    const { api } = everyStore();
 
-    await api.post('/api/catalogue/import');
-
-    expect((await api.get('/api/catalogue/status')).body).toMatchObject({
-      importedAt: '2026-12-09T07:00:00.000Z',
-      fileChangedAt: '2026-12-09T06:41:00Z',
-      stale: false,
-    });
+    expect(await storesWithOldPrices(api)).toEqual(STORES.map((store) => old(store, null)));
   });
 
-  it('still imports when the file date cannot be fetched', async () => {
-    const api = createTestApp({ listings: [milk] });
-    api.baseline.fileChangedAt = new Error('GitHub API rate limit');
+  it('names none while every Store was refreshed in the last 8 days', async () => {
+    const { api } = everyStore();
+    await refresh(api, ...STORES);
+    expect(await storesWithOldPrices(api)).toEqual([]);
 
-    const res = await api.post('/api/catalogue/import');
-
-    expect(res.status).toBe(200);
-    expect((await api.get('/api/catalogue/status')).body).toMatchObject({ fileChangedAt: null, stale: false });
+    api.clock.advanceDays(8);
+    expect(await storesWithOldPrices(api)).toEqual([]);
   });
 
-  it('is stale when the file has not changed for 7 days, not after a usual gap of 5', async () => {
-    const api = createTestApp({ now: '2026-12-09T07:00:00Z', listings: [milk] });
-    api.baseline.fileChangedAt = '2026-12-04T06:00:00Z';
-    await api.post('/api/catalogue/import');
-    expect((await api.get('/api/catalogue/status')).body.stale).toBe(false);
+  it('names each Store over 8 days with the date of its last successful refresh, until the next one', async () => {
+    const { api, connector } = everyStore();
+    await refresh(api, ...STORES);
+    api.clock.set('2026-12-11T02:00:00Z');
+    await refresh(api, 'ah', 'jumbo');
+    connector('dirk').failWith = new Error('boom');
+    await api.post('/api/catalogue/refresh/dirk');
 
-    api.baseline.fileChangedAt = '2026-12-02T06:00:00Z';
-    await api.post('/api/catalogue/import');
-    expect((await api.get('/api/catalogue/status')).body.stale).toBe(true);
-  });
+    api.clock.set('2026-12-12T02:00:01Z');
+    expect(await storesWithOldPrices(api)).toEqual([old('dirk', '2026-12-04T02:00:00.000Z'), old('vomar', '2026-12-04T02:00:00.000Z')]);
 
-  it('is stale when there was no import for 2 days', async () => {
-    const api = createTestApp({ now: '2026-12-09T07:00:00Z', listings: [milk] });
-    api.baseline.fileChangedAt = '2026-12-09T06:00:00Z';
-    await api.post('/api/catalogue/import');
-
-    api.clock.advanceDays(1);
-    expect((await api.get('/api/catalogue/status')).body.stale).toBe(false);
-    api.clock.advanceDays(1);
-    expect((await api.get('/api/catalogue/status')).body.stale).toBe(true);
-  });
-
-  it('is not stale before the first import', async () => {
-    const api = createTestApp();
-
-    expect((await api.get('/api/catalogue/status')).body).toEqual({
-      importedAt: null,
-      fileChangedAt: null,
-      stale: false,
-      frozenStores: [],
-    });
-  });
-
-  it('asks GitHub for the latest commit of the dataset file', async () => {
-    const asked: string[] = [];
-    const source = new CheckjebonPriceSource({
-      download: async () => '[]',
-      fetchJson: async (url) => {
-        asked.push(url);
-        return [{ commit: { committer: { date: '2026-12-09T06:41:12Z' } } }];
-      },
-    });
-
-    expect(await source.datasetChangedAt()).toBe('2026-12-09T06:41:12Z');
-    expect(asked).toEqual([
-      'https://api.github.com/repos/supermarkt/checkjebon/commits?path=data/supermarkets.json&per_page=1',
-    ]);
-  });
-});
-
-describe('Frozen Store in the catalogue (#48)', () => {
-  it('lists a Store whose catalogue part has not changed for 7 days', async () => {
-    const api = createTestApp({ now: '2026-12-01T07:00:00Z', listings: [] });
-
-    await importDaily(api, 8);
-
-    expect((await api.get('/api/catalogue/status')).body.frozenStores).toEqual([
-      { store: { code: 'vomar', name: 'Vomar' }, unchangedSince: '2026-12-01T07:00:00.000Z' },
-    ]);
-  });
-
-  it('does not list a Store unchanged for less than 7 days', async () => {
-    const api = createTestApp({ now: '2026-12-01T07:00:00Z', listings: [] });
-
-    await importDaily(api, 6);
-
-    expect((await api.get('/api/catalogue/status')).body.frozenStores).toEqual([]);
-  });
-
-  it('starts counting again when any of the Store’s prices change', async () => {
-    const api = createTestApp({ now: '2026-12-01T07:00:00Z', listings: [] });
-    await importDaily(api, 8);
-
-    api.baseline.listings = [milk, { ...vomarMilk, priceCents: 95 }];
-    await api.post('/api/catalogue/import');
-
-    expect((await api.get('/api/catalogue/status')).body.frozenStores).toEqual([]);
-    expect((await vomarSearchResult(api)).prices.fetched.at).toBe('2026-12-09T07:00:00.000Z');
-  });
-
-  it('dates a frozen Store’s catalogue price by when it last changed', async () => {
-    const api = createTestApp({ now: '2026-12-01T07:00:00Z', listings: [] });
-
-    await importDaily(api, 3);
-
-    const vomar = await vomarSearchResult(api);
-    expect(vomar.updatedAt).toBe('2026-12-03T07:00:00.000Z');
-    expect(vomar.prices.fetched.at).toBe('2026-12-01T07:00:00.000Z');
-  });
-
-  it('dates a price fetched live by when it was fetched, even at a frozen Store', async () => {
-    const dirkLive = new FakeConnector('dirk', [{ ...milk, priceCents: 99 }]);
-    const api = createTestApp({ now: '2026-12-01T07:00:00Z', listings: [milk], connectors: [dirkLive] });
-    for (let day = 0; day < 3; day++) {
-      await api.post('/api/catalogue/import');
-      api.clock.advanceDays(1);
-    }
-    const { results } = (await api.get('/api/search?q=halfvolle%20melk')).body;
-    const id = results.find((l: { store: { code: string } }) => l.store.code === 'dirk').id;
-
-    await api.post('/api/listings/refresh', { listingIds: [id] });
-
-    const after = (await api.get('/api/search?q=halfvolle%20melk')).body.results.find(
-      (l: { id: number }) => l.id === id,
-    );
-    expect(after.prices.fetched).toEqual({ priceCents: 99, at: '2026-12-04T07:00:00.000Z' });
+    connector('dirk').failWith = undefined;
+    await refresh(api, 'dirk');
+    expect(await storesWithOldPrices(api)).toEqual([old('vomar', '2026-12-04T02:00:00.000Z')]);
   });
 });

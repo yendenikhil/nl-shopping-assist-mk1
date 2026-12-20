@@ -5,9 +5,11 @@
 #   git pull && ./deploy/install.sh                                         # update
 #
 # Run it as the user the app should run as (not root); it asks for sudo for the systemd steps.
-# Safe to run again: it reinstalls dependencies, re-runs the checks, rewrites the systemd units
-# for this checkout and restarts the server and the daily-jobs scheduler. Your database (data/) and /etc/nl-shopping-assist.env
-# are never overwritten.
+# Safe to run again: it backs up the database (data/backups/) before anything of the new version
+# can migrate it, reinstalls dependencies, re-runs the checks, rewrites the systemd units for this
+# checkout and restarts the server and the daily-jobs scheduler. Then every Store that has never
+# had a Catalogue refresh gets its first one (about 25 minutes; the app can be used meanwhile).
+# Your database and /etc/nl-shopping-assist.env are never overwritten.
 #
 # Options:
 #   --skip-tests   skip the typecheck and test suite (faster updates on a slow machine)
@@ -20,7 +22,7 @@ for arg in "$@"; do
   case "$arg" in
     --skip-tests) SKIP_TESTS=1 ;;
     --dry-run) DRY_RUN=1 ;;
-    -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $arg (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -37,6 +39,11 @@ OLD_UNITS=(nl-shopping-assist-{import,offers,health}.{timer,service})
 step() { printf '\n==> %s\n' "$*"; }
 fail() { printf '\nError: %s\n' "$*" >&2; exit 1; }
 run() { if [ "$DRY_RUN" = 1 ]; then echo "+ $*"; else "$@"; fi; }
+# A value from the settings file; nothing when there is no file or it does not set it.
+setting() {
+  [ -e "$ENV_FILE" ] || return 0
+  sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 | tr -d "\"'"
+}
 
 cd "$APP_DIR"
 
@@ -58,6 +65,24 @@ NODE_BIN="$(command -v node || true)"
   }
   console.log(`Node ${process.versions.node} at ${process.execPath}`);
 ' || fail "upgrade Node.js"
+
+# The scheduler runs each job from the files in this checkout, so one that fell due during the
+# update would run the new version, which migrates the database. They stay stopped if it fails.
+JOB_UNITS=()
+for unit in "$SCHEDULER_UNIT" "${OLD_UNITS[@]}"; do [ -e "${UNIT_DIR}/${unit}" ] && JOB_UNITS+=("$unit"); done
+if [ "${#JOB_UNITS[@]}" -gt 0 ]; then
+  step "Stopping the scheduled jobs until the new version is up"
+  run sudo systemctl stop "${JOB_UNITS[@]}"
+fi
+
+# Before the new version first opens the database. The server may be running meanwhile.
+step "Backing up the database"
+DATABASE_PATH="$(setting DATABASE_PATH)"
+DATABASE_PATH="${DATABASE_PATH:-data/shopping.db}"
+run env DATABASE_PATH="$DATABASE_PATH" "$NODE_BIN" src/cli/backup.ts ||
+  fail "the database could not be backed up, so the update stopped before migrating it.
+The scheduled jobs are stopped. Do not restart the server: it would run the new version, which
+migrates. Fix the problem and run this again, or go back to the previous version (README, Backups)."
 
 step "Installing dependencies"
 run npm ci --no-audit --no-fund
@@ -114,38 +139,52 @@ if [ "${#OLD_FOUND[@]}" -gt 0 ]; then
   for unit in "${OLD_FOUND[@]}"; do run sudo rm -f "${UNIT_DIR}/${unit}"; done
 fi
 
-step "Starting the server and the scheduler"
+# The port the server listens on, from the settings file.
+PORT="$(setting PORT)"
+PORT="${PORT:-3000}"
+
+step "Starting the server"
 run sudo systemctl daemon-reload
 run sudo systemctl enable "$SERVER_UNIT" "$SCHEDULER_UNIT"
 run sudo systemctl restart "$SERVER_UNIT"
+
+if [ "$DRY_RUN" = 0 ]; then
+  step "Waiting for the server on port ${PORT}"
+  for _ in $(seq 1 30); do
+    if curl -fsS "http://127.0.0.1:${PORT}/api/list" >/dev/null 2>&1; then UP=1; break; fi
+    sleep 1
+  done
+  if [ "${UP:-0}" != 1 ]; then
+    sudo journalctl -u "$SERVER_UNIT" -n 30 --no-pager || true
+    fail "the server did not answer on port ${PORT}; see the log above"
+  fi
+  echo "  up"
+fi
+
+# Only now, so that the server alone migrates the database.
+step "Starting the scheduler"
 run sudo systemctl restart "$SCHEDULER_UNIT"
+
+# So that the app does not keep old prices until Friday. A new install's scheduler fills the same
+# Stores at once: only one of the two asks a Store, and the other waits for it.
+step "First Catalogue refresh of every Store never refreshed (about 25 minutes; the app can be used meanwhile)"
+run env DATABASE_PATH="$DATABASE_PATH" "$NODE_BIN" src/cli/refresh-catalogue.ts never-refreshed || REFRESH_FAILED=1
 
 [ "$DRY_RUN" = 1 ] && { echo; echo "Dry run: nothing was installed."; exit 0; }
 
-# The port the server listens on, from the settings file.
-PORT="$(sed -n 's/^PORT=//p' "$ENV_FILE" | tail -1)"
-PORT="${PORT:-3000}"
-
-step "Waiting for the server on port ${PORT}"
-for _ in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:${PORT}/api/list" >/dev/null 2>&1; then UP=1; break; fi
-  sleep 1
-done
-if [ "${UP:-0}" != 1 ]; then
-  sudo journalctl -u "$SERVER_UNIT" -n 30 --no-pager || true
-  fail "the server did not answer on port ${PORT}; see the log above"
-fi
-echo "  up"
-
-# A new install has an empty catalogue: the scheduler imports it at once (about 10 MB, a minute or
-# two), so there is nothing to do here.
-
 step "Done"
+if [ "${REFRESH_FAILED:-0}" = 1 ]; then
+  cat <<EOF
+  Not every Store was refreshed (see above). Such a Store keeps its old prices, and the scheduler
+  tries it again on Friday at 03:00 (after a network failure already at the next 03:00).
+EOF
+fi
 cat <<EOF
   App:      http://$(hostname):${PORT}   (on this machine: http://127.0.0.1:${PORT})
   Settings: ${ENV_FILE}   (then: sudo systemctl restart ${SERVER_UNIT})
+  Backups:  backups/ beside the database (${DATABASE_PATH}); restoring one: README, Backups
   Logs:     journalctl -u ${SERVER_UNIT} -f
-  Jobs:     journalctl -u ${SCHEDULER_UNIT} -f   (07:00 health check, 08:00 import, 08:30 Offers;
-            a new install's empty catalogue is imported at once)
+  Jobs:     journalctl -u ${SCHEDULER_UNIT} -f   (07:00 health check, 08:30 Offers,
+            Fri 03:00 Catalogue refresh; a new install's empty Catalogue is filled at once)
   Update:   git pull && ./deploy/install.sh
 EOF

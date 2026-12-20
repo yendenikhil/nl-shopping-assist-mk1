@@ -2,9 +2,35 @@
 // request leaves the machine; the injected clock shows how far apart requests would be.
 import { describe, expect, it } from 'vitest';
 import { JUMBO_HEADERS } from '../../src/price-sources/jumbo/jumbo-connector.ts';
-import { fakeJumbo, jumboRefs } from '../support/fake-jumbo.ts';
+import { StoreBlockedError, StoreNetworkError } from '../../src/price-sources/price-source.ts';
+import { fakeJumbo, jumboRefs, jumboSelling } from '../support/fake-jumbo.ts';
+import { readRecording } from '../support/recordings.ts';
 
 describe('Jumbo Connector', () => {
+  it('gives its range as the known Listings asked by sku: 20 per request, at least 1 s apart, with the same headers', async () => {
+    const skus = Array.from({ length: 45 }, (_, i) => `${i + 1}PAK`);
+    const { connector, sent } = fakeJumbo(jumboSelling(Object.fromEntries(skus.map((sku) => [sku, 100]))));
+
+    const listings = await connector.fetchRange([...jumboRefs(...skus), ...jumboRefs('1PAK', 'retired:12')]);
+
+    expect(listings.map((l) => l.storeListingId)).toEqual(skus);
+    expect(sent.map((r) => Object.keys(r.variables).length)).toEqual([20, 20, 5]);
+    expect(sent.map((r) => r.at - sent[0]!.at)).toEqual([0, 1000, 2000]);
+    for (const request of sent) expect(request.headers).toBe(JUMBO_HEADERS);
+    expect(sent.every((r) => r.query.startsWith('query Products('))).toBe(true);
+  });
+
+  it('leaves out of its range a sku Jumbo does not know', async () => {
+    const { connector } = fakeJumbo(() => new Response(readRecording('jumbo-products-unknown-sku.json')));
+
+    const listings = await connector.fetchRange(jumboRefs('699704ZK', '700651FLS', '999999ZZZ'));
+
+    expect(listings.map((l) => [l.storeListingId, l.priceCents])).toEqual([
+      ['699704ZK', 179],
+      ['700651FLS', 799],
+    ]);
+  });
+
   it("sends exactly the website's client headers and this app's User-Agent, nothing else", async () => {
     const { connector, sent } = fakeJumbo();
 
@@ -62,13 +88,13 @@ describe('Jumbo Connector', () => {
     for (let i = 1; i < sent.length; i++) expect(sent[i]!.at - sent[i - 1]!.at).toBeGreaterThanOrEqual(1000);
   });
 
-  it("returns only the Listings asked for, ignores other Stores' refs and hand-entered ids, and asks nothing without refs", async () => {
+  it("returns only the Listings asked for, ignores other Stores' refs and ids that are not skus, and asks nothing without refs", async () => {
     const { connector, sent } = fakeJumbo();
 
     expect((await connector.fetchListings(jumboRefs('698702PAK'))).map((l) => l.storeListingId)).toEqual(['698702PAK']);
     sent.length = 0;
     expect(await connector.fetchListings([{ store: 'ah', storeListingId: 'wi3834' }])).toEqual([]);
-    expect(await connector.fetchListings(jumboRefs('hand:12'))).toEqual([]);
+    expect(await connector.fetchListings(jumboRefs('retired:12'))).toEqual([]);
     expect(await connector.fetchOffers()).toEqual([]);
     expect(await connector.fetchListings()).toEqual([]);
     expect(sent).toEqual([]);
@@ -99,5 +125,59 @@ describe('Jumbo Connector', () => {
     const { connector } = fakeJumbo(() => new Response('Access Denied', { status: 403 }));
 
     await expect(connector.fetchListings(jumboRefs('698702PAK'))).rejects.toThrow('HTTP 403');
+  });
+});
+
+describe('Jumbo Connector: the refresh stops at the first sign of a block', () => {
+  const skus = Array.from({ length: 45 }, (_, i) => `${i + 1}PAK`);
+
+  /** What the range fails with when the second of its three requests is answered with `answer`. */
+  const failureFrom = async (answer: () => Response) => {
+    const selling = jumboSelling(Object.fromEntries(skus.map((sku) => [sku, 100])));
+    const { connector, sent } = fakeJumbo((query, variables) => ('s0' in variables && variables.s0 !== '1PAK' ? answer() : selling(query, variables)));
+    const error = await connector.fetchRange(jumboRefs(...skus)).then(
+      () => undefined,
+      (e: Error) => e,
+    );
+    // It stops at the first failure.
+    expect(sent).toHaveLength(2);
+    return error;
+  };
+  const blockPage = () => readRecording('ah-blocked-403.html');
+
+  it.each([
+    ['a 403', () => new Response(blockPage(), { status: 403 })],
+    ['a 429', () => new Response('', { status: 429 })],
+    ['a challenge page served as 200', () => new Response(blockPage())],
+    ['a block page served as 503', () => new Response(blockPage(), { status: 503 })],
+    ['a Cloudflare challenge served as 503', () => new Response('<!DOCTYPE html><title>Just a moment...</title>', { status: 503 })],
+    ['a challenge named only in its headers', () => new Response('<html></html>', { status: 503, headers: { 'cf-mitigated': 'challenge' } })],
+    ['JSON that holds no data', () => Response.json({ message: 'no' })],
+    ['data that holds no products', () => Response.json({ data: {} })],
+  ])('calls %s a block', async (_, answer) => {
+    expect(await failureFrom(answer)).toBeInstanceOf(StoreBlockedError);
+  });
+
+  it.each([
+    ['a 503', () => new Response('', { status: 503 })],
+    [
+      'a fetch that fails',
+      (): Response => {
+        throw new TypeError('fetch failed');
+      },
+    ],
+  ])('calls %s a network error', async (_, answer) => {
+    expect(await failureFrom(answer)).toBeInstanceOf(StoreNetworkError);
+  });
+
+  it.each([
+    ['a GraphQL error', () => new Response(readRecording('jumbo-graphql-error.json'))],
+    ['another status (400)', () => new Response('', { status: 400 })],
+  ])('fails on %s too, which is neither', async (_, answer) => {
+    const error = await failureFrom(answer);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(StoreBlockedError);
+    expect(error).not.toBeInstanceOf(StoreNetworkError);
   });
 });

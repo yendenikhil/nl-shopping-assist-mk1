@@ -10,11 +10,11 @@ interface SearchResult {
   comparable: boolean;
 }
 
-/** Imports one Listing and finds it again through search. */
+/** Puts one Listing in the Catalogue and finds it again through search. */
 async function searched(listing: Partial<SourceListing> & { sizeText: string }): Promise<SearchResult> {
   const name = listing.name ?? 'Testproduct';
   const api = createTestApp({ listings: [aListing({ ...listing, name })] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const res = await api.get(`/api/search?q=${encodeURIComponent(name)}`);
   expect(res.body.results).toHaveLength(1);
   return res.body.results[0];

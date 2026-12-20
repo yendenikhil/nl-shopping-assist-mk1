@@ -1,11 +1,17 @@
 /**
- * The Match review queue (#15, ADR-0002). The import queues a 'pending' Match when its best
+ * The Match review queue (#15, ADR-0002). Matching queues a 'pending' Match when its best
  * candidate scored at least REVIEW_THRESHOLD but could not be linked automatically. The user
  * confirms or rejects each pair once; both decisions are remembered, and Matching never proposes
  * a rejected pair again.
  */
 import { type Database, transaction } from '../../db/database.ts';
-import { findListingById, findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
+import {
+  findListingById,
+  findListingsOfProducts,
+  type Listing,
+  RETIRED_ID_PREFIX,
+  setListingProduct,
+} from '../catalogue/listings.ts';
 import { listItems } from '../list/running-list.ts';
 import { listingIdsTickedOnOpenTrip } from '../trips/open-trip.ts';
 import { listPurchases } from '../trips/purchases.ts';
@@ -45,7 +51,7 @@ export class MatchNotPendingError extends Error {}
 const STILL_OPEN = `m.status = 'pending'
   AND l.product_id IS NOT m.product_id
   AND NOT EXISTS (SELECT 1 FROM listings o WHERE o.product_id = m.product_id AND o.store = l.store
-    AND o.store_listing_id NOT LIKE 'hand:%')`;
+    AND o.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%')`;
 
 /**
  * One page of the queue, most useful first: Matches touching a Product on the List, then the
@@ -128,7 +134,7 @@ export interface LinkedProduct {
 /**
  * "Same item" (#40): the shopper says two Listings are one Product, e.g. from search. The other
  * Listing's Product joins this Listing's Product with all its Listings, and the pair is recorded as
- * a confirmed Match, so later imports keep it. A Product has at most one Listing per Store, so two
+ * a confirmed Match, so later refreshes keep it. A Product has at most one Listing per Store, so two
  * Products that both sell at a Store cannot be linked (CannotLinkError).
  */
 export function linkListings(db: Database, listingId: number, otherListingId: number, now: Date): LinkedProduct {
@@ -136,8 +142,8 @@ export function linkListings(db: Database, listingId: number, otherListingId: nu
     const listing = findListingById(db, listingId);
     const other = findListingById(db, otherListingId);
     if (!listing || !other) throw new UnknownMatchError(`No Listing ${listing ? otherListingId : listingId}`);
-    if (listing.productId === null || other.productId === null || listing.handEntered || other.handEntered) {
-      throw new CannotLinkError('A Store brand item or hand-entered price is never matched to a Product');
+    if (listing.productId === null || other.productId === null) {
+      throw new CannotLinkError('A Store brand item is never matched to a Product');
     }
     const keep = listing.productId;
     const merge = other.productId;
@@ -147,15 +153,6 @@ export function linkListings(db: Database, listingId: number, otherListingId: nu
       const clash = moving.find((m) => kept.some((k) => k.store.code === m.store.code));
       if (clash) throw new CannotLinkError(`Both already have a Listing at ${clash.store.name}`);
 
-      // A hand-entered price is keyed on its Product: it moves along unless the kept Product has one there.
-      db.prepare(
-        `DELETE FROM listings WHERE product_id = ? AND store_listing_id LIKE 'hand:%' AND store IN
-           (SELECT store FROM listings WHERE product_id = ? AND store_listing_id LIKE 'hand:%')`,
-      ).run(merge, keep);
-      db.prepare(`UPDATE listings SET store_listing_id = ? WHERE product_id = ? AND store_listing_id LIKE 'hand:%'`).run(
-        `hand:${keep}`,
-        merge,
-      );
       db.prepare('UPDATE listings SET product_id = ? WHERE product_id = ?').run(keep, merge);
       db.prepare('DELETE FROM matches WHERE product_id = ?').run(merge);
       db.prepare('DELETE FROM products WHERE id = ?').run(merge);

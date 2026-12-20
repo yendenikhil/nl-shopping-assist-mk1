@@ -7,7 +7,7 @@ const catalogue = [
   aListing({ store: 'jumbo', name: 'Campina Botergoud Gezouten Roomboter 250 g', priceCents: 339 }),
   aListing({ store: 'dirk', name: 'Campina Botergoud gezouten', priceCents: 355, sizeText: '250 g' }),
   aListing({ store: 'ah', name: 'Campina Halfvolle melk', priceCents: 149, sizeText: '1 l' }),
-  aListing({ store: 'lidl', name: 'Campina halfv. melk', priceCents: 269 }),
+  aListing({ store: 'vomar', name: 'Campina halfv. melk', priceCents: 269 }),
   aListing({ store: 'jumbo', name: 'Calvé Pindakaas Regular 350 g', priceCents: 349, sizeText: '350 g' }),
   aListing({ store: 'dirk', name: 'Calvé Pindakaas', priceCents: 299, sizeText: '350 g' }),
   aListing({ store: 'vomar', name: 'Coca cola zero gekoeld 375ml', priceCents: 159, sizeText: '375ML' }),
@@ -17,7 +17,7 @@ const catalogue = [
 
 async function searchFor(query: string) {
   const api = createTestApp({ listings: catalogue });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   const res = await api.get(`/api/search?q=${encodeURIComponent(query)}`);
   expect(res.status).toBe(200);
   return res.body.results as Array<{ store: { code: string }; name: string; priceCents: number }>;

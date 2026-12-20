@@ -6,21 +6,30 @@
  */
 import type { Database } from '../../db/database.ts';
 import { findListingsContainingAll, type Listing, toListing } from './listings.ts';
+import { soldNowCheck } from './products.ts';
 import { searchTokens } from './search-text.ts';
 
 const CANDIDATE_PREFIX_LENGTH = 3;
 
+/** Ranked Listings the Stores sell now: what is no longer sold is not offered (#75). */
 export function searchListings(db: Database, query: string, limit = 50): Listing[] {
   const tokens = searchTokens(query);
   if (tokens.length === 0) return [];
 
   const fragments = [...new Set(tokens.map((t) => t.slice(0, CANDIDATE_PREFIX_LENGTH)))];
-  return findListingsContainingAll(db, fragments)
+  const ranked = findListingsContainingAll(db, fragments)
     .map((row) => ({ row, score: matchScore(tokens, row.search_text.split(' ')) }))
     .filter((m) => m.score > 0)
-    .sort((a, b) => b.score - a.score || a.row.name.length - b.row.name.length || a.row.price_cents - b.row.price_cents)
-    .slice(0, limit)
-    .map((m) => toListing(m.row));
+    .sort((a, b) => b.score - a.score || a.row.name.length - b.row.name.length || a.row.price_cents - b.row.price_cents);
+
+  const sold = soldNowCheck(db);
+  const found: Listing[] = [];
+  for (const { row } of ranked) {
+    if (found.length >= limit) break;
+    const listing = toListing(row);
+    if (sold(listing)) found.push(listing);
+  }
+  return found;
 }
 
 /** Average of each query word's best match against the name's words; 0 if any word misses. */

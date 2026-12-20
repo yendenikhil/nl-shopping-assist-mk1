@@ -1,5 +1,16 @@
-/** The Stores in scope (GLOSSARY: Store). Codes match the Checkjebon store codes and the `stores` table. */
-export const STORE_CODES = ['ah', 'jumbo', 'lidl', 'dirk', 'vomar'] as const;
+/** The Stores in scope (GLOSSARY: Store). Codes match the `stores` table. */
+export const STORE_CODES = ['ah', 'jumbo', 'dirk', 'vomar'] as const;
+
+/**
+ * The order Stores are shown in, Lidl's old place included: it is no longer a Store, but its row
+ * stays in the `stores` table and a past Trip can still name it.
+ */
+const DISPLAY_ORDER: readonly string[] = ['ah', 'jumbo', 'lidl', 'dirk', 'vomar'];
+
+/** Sorts Stores into the order they are shown in. */
+export function byStoreOrder(a: StoreRef, b: StoreRef): number {
+  return DISPLAY_ORDER.indexOf(a.code) - DISPLAY_ORDER.indexOf(b.code);
+}
 
 export type StoreCode = (typeof STORE_CODES)[number];
 
@@ -21,6 +32,5 @@ export const STORE_OFFERS_PAGE: Record<StoreCode, string> = {
   ah: 'https://www.ah.nl/bonus',
   jumbo: 'https://www.jumbo.com/aanbiedingen/nu',
   dirk: 'https://www.dirk.nl/aanbiedingen',
-  lidl: 'https://www.lidl.nl/c/store/aanbiedingen/a10008785',
   vomar: 'https://www.vomar.nl/acties',
 };

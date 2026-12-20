@@ -1,6 +1,7 @@
 /** Price history: the recorded series of a Listing's prices, one point per day. */
 import type { Database } from '../../db/database.ts';
 import type { SourceListing } from '../../price-sources/price-source.ts';
+import type { StoreCode } from '../../stores.ts';
 
 export interface PriceHistoryPoint {
   /** Calendar day in Europe/Amsterdam, YYYY-MM-DD. */
@@ -18,7 +19,8 @@ export function householdDay(at: Date): string {
 
 /**
  * Records the Listing's price for the day of `seenAt`. A second recording on the same day
- * replaces that day's point (latest price wins), so there is never more than one per day.
+ * replaces that day's point (latest price wins), so there is never more than one per day. A price
+ * seen before the one the point holds does not replace it.
  */
 export function recordPricePoint(db: Database, listing: SourceListing, seenAt: Date): void {
   db.prepare(
@@ -26,8 +28,19 @@ export function recordPricePoint(db: Database, listing: SourceListing, seenAt: D
      SELECT id, ?, ?, ? FROM listings WHERE store = ? AND store_listing_id = ?
      ON CONFLICT (listing_id, price_date) DO UPDATE SET
        price_cents = excluded.price_cents,
-       recorded_at = excluded.recorded_at`,
+       recorded_at = excluded.recorded_at,
+       frozen = 0
+     WHERE excluded.recorded_at >= price_history.recorded_at`,
   ).run(householdDay(seenAt), listing.priceCents, seenAt.toISOString(), listing.store, listing.storeListingId);
+}
+
+/**
+ * Deletes the Store's points marked as Checkjebon's frozen prices when the app stopped using that
+ * dataset (migration remove-checkjebon): there are none left after its first Catalogue refresh.
+ * Cannot be undone.
+ */
+export function forgetFrozenPriceHistory(db: Database, store: StoreCode): void {
+  db.prepare('DELETE FROM price_history WHERE frozen = 1 AND listing_id IN (SELECT id FROM listings WHERE store = ?)').run(store);
 }
 
 /** The Listing's Price history, oldest first. */

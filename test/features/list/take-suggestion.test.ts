@@ -23,7 +23,7 @@ type Api = ReturnType<typeof createTestApp>;
 async function aShopper(listings: SourceListing[] = catalogue, offers: SourceOffer[] = [boterOffer]) {
   const ah = new FakeConnector('ah', listings.filter((l) => l.store === 'ah'), offers);
   const api = createTestApp({ now: '2026-12-09T09:00:00Z', listings, connectors: [ah] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return { api, ah };
 }
 

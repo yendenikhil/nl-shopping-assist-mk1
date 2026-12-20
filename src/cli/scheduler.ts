@@ -1,18 +1,20 @@
 /**
- * Runs the daily jobs (src/scheduler/daily-jobs.ts) forever: the Docker `scheduler` service and the
- * systemd nl-shopping-assist-scheduler.service both run this (#49). Checks once a minute; runs each
- * due job as its own CLI, one at a time, and keeps which ran in a file next to the database, so a
- * restart neither repeats nor loses a day's run.
+ * Runs the daily jobs (src/scheduler/daily-jobs.ts) and the weekly Catalogue refresh
+ * (src/scheduler/weekly-refresh.ts) forever: the Docker `scheduler` service and the systemd
+ * nl-shopping-assist-scheduler.service both run this (#49, #76). Checks once a minute; runs each
+ * due job and Store refresh as its own CLI, one at a time, and keeps which ran in a file next to
+ * the database (refreshes are also recorded in it), so a restart neither repeats nor loses a run.
  *   npm run scheduler
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { systemClock } from '../clock.ts';
-import { config } from '../config.ts';
-import { openDatabase } from '../db/database.ts';
-import { countListings } from '../features/catalogue/listings.ts';
-import { DAILY_JOBS, type DailyJob, type JobRuns, jobsDue, recordRun } from '../scheduler/daily-jobs.ts';
+import { config, productionDeps } from '../config.ts';
+import { refreshableStores } from '../features/catalogue/catalogue-refresh.ts';
+import { DAILY_JOBS, type JobRuns, jobsDue, recordRun } from '../scheduler/daily-jobs.ts';
+import { REFRESH_AT, refreshesDue, refreshRunName, runDueRefreshes } from '../scheduler/weekly-refresh.ts';
+import type { StoreCode } from '../stores.ts';
 
 const CHECK_EVERY_MS = 60 * 1000;
 const stateFile = join(dirname(config.databasePath), 'scheduler.json');
@@ -26,37 +28,54 @@ function readRuns(): JobRuns {
   }
 }
 
-function run(job: DailyJob): Promise<boolean> {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [job.script], { stdio: 'inherit' });
+function writeRuns(runs: JobRuns): void {
+  writeFileSync(stateFile, JSON.stringify(runs, null, 2));
+}
+
+/** Runs a CLI to its end; true when it exits with code 0. */
+async function run(name: string, args: string[]): Promise<boolean> {
+  console.log(`${name}: starting`);
+  const ok = await new Promise<boolean>((resolve) => {
+    const child = spawn(process.execPath, args, { stdio: 'inherit' });
     child.on('error', (error) => {
-      console.error(`${job.name}: could not start: ${error.message}`);
+      console.error(`${name}: could not start: ${error.message}`);
       resolve(false);
     });
     child.on('exit', (code) => resolve(code === 0));
   });
+  console.log(`${name}: ${ok ? 'done' : 'failed'}`);
+  return ok;
 }
 
-/** A new install: nothing imported yet. The database is opened (and migrated) as the server does. */
-function catalogueIsEmpty(): boolean {
-  const db = openDatabase(config.databasePath);
+/** The Stores whose Catalogue refresh is due at `at`. The database is opened (and migrated) as the server does. */
+function dueRefreshes(at: Date) {
+  const deps = productionDeps();
   try {
-    return countListings(db) === 0;
+    return refreshesDue(refreshableStores(deps), readRuns(), at);
   } finally {
-    db.close();
+    deps.db.close();
   }
+}
+
+async function refresh(store: StoreCode): Promise<void> {
+  const name = refreshRunName(store);
+  // Recorded before it starts, so a run that is cut off is not started again at once.
+  writeRuns(recordRun(readRuns(), name, systemClock.now(), false));
+  const succeeded = await run(name, ['src/cli/refresh-catalogue.ts', store]);
+  const runs = readRuns();
+  writeRuns({ ...runs, [name]: { ...runs[name]!, succeeded } });
 }
 
 async function tick(): Promise<void> {
-  for (const job of jobsDue(readRuns(), systemClock.now(), { catalogueEmpty: catalogueIsEmpty() })) {
-    console.log(`${job.name}: starting`);
-    const ok = await run(job);
-    console.log(`${job.name}: ${ok ? 'done' : 'failed'}`);
-    writeFileSync(stateFile, JSON.stringify(recordRun(readRuns(), job.name, systemClock.now(), ok), null, 2));
+  await runDueRefreshes(dueRefreshes, systemClock.now(), refresh);
+  for (const job of jobsDue(readRuns(), systemClock.now())) {
+    const succeeded = await run(job.name, [job.script]);
+    writeRuns(recordRun(readRuns(), job.name, systemClock.now(), succeeded));
   }
 }
 
-console.log(`Scheduler: ${DAILY_JOBS.map((job) => `${job.name} at ${job.at}`).join(', ')} (Europe/Amsterdam)`);
+const daily = DAILY_JOBS.map((job) => `${job.name} at ${job.at}`).join(', ');
+console.log(`Scheduler: ${daily}, Catalogue refresh on Friday at ${REFRESH_AT} (Europe/Amsterdam)`);
 for (;;) {
   await tick().catch((error: Error) => console.error(`Scheduler: ${error.message}`));
   await new Promise((resolve) => setTimeout(resolve, CHECK_EVERY_MS));

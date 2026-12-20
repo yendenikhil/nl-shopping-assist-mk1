@@ -19,7 +19,7 @@ type Candidate = Listing & { listings: Listing[] };
 
 async function anApp(): Promise<Api> {
   const api = createTestApp({ listings: [ahPizza, jumboPizza, dirkPizza, ahMilk, jumboMilk, ahOwn] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 

@@ -19,8 +19,6 @@ export class FakePriceSource implements PriceSource {
   listings: SourceListing[];
   offers: SourceOffer[];
   failWith: Error | undefined;
-  /** What `datasetChangedAt` reports; an Error makes it reject. */
-  fileChangedAt: string | Error | undefined;
 
   constructor(listings: SourceListing[] = [], offers: SourceOffer[] = []) {
     this.listings = listings;
@@ -53,11 +51,6 @@ export class FakePriceSource implements PriceSource {
     return this.failWith ? { ok: false, error: this.failWith.message } : { ok: true };
   }
 
-  async datasetChangedAt(): Promise<string | undefined> {
-    if (this.fileChangedAt instanceof Error) throw this.fileChangedAt;
-    return this.fileChangedAt;
-  }
-
   private throwIfFailing(): void {
     if (this.failWith) throw this.failWith;
   }
@@ -73,9 +66,21 @@ export class FakeConnector extends FakePriceSource implements Connector {
   /** How many Listings it answers for in one batch; all at once unless set with `inBatchesOf`. */
   batchSize = Infinity;
 
+  /** As the real Store's Connector declares it: Jumbo's range may not be crawled. */
+  readonly knownListingsOnly: boolean;
+
   constructor(store: StoreCode, listings: SourceListing[] = [], offers: SourceOffer[] = []) {
     super(listings, offers);
     this.store = store;
+    this.knownListingsOnly = store === 'jumbo';
+  }
+
+  /** The texts it was searched for, one entry per request the Store's server would see. */
+  readonly searches: string[] = [];
+
+  override async search(query: string): Promise<SourceListing[]> {
+    this.searches.push(query);
+    return super.search(query);
   }
 
   /** Declares the Connector's batch size, as a real Connector declares its Store's. */
@@ -128,6 +133,24 @@ export class FakeConnector extends FakePriceSource implements Connector {
 
   folder: FolderOffer[] = [];
 
+  /** Set by `serveRange`: a Connector without it cannot take part in a Catalogue refresh. */
+  fetchRange: ((known: readonly ListingRef[]) => Promise<SourceListing[]>) | undefined;
+  /** The Store's whole range, as `fetchRange` answers it; assign it to change the next refresh. */
+  range: SourceListing[] = [];
+  /** The known Listings each `fetchRange` call was given. */
+  readonly knownRefs: ListingRef[][] = [];
+
+  /** Gives the Connector a whole range to refresh from. `failWith` makes that fail too. */
+  serveRange(range: SourceListing[]): this {
+    this.range = range;
+    this.fetchRange = async (known) => {
+      this.knownRefs.push([...known]);
+      if (this.failWith) throw this.failWith;
+      return [...this.range];
+    };
+    return this;
+  }
+
   override async fetchListings(refs?: readonly ListingRef[]): Promise<SourceListing[]> {
     this.requestedRefs.push([...(refs ?? [])]);
     if (this.failure && this.requestedRefs.length > this.failure.after) throw this.failure.error;
@@ -171,6 +194,16 @@ export function aFolderOffer(overrides: Partial<FolderOffer> & Pick<FolderOffer,
     loyaltyCard: store === 'ah' ? 'bonuskaart' : null,
     ...overrides,
   };
+}
+
+/**
+ * A Store's range once it no longer sells `gone`: each makes way for some other product, so that
+ * the Store's answer is not a short one, which a Catalogue refresh refuses.
+ */
+export function dropping(range: readonly SourceListing[], ...gone: SourceListing[]): SourceListing[] {
+  return range.map((listing) =>
+    gone.includes(listing) ? aListing({ store: listing.store, name: `Iets anders ${listing.storeListingId}` }) : listing,
+  );
 }
 
 /** Builds a SourceListing with sensible defaults, so tests only spell out what they care about. */

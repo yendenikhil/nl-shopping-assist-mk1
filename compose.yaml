@@ -1,5 +1,5 @@
-# NL Shopping Assist in Docker (#49): the app, and the daily jobs that systemd timers run elsewhere
-# (07:00 health check, 08:00 catalogue import, 08:30 Offer fetch, Europe/Amsterdam).
+# NL Shopping Assist in Docker (#49): the app, and the scheduler that runs under systemd elsewhere
+# (07:00 health check, 08:30 Offer fetch, Friday 03:00 Catalogue refresh, Europe/Amsterdam).
 # Install or update with deploy/docker-install.sh. Settings: .env next to this file (see README).
 name: nl-shopping-assist
 

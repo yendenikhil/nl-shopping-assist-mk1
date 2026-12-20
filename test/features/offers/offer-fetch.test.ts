@@ -14,7 +14,7 @@ type Api = ReturnType<typeof createTestApp>;
 
 async function aShopper(ah: FakeConnector, now = '2026-12-09T07:30:00Z'): Promise<Api> {
   const api = createTestApp({ now, listings: [blueBand, witlof, oreo, botergoud], connectors: [ah] });
-  await api.post('/api/catalogue/import');
+  await api.refreshCatalogue();
   return api;
 }
 
@@ -30,7 +30,7 @@ describe('Daily Offer fetch', () => {
     const ahBoter500 = aListing({ store: 'ah', storeListingId: 'wi500', name: 'Campina Roomboter gezouten', priceCents: 600, sizeText: '500 g' });
     const ah = new FakeConnector('ah', [ahBoter, ahBoter500], [anOffer(ahBoter500, { mechanism: { kind: 'straight_price', priceCents: 450 } })]);
     const api = createTestApp({ now: '2026-12-09T07:30:00Z', listings: [ahBoter, ahBoter500], connectors: [ah] });
-    await api.post('/api/catalogue/import');
+    await api.refreshCatalogue();
     await addToList(api, 'roomboter');
 
     await api.post('/api/offers/fetch');

@@ -41,7 +41,7 @@ export interface ListComparisonView {
   best: OptionView;
   /**
    * While a confirmed Trip is open: the Item's best option at any Store, when that is another Store
-   * than `best`'s and cheaper (the "€0,21 less at Lidl" note). Null otherwise.
+   * than `best`'s and cheaper (the "€0,21 less at Dirk" note). Null otherwise.
    */
   cheapest: OptionView | null;
   /** The Item's Suggestions, with the same ids the Trip uses. */
@@ -184,7 +184,7 @@ export interface ListPriceCheckView {
  * "Check prices" on the List (#68): a Price check of every Item's Listings, Picked or not, on the
  * Trip or not, with the List's growing time budget. Picked Items and Items on the Trip go first, so
  * they are the most current when a Store runs out of time; the other Pack sizes Upsize suggestions
- * compare with go last (see `listingRefsOf`). Then the open Trip is replanned from those prices.
+ * compare with go last, and the least recently checked go first within each (see `listingRefsOf`). Then the open Trip is replanned from those prices.
  */
 export async function checkListPrices(deps: AppDeps): Promise<ListPriceCheckView> {
   const { db, clock } = deps;
@@ -193,7 +193,7 @@ export async function checkListPrices(deps: AppDeps): Promise<ListPriceCheckView
   const rest = items.filter((item) => !item.picked && !item.onTrip);
   const open = openTrip(db);
   const before = open && getTrip(db, open.id, clock.now());
-  const stores = await checkPrices(deps, listingRefsOf(db, [...first, ...rest]), { budget: listPriceCheckBudget });
+  const stores = await checkPrices(deps, listingRefsOf(db, first, rest), { budget: listPriceCheckBudget });
 
   let trip: ListPriceCheckView['trip'] = null;
   if (open && before) {

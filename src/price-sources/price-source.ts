@@ -1,5 +1,5 @@
 /**
- * The price source interface. The Baseline catalogue and every Store Connector implement it,
+ * The price source interface. Every Store Connector implements it,
  * and the rest of the system depends only on this file, never on a concrete source.
  * It is also the test substitution point (see test/support/fake-price-source.ts).
  */
@@ -16,13 +16,8 @@ export interface SourceListing {
   /** The size string exactly as the source gives it, e.g. `6 x 1,5 l`; may be empty. */
   sizeText: string;
   url: string;
-  /** EAN barcode, when the source knows it (the Baseline catalogue never does). Used for Matching. */
+  /** EAN barcode, when the source knows it. Used for Matching. */
   ean?: string;
-  /**
-   * Set by a source that describes goods less precisely than the catalogue does (Lidl): on a
-   * Listing already known, keep its name, and its size when `sizeText` is empty.
-   */
-  keepsCatalogueDetails?: boolean;
 }
 
 /** Identifies one Listing at one Store. */
@@ -45,8 +40,8 @@ export type OfferMechanism =
   | { kind: 'nth_item_percent_off'; nth: number; percentOff: number }
   | { kind: 'n_for_price'; count: number; priceCents: number };
 
-/** The loyalty card an Offer needs. The household carries both, so these Offers count (tagged). */
-export type LoyaltyCard = 'bonuskaart' | 'lidl_plus';
+/** The loyalty card an Offer needs. The household carries it, so these Offers count (tagged). */
+export type LoyaltyCard = 'bonuskaart';
 
 /**
  * A temporary price reduction on a Listing (GLOSSARY: Offer). Personal and account-based offers
@@ -88,50 +83,65 @@ export interface FolderOffer {
 export type HealthStatus = { ok: true } | { ok: false; error: string };
 
 export interface PriceSource {
-  /** Short stable name, e.g. `checkjebon`, `ah-connector`. */
+  /** Short stable name, e.g. `ah-connector`. */
   readonly name: string;
   /** Free-text search for Listings at the Store(s) this source covers. */
   search(query: string): Promise<SourceListing[]>;
-  /**
-   * Current Listings for the given refs. With no refs, every Listing the source can provide
-   * (the Baseline catalogue returns the whole dataset; a Connector may return none).
-   */
+  /** Current Listings for the given refs. With no refs, a Connector may return none. */
   fetchListings(refs?: readonly ListingRef[]): Promise<SourceListing[]>;
   /**
    * Offers currently running for the given refs. With no refs, every Offer the source can list
-   * on its own (a Store folder). The Baseline catalogue has none; AH can only look Offers up per
-   * Listing, so it returns none without refs.
+   * on its own (a Store folder). AH can only look Offers up per Listing, so it returns none
+   * without refs.
    */
   fetchOffers(refs?: readonly ListingRef[]): Promise<SourceOffer[]>;
   /** One cheap real request proving the source still works. */
   healthCheck(): Promise<HealthStatus>;
-  /**
-   * When the source's whole dataset last changed (ISO 8601), for a source that publishes one
-   * dataset file (the Baseline catalogue, #47). May reject; the caller treats that as unknown.
-   */
-  datasetChangedAt?(): Promise<string | undefined>;
 }
 
 /** A Connector (GLOSSARY): the price source for one Store, with Offers. */
 export interface Connector extends PriceSource {
   readonly store: StoreCode;
   /**
-   * How many Listings a Price check asks the Connector about at once (AH 50, Dirk 50, Jumbo 20;
-   * Lidl answers every Listing from one page, so Infinity). Each batch is written on its own, so
-   * a Store that runs out of time still keeps the batches it answered.
+   * How many Listings a Price check asks the Connector about at once (AH 50, Dirk 50, Jumbo 20).
+   * Each batch is written on its own, so a Store that runs out of time still keeps the batches it
+   * answered.
    */
   readonly batchSize: number;
+  /**
+   * The Store's range may not be crawled (Jumbo, ADR-0006): `fetchRange` only re-prices the known
+   * Listings, so there is nothing to refresh until the Catalogue has some.
+   */
+  readonly knownListingsOnly?: boolean;
   /**
    * The Store's whole Offer folder (this week's, and the next week's if published), national
    * Offers only. Absent on a Connector that cannot read one. Rejects when the Store cannot be
    * read, so the caller keeps the last folder.
    */
   fetchOfferFolder?(): Promise<FolderOffer[]>;
+  /**
+   * The Store's whole refreshable range, for the Catalogue refresh: every Listing the Store sells
+   * now, with its current price. A Listing left out counts as no longer sold. `known` is every
+   * Listing of this Store the catalogue has, for a Store whose range cannot be listed completely.
+   * The answer is complete, or the call rejects: with a StoreBlockedError or a StoreNetworkError
+   * where that is what happened. A product the Store still sells but gives no price for is not in
+   * the answer: its id goes to `soldWithoutPrice`, so that it stays sold at its last price.
+   * Absent on a Connector that cannot give its range.
+   */
+  fetchRange?(known: readonly ListingRef[], soldWithoutPrice?: (storeListingId: string) => void): Promise<SourceListing[]>;
 }
+
+/**
+ * The Store refused us: a 403 or 429, a challenge or block page, or an answer that holds no data
+ * where there is certainly some. Asking again soon would only be asking harder.
+ */
+export class StoreBlockedError extends Error {}
+
+/** The Store could not be reached or could not answer (network, time-out, HTTP 5xx): worth retrying. */
+export class StoreNetworkError extends Error {}
 
 /** All price sources the app is wired with. Each Store Connector is added to `connectors`. */
 export interface PriceSources {
-  baseline: PriceSource;
   /** At most one per Store. The daily Offer fetch visits them in this order. */
   connectors: readonly Connector[];
 }
