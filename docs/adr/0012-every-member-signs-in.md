@@ -5,7 +5,7 @@ Until now being on the Tailscale network was the only access control (ADR-0003).
 ## Who signs in
 
 - **A Member** signs in with a name, unique in the Installation, and a password, and belongs to exactly one Household (ADR-0011).
-- **An Owner** is a Member with extra rights; there may be several, and the last cannot be removed. Only an Owner chooses the Installation's Stores (ADR-0009), creates and deletes Households, adds or removes any Member, makes a Member an Owner and starts a Catalogue refresh by hand. An Owner sees another Household's Members' names, never its List, Trips or Matches.
+- **An Owner** is a Member with extra rights; there may be several, and the last cannot be removed. Only an Owner chooses the Installation's Stores (ADR-0009), creates and deletes Households, adds or removes any Member, makes a Member an Owner and starts a Catalogue refresh by hand, with the command in the container (ADR-0010, ADR-0013). An Owner sees another Household's Members' names, never its List, Trips or Matches.
 - **Any Member** uses their own Household's data, runs a Price check (limited by ADR-0010), changes their own password with the current one, and adds or removes people in their own Household. Removing a Member ends their sign-ins at once; the Household's data stays.
 
 ## Getting in, without e-mail

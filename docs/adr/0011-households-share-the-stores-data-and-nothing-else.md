@@ -29,5 +29,5 @@ The app is being made ready for others to run (#84). Until now an Installation s
 
 - Every private table and query gets a Household. A Match is no longer one fact about a Listing: Matching becomes the shared automatic links with each Household's decisions on top, stored as pairs of Store product ids so that merging Products cannot lose them.
 - The existing household's data becomes the first Household's.
-- Settings that make the server call an address (ntfy) can now be set by any Household, not only the Owner.
+- Each Household sets its own ntfy topic; the ntfy server stays the Owner's setting, so no Household can make the server call an address of its choosing (ADR-0013).
 - Replaces "the household shares one List" in ADR-0003, and makes ADR-0002's remembered confirmation a Household's.
