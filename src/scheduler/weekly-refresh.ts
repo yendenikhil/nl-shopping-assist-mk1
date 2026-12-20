@@ -2,7 +2,7 @@
  * When each Store's Catalogue refresh runs (#76): Friday at 03:00 Amsterdam time. A missed run
  * waits for the next 03:00, whatever the day. A network failure is retried the same night, any
  * other failure waits for the next Friday, and a Store with no Listings is filled at once. Pure:
- * src/cli/scheduler.ts runs it beside the daily jobs, with the same record of runs.
+ * src/scheduler/run-scheduler.ts runs it beside the daily jobs, with the same record of runs.
  */
 import { householdDay } from '../features/catalogue/price-history.ts';
 import type { RefreshErrorKind } from '../features/catalogue/refresh-log.ts';

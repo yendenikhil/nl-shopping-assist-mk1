@@ -1,7 +1,7 @@
 /**
- * The daily jobs and when they run: the one schedule, used both under Docker and under systemd
+ * The daily jobs and when they run: the one schedule, used both under Docker
  * (#49). A run missed while the machine was off is caught up, and a failed Offer fetch is retried
- * every RETRY_AFTER_MS, at most MAX_TRIES a day. Pure: src/cli/scheduler.ts owns the clock, the
+ * every RETRY_AFTER_MS, at most MAX_TRIES a day. Pure: src/scheduler/run-scheduler.ts owns the clock, the
  * loop and the state file.
  */
 import { householdDay } from '../features/catalogue/price-history.ts';

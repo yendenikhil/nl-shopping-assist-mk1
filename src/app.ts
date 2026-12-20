@@ -4,6 +4,7 @@ import type { AppDeps } from './deps.ts';
 import { aboutRoutes } from './features/about/routes.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { connectorStatusRoutes } from './features/connector-status/routes.ts';
+import { healthRoutes } from './features/health/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
 import { matchingRoutes } from './features/matching/routes.ts';
 import { offerRoutes } from './features/offers/routes.ts';
@@ -30,6 +31,7 @@ export function createApp(deps: AppDeps): Hono {
   app.use('/api/*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) }));
 
   app.route('/api', aboutRoutes(deps));
+  app.route('/api', healthRoutes());
   app.route('/api', catalogueRoutes(deps));
   app.route('/api', listRoutes(deps));
   app.route('/api', matchingRoutes(deps));
