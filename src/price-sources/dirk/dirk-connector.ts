@@ -1,9 +1,9 @@
 /**
  * The Dirk Connector (ADR-0007): Listings and Offers from the GraphQL gateway behind dirk.nl.
- * Endpoints and fields are in the README ("Dirk Connector").
+ * Endpoints and fields are in how-it-works ("Dirk Connector").
  *
  * - Prices are NOT branch-specific: every request uses the website's own price store id (66). The
- *   household's Dirk Home branch is only kept for display (see the README for why).
+ *   household's Dirk Home branch is only kept for display (see how-it-works for why).
  * - Listings and Offers for given refs: `products(storeId, productIds)`, 50 ids per request. One
  *   response carries both, so `fetchOffers` right after `fetchListings` for the same refs reuses it.
  * - Without refs it returns nothing: the app only refreshes Listings it already knows. The whole

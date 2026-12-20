@@ -1,6 +1,6 @@
 # Coding standards
 
-The rules code in this repo follows. The code review (`/code-review`, Standards axis) checks changes against this file. Each rule says where the details or examples are; `README.md` explains how things work, this file says what a change must do.
+The rules code in this repo follows. The code review (`/code-review`, Standards axis) checks changes against this file. Each rule says where the details or examples are; `docs/dev/how-it-works.md` explains how things work, this file says what a change must do.
 
 ## Language and domain
 
@@ -9,29 +9,29 @@ The rules code in this repo follows. The code review (`/code-review`, Standards 
 
 ## TypeScript
 
-3. **Erasable syntax only.** Node runs the TypeScript by type stripping: no `enum`, no `namespace`, no constructor parameter properties (`tsconfig.json` enforces it). README, Stack.
+3. **Erasable syntax only.** Node runs the TypeScript by type stripping: no `enum`, no `namespace`, no constructor parameter properties (`tsconfig.json` enforces it). how-it-works, Stack.
 4. **Import local files with their `.ts` extension.**
 5. **`npm run check` stays green**: typecheck and the whole test suite.
 
 ## Feature areas
 
-6. **One folder per feature area** in `src/features/<area>/`, with a `routes.ts` router mounted in `src/app.ts` and its logic in sibling files. README, Adding a feature area.
-7. **Read other areas' data through their modules, not with SQL against their tables.** The known exceptions (Matching and the catalogue around `products`) are listed in README, Adding a feature area. An import cycle between areas is solved with a small module of the owning area (as `trips/open-trip.ts`), not with SQL.
-8. **Time comes from the injected clock.** Only `src/clock.ts` reads the system time; no `Date.now()`, `new Date()` or SQL `CURRENT_TIMESTAMP`/`'now'` anywhere else (`test/clock-guard.test.ts`). Timestamps are ISO 8601 strings. README, The clock.
+6. **One folder per feature area** in `src/features/<area>/`, with a `routes.ts` router mounted in `src/app.ts` and its logic in sibling files. how-it-works, Adding a feature area.
+7. **Read other areas' data through their modules, not with SQL against their tables.** The known exceptions (Matching and the catalogue around `products`) are listed in how-it-works, Adding a feature area. An import cycle between areas is solved with a small module of the owning area (as `trips/open-trip.ts`), not with SQL.
+8. **Time comes from the injected clock.** Only `src/clock.ts` reads the system time; no `Date.now()`, `new Date()` or SQL `CURRENT_TIMESTAMP`/`'now'` anywhere else (`test/clock-guard.test.ts`). Timestamps are ISO 8601 strings. how-it-works, The clock.
 
 ## Migrations
 
 9. **One SQL file per schema change**, named `YYYYMMDDHHMM_<slug>.sql` with the real current time and a slug for the change.
-10. **Never edit or rename a merged migration**; add a new one. Depend only on tables from merged migrations. README, Migrations.
+10. **Never edit or rename a merged migration**; add a new one. Depend only on tables from merged migrations. how-it-works, Migrations.
 
 ## Price sources and Connectors
 
-11. **A Connector's parser is pure** (`<store>-parser.ts`: response text in, Listings and Offers out) and maps the Store's promotions onto the four mechanisms there and nowhere else (one documented exception: folder texts that need the shelf price). README, Connectors.
+11. **A Connector's parser is pure** (`<store>-parser.ts`: response text in, Listings and Offers out) and maps the Store's promotions onto the four mechanisms there and nowhere else (one documented exception: folder texts that need the shelf price). how-it-works, Connectors.
 12. **Every request goes through `PoliteHttp`**: one at a time, at least 1 s apart, no proxies, nothing that gets around bot protection. A Connector signals failure by throwing, never by returning partial data.
 
 ## Tests
 
-13. **Test behaviour a shopper would recognise, at the two seams.** Seam 1, the HTTP API through `createTestApp()` (the default); Seam 2, parsers and Connectors on recordings in `test/recordings/`. Only the price sources and the clock are faked. No test touches the network. README, Writing tests.
+13. **Test behaviour a shopper would recognise, at the two seams.** Seam 1, the HTTP API through `createTestApp()` (the default); Seam 2, parsers and Connectors on recordings in `test/recordings/`. Only the price sources and the clock are faked. No test touches the network. how-it-works, Writing tests.
 14. **Write the failing test first.** For a behaviour change or a bug, write the test at one of the seams, see it fail, then write the code that makes it pass. When a change makes an existing test wrong on purpose, update that test's expectation in the same change and say why in the commit.
 
 ## Frontend: mobile first
@@ -46,3 +46,7 @@ The app is used on a phone in the shop, so the phone layout is the base and wide
 20. **Text fields are 16 px or larger** (`1.05rem`), so iOS does not zoom in on focus; `text-size-adjust: 100%` stops landscape text inflation.
 21. **Safe areas.** The viewport meta has `viewport-fit=cover`; the top bar, the bottom bar and the body padding use `env(safe-area-inset-*)`, so nothing sits under the notch or the home indicator. Anything sticky at the bottom (the Same item bar) sits above the bottom bar.
 22. **An empty status line takes no room** (`.status:empty`), but stays in the page for screen reader announcements.
+
+## Guides
+
+23. **Keep the guides true.** A change that alters behaviour a guide describes (`docs/dev/how-it-works.md`, and the other guides under `docs/`) updates that guide in the same pull request. `test/doc-links.test.ts` fails when a relative link in the README or under `docs/` does not resolve.

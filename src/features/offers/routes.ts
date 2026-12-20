@@ -11,7 +11,7 @@ import { STORE_OFFERS_PAGE } from '../../stores.ts';
 export function offerRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
-  /** Run the daily Offer fetch now. Also run daily by the scheduler (see README). */
+  /** Run the daily Offer fetch now. Also run daily by the scheduler (see how-it-works). */
   routes.post('/offers/fetch', async (c) => c.json(await fetchOffersDaily(deps)));
 
   /** Offers running today, with their Listing. */

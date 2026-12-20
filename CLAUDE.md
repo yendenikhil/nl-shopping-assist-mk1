@@ -15,3 +15,7 @@ The rules every change follows, including the mobile-first frontend rules: `CODI
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### How the code works
+
+How the code is built (stack, layout, the clock, tests, each feature): `docs/dev/how-it-works.md`.

@@ -813,7 +813,7 @@ function replanOf(db: Database, tripId: number, { repriceAll = false, add = [] }
 }
 
 /**
- * Brings the open confirmed Trip up to the List (#34, see the README) and adds the Items in `add`
+ * Brings the open confirmed Trip up to the List (#34, see how-it-works) and adds the Items in `add`
  * (Validation's Picked Items, which it unpicks), after a Price check of the Items it plans.
  * Existing assignments and ticks stay as frozen. New Items, and unticked Items whose quantity
  * changed or that need another go, are planned by the engine under the Trip's Stores and main
