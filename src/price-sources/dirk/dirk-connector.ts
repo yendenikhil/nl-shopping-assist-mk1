@@ -30,8 +30,6 @@ const HEALTH_CHECK_PRODUCT_ID = 93179;
 const HEADERS = {
   'content-type': 'application/json',
   accept: 'application/json',
-  origin: 'https://www.dirk.nl',
-  referer: 'https://www.dirk.nl/',
   'user-agent': USER_AGENT,
 };
 
