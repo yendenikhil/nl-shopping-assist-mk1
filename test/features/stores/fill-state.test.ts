@@ -45,11 +45,11 @@ describe("A Store's state, for the Getting started card", () => {
 
 describe('A Store that comes back', () => {
   const comesBackAfter = async (days: number) => {
-    const api = createTestApp({ connectors: [vomar()], now: '2026-12-01T03:10:00+01:00' });
+    const api = createTestApp({ connectors: [vomar(), new FakeConnector('ah')], now: '2026-12-01T03:10:00+01:00' });
     await api.refresh('vomar');
-    await api.patch('/api/settings/stores', { used: [] });
+    await api.patch('/api/settings/stores', { used: ['ah'] });
     at(api, new Date(Date.parse('2026-12-01T03:10:00+01:00') + days * 86_400_000).toISOString());
-    await api.patch('/api/settings/stores', { used: ['vomar'] });
+    await api.patch('/api/settings/stores', { used: ['ah', 'vomar'] });
     return api;
   };
 

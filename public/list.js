@@ -12,6 +12,7 @@ const input = document.querySelector('#add-input');
 const addStatus = document.querySelector('#add-status');
 const addResults = document.querySelector('#add-results');
 const listStatus = document.querySelector('#list-status');
+const noStore = document.querySelector('#no-store');
 const itemsEl = document.querySelector('#items');
 const itemCount = document.querySelector('#item-count');
 const pickAllLabel = document.querySelector('#pick-all-label');
@@ -325,11 +326,12 @@ function clearSearch() {
 
 async function loadList() {
   try {
-    const [{ items }, trip] = await Promise.all([
+    const [{ items, noStoreToCompare }, trip] = await Promise.all([
       api('GET', '/api/list'),
       api('GET', '/api/trips/latest').catch(() => null),
     ]);
     tripOptions = optionsOnTrip(trip);
+    noStore.hidden = !noStoreToCompare;
     validateButton.hidden = items.length === 0;
     checkPricesButton.hidden = items.length === 0;
     pickAllLabel.hidden = items.length === 0;
@@ -442,6 +444,7 @@ function tripNote({ option, quantity }) {
  * a Listing kept from Lidl, which is no longer a Store.
  */
 function priceNote(item, product) {
+  if (item.onlyAtUnusedStore) return note(`Only at ${item.onlyAtUnusedStore.name}, which you don't use`);
   if (product.store.code === 'lidl') return note('Lidl is no longer in the app');
   if (!product.priceCents) return note(`No price at ${product.store.name}`);
   return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);

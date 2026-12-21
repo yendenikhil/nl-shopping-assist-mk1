@@ -4,7 +4,8 @@
  * was picked as; its Product is that Listing's `productId`.
  */
 import type { Database } from '../../db/database.ts';
-import type { StoreCode } from '../../stores.ts';
+import { STORE_CODES, type StoreCode } from '../../stores.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import { effectiveListings } from './effective-products.ts';
 import {
   findListingById,
@@ -22,6 +23,15 @@ import { lastSuccessfulRefresh, type SuccessfulRefresh } from './refresh-log.ts'
  * A Store brand Listing has no Product (ADR-0002), so it stands alone.
  */
 export function productListings(db: Database, household: number, listingId: number): Listing[] {
+  const stores = storesInUse(db, household);
+  return productListingsAtAnyStore(db, household, listingId).filter((l) => stores.includes(l.store.code));
+}
+
+/**
+ * `productListings` without leaving out the Stores the Household does not use (ADR-0014): to tell
+ * an Item that no Store sells from one that only a Store the Household does not use sells.
+ */
+export function productListingsAtAnyStore(db: Database, household: number, listingId: number): Listing[] {
   const listing = findListingById(db, listingId);
   if (!listing) return [];
   if (listing.productId === null) return [listing].filter((l) => isSoldNow(db, l));
@@ -56,11 +66,12 @@ export function soldNowCheck(db: Database): (listing: Listing) => boolean {
 /** The Listings of this shared Product, as the Household sees it, at every Store that sells it now. */
 export function listingsOfProduct(db: Database, household: number, productId: number): Listing[] {
   const sold = soldNowCheck(db);
+  const stores = storesInUse(db, household);
   const seen = new Map<number, Listing>();
   for (const own of findListingsOfProducts(db, [productId])) {
     for (const listing of effectiveListings(db, household, own.id)) seen.set(listing.id, listing);
   }
-  return [...seen.values()].filter(sold).sort((a, b) => a.priceCents - b.priceCents || a.id - b.id);
+  return [...seen.values()].filter((l) => sold(l) && stores.includes(l.store.code)).sort((a, b) => a.priceCents - b.priceCents || a.id - b.id);
 }
 
 /**
@@ -68,14 +79,14 @@ export function listingsOfProduct(db: Database, household: number, productId: nu
  * size: Products sharing its `good_key` (brand, name words and attributes, without the Pack size).
  * Upsize suggestions (#20) look for a larger Pack size among them.
  */
-export function otherPackSizeListings(db: Database, productId: number): Listing[] {
+export function otherPackSizeListings(db: Database, productId: number, stores: readonly StoreCode[] = STORE_CODES): Listing[] {
   const others = db
     .prepare(
       `SELECT other.id FROM products p JOIN products other ON other.good_key = p.good_key AND other.id != p.id
        WHERE p.id = ? ORDER BY other.id`,
     )
     .all(productId) as Array<{ id: number }>;
-  return soldListingsOf(db, others.map((p) => p.id));
+  return soldListingsOf(db, others.map((p) => p.id)).filter((l) => stores.includes(l.store.code));
 }
 
 /** The Listings of these Products that the Stores sell now. */

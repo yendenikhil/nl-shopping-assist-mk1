@@ -30,4 +30,4 @@ The app is being made ready for others to run (#84), and must be safe on a publi
 
 - ADR-0011's note that any Household can set the ntfy address no longer holds.
 - The Docker health check moves from `/api/list` to `/api/health`.
-- Not yet built: until it is, every route stays open as before.
+- Built in #132: signing in guards every route listed above, `csrf()` checks every request that changes something and `X-Forwarded-Proto` decides the cookie's `Secure`. The other parts are built by their own tickets.

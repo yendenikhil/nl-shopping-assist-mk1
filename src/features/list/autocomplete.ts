@@ -14,6 +14,7 @@ import { effectiveListingIds, effectiveListings } from '../catalogue/effective-p
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { searchListings } from '../catalogue/search.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import { groupByProduct, type ProductGroup } from '../matching/products.ts';
 import { everAddedListingIds, findItemOnList, InvalidItemError } from './running-list.ts';
 
@@ -31,7 +32,7 @@ export interface Candidate extends Listing {
 }
 
 export function autocomplete(db: Database, household: number, query: string, limit = CANDIDATE_LIMIT): Candidate[] {
-  const matches = searchListings(db, query, Number.POSITIVE_INFINITY);
+  const matches = searchListings(db, query, Number.POSITIVE_INFINITY, storesInUse(db, household));
   if (matches.length === 0) return [];
   const candidates = toCandidates(db, household, groupByProduct(db, household, matches));
   return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);
@@ -76,9 +77,10 @@ export function sameItemCandidates(db: Database, household: number, itemId: numb
   const own = findListingById(db, item.product.listingId);
   if (!own || own.productId === null) return [];
   const ownGroup = new Set(effectiveListingIds(db, household, own.id));
-  const ownStores = new Set(effectiveListings(db, household, own.id).map((l) => l.store.code));
+  const stores = storesInUse(db, household);
+  const ownStores = new Set(effectiveListings(db, household, own.id).map((l) => l.store.code).filter((code) => stores.includes(code)));
 
-  const usable = searchListings(db, query, Number.POSITIVE_INFINITY).filter(
+  const usable = searchListings(db, query, Number.POSITIVE_INFINITY, stores).filter(
     (l) => l.productId !== null && !ownGroup.has(l.id) && !isStoreBrand(l.store.code, l.name),
   );
   return usable

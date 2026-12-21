@@ -1,17 +1,29 @@
 /**
  * Households (GLOSSARY: Household, ADR-0011). One Installation serves one or more; the List, its
- * rejected suggestions, Trips, purchases, settings and Offer alerts belong to one. Until people sign in, the current
- * Household is always Household 1; once they do, this is the one place that learns it from the request.
+ * rejected suggestions, Trips, purchases, settings and Offer alerts belong to one. The current Household is
+ * the signed-in Member's (ADR-0012): the sign-in check (members/auth.ts) states it for the length of the
+ * request, and this is the one place that reads it.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Database } from '../../db/database.ts';
-import type { AppDeps } from '../../deps.ts';
 
-/** The existing household's id: what the first migration made it. */
-export const FIRST_HOUSEHOLD = 1;
+const requestHousehold = new AsyncLocalStorage<number>();
 
-/** The Household the request is for. */
-export function currentHousehold(deps: AppDeps): number {
-  return deps.householdId ?? FIRST_HOUSEHOLD;
+/** Runs `work` for a request of a Member of this Household. */
+export function forHousehold<T>(household: number, work: () => T): T {
+  return requestHousehold.run(household, work);
+}
+
+/** The Household of the request being served, or undefined outside one (the scheduler and the commands). */
+export function requestedHousehold(): number | undefined {
+  return requestHousehold.getStore();
+}
+
+/** The signed-in Member's Household. Only a request that passed the sign-in check has one. */
+export function currentHousehold(): number {
+  const household = requestHousehold.getStore();
+  if (household === undefined) throw new Error('No Household: nobody is signed in');
+  return household;
 }
 
 /**

@@ -73,7 +73,11 @@ These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g
 
 `src/features/members/` holds the Members (`members`, `sign_ins` tables, ADR-0012). Passwords are Argon2id hashes with their parameters inside the hash string (`passwords.ts`, `node:crypto`'s `argon2`). A sign-in is a row holding the SHA-256 of a random token; the cookie `nlsa_session` carries the token (`sign-ins.ts`).
 
-Until an Owner exists, `src/server.ts` makes a setup code at every start and logs it (`setup-code.ts`, 128 bits in groups), keeps it in `AppDeps.setupCode`, and redirects every page to `/setup.html`. `GET /api/setup` says whether this is a fresh install (no Household with data: a new one is made, or the empty first Household reused) or an upgrade (Stores are allowed, so the existing Household is named); `POST /api/setup` checks the code, makes the Owner, allows and chooses the ticked Stores in one transaction and signs the Owner in. Both answer 404 once an Owner exists. Requiring a sign-in on the other routes comes in a later ticket. The text for installers is in the README and its first two sentences in `installer-text.ts`: keep them in step.
+Until an Owner exists, `src/server.ts` makes a setup code at every start and logs it (`setup-code.ts`, 128 bits in groups), keeps it in `AppDeps.setupCode`, and redirects every page to `/setup.html`. `GET /api/setup` says whether this is a fresh install (no Household with data: a new one is made, or the empty first Household reused) or an upgrade (Stores are allowed, so the existing Household is named); `POST /api/setup` checks the code, makes the Owner, allows and chooses the ticked Stores in one transaction and signs the Owner in. Both answer 404 once an Owner exists. 
+
+Login is always on (`members/auth.ts`, #132): `app.ts` first runs Hono's `csrf()` on every `/api` request, then the sign-in check, which lets only `GET /api/health`, `/api/setup`, `/api/login` and the invitation and reset routes through and answers 401 to the rest. A sign-in found is renewed (last use moves, the cookie is set again for 400 days); one unused for 180 days is deleted. The Member's Household is held for the length of the request (`AsyncLocalStorage` in `households.ts`): code reads it with `currentHousehold()`, never from `deps`, and a route must call it inside the handler, not when the router is built. `POST /api/login` answers a wrong password and an unknown name alike; `POST /api/logout` ends this browser's sign-in. Pages: `public/login.html`; `public/banner.js` sends a page that gets a 401 there. In tests `createTestApp()` is signed in as a Member of Household 1 (`householdId` for another, `signedIn: false` for a stranger) and sends `Sec-Fetch-Site: same-origin` like the app's own page.
+
+The text for installers is in the README and its first two sentences in `installer-text.ts`: keep them in step.
 
 ## The price source interface
 
@@ -278,7 +282,7 @@ A Store brand Listing is a Store's own label (GLOSSARY: Store brand item). It is
 
 ## Running List
 
-One shared, permanent List, no login (ADR-0003): Items stay on it after they are bought. Page: `public/list.html` (type to get autocomplete and tap to add, tick "Store brand" for an own label the app doesn't recognise, a Picked checkbox per Item and Check all / none, tap an Item's name to swap its variant, "+ fallback" to pick a fallback Product the same way, − / + quantity, × to remove, Clear all to empty the List after an in-page confirm). Code: `src/features/list/`.
+One permanent List per Household, behind a login (ADR-0012): Items stay on it after they are bought. Page: `public/list.html` (type to get autocomplete and tap to add, tick "Store brand" for an own label the app doesn't recognise, a Picked checkbox per Item and Check all / none, tap an Item's name to swap its variant, "+ fallback" to pick a fallback Product the same way, − / + quantity, × to remove, Clear all to empty the List after an in-page confirm). Code: `src/features/list/`.
 
 | request | does |
 |---|---|
@@ -395,6 +399,8 @@ Where the remaining tickets slot in:
 | #22 Offers | done: `PlanInput.offers`; every option carries its `offer` (see Offers). Upsize suggestion options are priced with running Offers too |
 
 ### Suggestions
+
+**Stores in use (ADR-0014).** A Household sees only the Stores it uses: chosen by it and allowed (`storesInUse` in `src/features/stores/chosen-stores.ts`). Search, Candidates, the List's and the Trip's comparisons, Trip assignment, Offer alerts, the Offers page and the "prices may be old" banner take these Stores; every other Store keeps its data and is just not shown. An Item only an unused Store sells has no options: it stays on the List (`onlyAtUnusedStore` on `GET /api/list`) and Validation puts it on the Trip as not matched with reason `unused_store`. A draft Trip is planned live, so it follows; a confirmed Trip's frozen rows are left as they are. `GET /api/list` also says `noStoreToCompare` when the Household uses no Store. A Household cannot empty its own "Stores we use"; a choice the Owner's change leaves unallowed stays, unused, is told once (`notices` on `GET /api/settings/stores`, `household_store_notices`) and is back when the Store is allowed again.
 
 A suggestion proposes buying an Item another way that saves money. Each has a stable `id`, `<kind>-<subject>`. Accepting one is stored on the Trip (`trip_accepted_suggestions`) and changes only that Trip. Rejecting one is remembered on the Item (`item_rejected_suggestions`, `src/features/list/rejected-suggestions.ts`): the engine never makes a suggestion with that id for that Item again, until the Item's rejections are reset. A bought Item stays on the List (unpicked), so its rejections stay with it; a rejection counts for every Item row, past or present, with the same chosen Listing.
 
