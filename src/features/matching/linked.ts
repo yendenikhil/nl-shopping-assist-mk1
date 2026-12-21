@@ -6,6 +6,7 @@
  */
 import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
+import { householdIds } from '../households/households.ts';
 import { listPurchases } from '../trips/purchases.ts';
 import { createProduct } from './products.ts';
 import { CannotLinkError, productIdsOnList, UnknownMatchError } from './review-queue.ts';
@@ -21,7 +22,7 @@ export interface LinkedProduct {
 export function linkedProducts(db: Database): LinkedProduct[] {
   const onList = new Set(productIdsOnList(db));
   const bought = new Set<number>();
-  for (const purchase of listPurchases(db)) {
+  for (const purchase of householdIds(db).flatMap((household) => listPurchases(db, household))) {
     const productId = findListingById(db, purchase.listingId)?.productId;
     if (productId != null) bought.add(productId);
   }

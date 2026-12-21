@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
+import { currentHousehold } from '../households/households.ts';
 import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './price-check.ts';
 import { listPurchases } from './purchases.ts';
 import { openTripId } from './open-trip.ts';
@@ -13,6 +14,7 @@ import {
   includeStore,
   InvalidTripChoiceError,
   latestTrip,
+  requireTripOf,
   validateList,
   NothingPickedError,
   checkTripPrices,
@@ -28,6 +30,13 @@ import {
 
 export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
+  const household = currentHousehold(deps);
+  /** The id in the path, of a Trip of this Household. */
+  const ownTripId = (param: string): number => {
+    const id = tripId(param);
+    requireTripOf(deps.db, household, id);
+    return id;
+  };
 
   /**
    * Validate the List: adds the Picked Items to the open Trip (draft or confirmed), or starts a
@@ -35,7 +44,7 @@ export function tripRoutes(deps: AppDeps): Hono {
    */
   routes.post('/trips', async (c) => {
     try {
-      const hadOpenTrip = openTripId(deps.db) !== undefined;
+      const hadOpenTrip = openTripId(deps.db, household) !== undefined;
       return c.json(await validateList(deps), hadOpenTrip ? 200 : 201);
     } catch (error) {
       return errorResponse(error);
@@ -58,7 +67,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** The most recent Trip (404 before the first Validation). */
   routes.get('/trips/latest', (c) => {
     try {
-      return c.json(latestTrip(deps.db, deps.clock.now()));
+      return c.json(latestTrip(deps.db, household, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -66,7 +75,7 @@ export function tripRoutes(deps: AppDeps): Hono {
 
   routes.get('/trips/:id', (c) => {
     try {
-      return c.json(getTrip(deps.db, tripId(c.req.param('id')), deps.clock.now()));
+      return c.json(getTrip(deps.db, ownTripId(c.req.param('id')), deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -75,7 +84,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** Confirm a draft Trip: freezes the plan and produces one Store list per Store. */
   routes.post('/trips/:id/confirm', (c) => {
     try {
-      return c.json(confirmTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
+      return c.json(confirmTrip(deps.db, deps.clock, ownTripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
@@ -84,7 +93,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** Back to draft from a confirmed Trip while nothing is ticked: Store assignments are planned again, decisions kept. */
   routes.post('/trips/:id/back-to-draft', (c) => {
     try {
-      return c.json(backToDraft(deps.db, deps.clock, tripId(c.req.param('id'))));
+      return c.json(backToDraft(deps.db, deps.clock, ownTripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
@@ -93,7 +102,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** The Trip's Price check ("Check prices"), e.g. the morning you shop: unticked Items are planned again -> the Trip with { checkedAt, stores }. */
   routes.post('/trips/:id/price-check', async (c) => {
     try {
-      return c.json(await checkTripPrices(deps, tripId(c.req.param('id'))));
+      return c.json(await checkTripPrices(deps, ownTripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
@@ -103,7 +112,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/items/:itemId/rejections', async (c) => {
     try {
       const body = await jsonBody(c.req.raw);
-      return c.json(rejectOption(deps.db, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.listingId, deps.clock.now()));
+      return c.json(rejectOption(deps.db, ownTripId(c.req.param('id')), Number(c.req.param('itemId')), body.listingId, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -114,7 +123,7 @@ export function tripRoutes(deps: AppDeps): Hono {
     const body = (await c.req.json().catch(() => undefined)) as { ticked?: unknown } | undefined;
     if (typeof body?.ticked !== 'boolean') return c.json({ error: 'Send { ticked: true | false }' }, 400);
     try {
-      return c.json(setTicked(deps.db, deps.clock, tripId(c.req.param('id')), Number(c.req.param('itemId')), body.ticked));
+      return c.json(setTicked(deps.db, deps.clock, ownTripId(c.req.param('id')), Number(c.req.param('itemId')), body.ticked));
     } catch (error) {
       return errorResponse(error);
     }
@@ -123,7 +132,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** Remove an unticked Item from the open Trip and the List (#42). */
   routes.delete('/trips/:id/items/:itemId', (c) => {
     try {
-      return c.json(removeFromTrip(deps.db, deps.clock, tripId(c.req.param('id')), Number(c.req.param('itemId'))));
+      return c.json(removeFromTrip(deps.db, deps.clock, ownTripId(c.req.param('id')), Number(c.req.param('itemId'))));
     } catch (error) {
       return errorResponse(error);
     }
@@ -133,7 +142,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.delete('/trips/:id/items/:itemId/rejections/:listingId', (c) => {
     try {
       const { id, itemId, listingId } = c.req.param();
-      return c.json(restoreOption(deps.db, tripId(id), Number(itemId), Number(listingId), deps.clock.now()));
+      return c.json(restoreOption(deps.db, ownTripId(id), Number(itemId), Number(listingId), deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -142,7 +151,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** Close a confirmed Trip after shopping: every Item of the Trip leaves the List (unticked ones are dropped, not bought). */
   routes.post('/trips/:id/close', (c) => {
     try {
-      return c.json(closeTrip(deps.db, deps.clock, tripId(c.req.param('id'))));
+      return c.json(closeTrip(deps.db, deps.clock, ownTripId(c.req.param('id'))));
     } catch (error) {
       return errorResponse(error);
     }
@@ -152,7 +161,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/items/:itemId/suggestions/:suggestionId/accept', (c) => {
     try {
       const { id, itemId, suggestionId } = c.req.param();
-      return c.json(acceptSuggestion(deps.db, tripId(id), Number(itemId), suggestionId, deps.clock.now()));
+      return c.json(acceptSuggestion(deps.db, ownTripId(id), Number(itemId), suggestionId, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -162,7 +171,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/items/:itemId/suggestions/:suggestionId/reject', (c) => {
     try {
       const { id, itemId, suggestionId } = c.req.param();
-      return c.json(rejectSuggestion(deps.db, deps.clock, tripId(id), Number(itemId), suggestionId));
+      return c.json(rejectSuggestion(deps.db, deps.clock, ownTripId(id), Number(itemId), suggestionId));
     } catch (error) {
       return errorResponse(error);
     }
@@ -172,7 +181,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   routes.post('/trips/:id/excluded-stores', async (c) => {
     try {
       const body = await jsonBody(c.req.raw);
-      return c.json(excludeStore(deps.db, tripId(c.req.param('id')), body.store, deps.clock.now()));
+      return c.json(excludeStore(deps.db, ownTripId(c.req.param('id')), body.store, deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -181,7 +190,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** Take back a Store exclusion. */
   routes.delete('/trips/:id/excluded-stores/:store', (c) => {
     try {
-      return c.json(includeStore(deps.db, tripId(c.req.param('id')), c.req.param('store'), deps.clock.now()));
+      return c.json(includeStore(deps.db, ownTripId(c.req.param('id')), c.req.param('store'), deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -190,10 +199,10 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** The purchase record: ticked Items of closed Trips, newest first; `?since=<ISO 8601>` limits it. */
   routes.get('/purchases', (c) => {
     const since = c.req.query('since');
-    if (since === undefined) return c.json({ purchases: listPurchases(deps.db) });
+    if (since === undefined) return c.json({ purchases: listPurchases(deps.db, household) });
     const time = Date.parse(since);
     if (Number.isNaN(time)) return c.json({ error: 'since must be an ISO 8601 time' }, 400);
-    return c.json({ purchases: listPurchases(deps.db, { since: new Date(time).toISOString() }) });
+    return c.json({ purchases: listPurchases(deps.db, household, { since: new Date(time).toISOString() }) });
   });
 
   return routes;

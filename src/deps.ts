@@ -10,6 +10,8 @@ export interface AppDeps {
   db: Database;
   clock: Clock;
   priceSources: PriceSources;
+  /** The Household requests are for (default: Household 1, until people sign in). Tests give each Household its own app over one database. */
+  householdId?: number;
   /** How long the Price checks of Validation and the Trip wait for each Store (default: PRICE_CHECK_TIMEOUT_MS). */
   priceCheckTimeoutMs?: number;
   /** How the health check waits between Connectors (default: a real timer). */

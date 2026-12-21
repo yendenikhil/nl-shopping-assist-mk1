@@ -7,6 +7,7 @@
 import type { Clock } from '../../clock.ts';
 import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { currentHousehold } from '../households/households.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import { byStoreOrder, isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
 import { listingsOfProduct, otherPackSizeListings, productListings } from '../catalogue/products.ts';
@@ -174,8 +175,8 @@ export class InvalidTripChoiceError extends Error {}
 export class UnknownSuggestionError extends Error {}
 
 /** The List's Picked Items, which Validation takes onto the Trip; throws when there are none. */
-export function pickedItems(db: Database): Item[] {
-  const items = listItems(db);
+export function pickedItems(db: Database, household: number): Item[] {
+  const items = listItems(db, household);
   if (items.length === 0) throw new EmptyListError('The List is empty');
   const picked = items.filter((item) => item.picked);
   if (picked.length === 0) throw new NothingPickedError('Nothing is picked: pick the Items to validate on the List');
@@ -189,12 +190,13 @@ export function pickedItems(db: Database): Item[] {
  * while ticks and assignments stay as they are. Nothing is asked.
  */
 export async function validateList(deps: AppDeps): Promise<TripView> {
-  const items = pickedItems(deps.db);
-  const open = openTrip(deps.db);
+  const household = currentHousehold(deps);
+  const items = pickedItems(deps.db, household);
+  const open = openTrip(deps.db, household);
   if (open?.status === 'confirmed') return extendTrip(deps, open.id, { add: items });
 
   await checkPrices(deps, listingRefsOf(deps.db, items));
-  const tripId = transaction(deps.db, () => putOnTrip(deps.db, deps.clock.now(), open?.id, items));
+  const tripId = transaction(deps.db, () => putOnTrip(deps.db, household, deps.clock.now(), open?.id, items));
   return getTrip(deps.db, tripId, deps.clock.now());
 }
 
@@ -202,9 +204,12 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
  * Puts these Items on the Trip at their List quantity, starting a draft when no `tripId` is given,
  * and unpicks them. Returns the Trip's id. Runs inside the caller's transaction.
  */
-export function putOnTrip(db: Database, now: Date, tripId: number | undefined, items: readonly Item[]): number {
+export function putOnTrip(db: Database, household: number, now: Date, tripId: number | undefined, items: readonly Item[]): number {
   const id =
-    tripId ?? Number(db.prepare("INSERT INTO trips (status, created_at) VALUES ('draft', ?)").run(now.toISOString()).lastInsertRowid);
+    tripId ??
+    Number(
+      db.prepare("INSERT INTO trips (household_id, status, created_at) VALUES (?, 'draft', ?)").run(household, now.toISOString()).lastInsertRowid,
+    );
   const insert = db.prepare('INSERT INTO trip_items (trip_id, item_id, quantity, list_quantity) VALUES (?, ?, ?, ?)');
   for (const item of items) {
     insert.run(id, item.id, item.quantity, item.quantity);
@@ -213,9 +218,9 @@ export function putOnTrip(db: Database, now: Date, tripId: number | undefined, i
   return id;
 }
 
-/** The open Trip, draft or confirmed, or undefined when none is open. */
-export function openTrip(db: Database): { id: number; status: TripStatus } | undefined {
-  const id = openTripId(db);
+/** The Household's open Trip, draft or confirmed, or undefined when none is open. */
+export function openTrip(db: Database, household: number): { id: number; status: TripStatus } | undefined {
+  const id = openTripId(db, household);
   return id === undefined ? undefined : { id, status: tripRow(db, id).status };
 }
 
@@ -356,7 +361,7 @@ function offeredSuggestion(db: Database, tripId: number, itemId: number, suggest
 }
 
 function draftTrip(db: Database, tripId: number): TripRow {
-  const trip = db.prepare('SELECT id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?').get(tripId) as
+  const trip = db.prepare('SELECT id, household_id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?').get(tripId) as
     | TripRow
     | undefined;
   if (!trip) throw new UnknownTripError(`No Trip ${tripId}`);
@@ -371,17 +376,23 @@ function draftTripItemRow(db: Database, tripId: number, itemId: number): TripIte
   return row;
 }
 
-/** The most recently created Trip, draft or not. */
-export function latestTrip(db: Database, now: Date): TripView {
-  const row = db.prepare('SELECT MAX(id) AS id FROM trips').get() as { id: number | null };
+/** The Household's most recently created Trip, draft or not. */
+export function latestTrip(db: Database, household: number, now: Date): TripView {
+  const row = db.prepare('SELECT MAX(id) AS id FROM trips WHERE household_id = ?').get(household) as { id: number | null };
   if (row.id === null) throw new UnknownTripError('No Trip yet');
   return getTrip(db, row.id, now);
+}
+
+/** Throws unless the Trip is this Household's: a Household cannot see or change another's Trips. */
+export function requireTripOf(db: Database, household: number, tripId: number): void {
+  const row = db.prepare('SELECT household_id FROM trips WHERE id = ?').get(tripId) as { household_id: number } | undefined;
+  if (row?.household_id !== household) throw new UnknownTripError(`No Trip ${tripId}`);
 }
 
 /** `now` decides which prices are shown as stale, and which Offers a draft runs with. */
 export function getTrip(db: Database, tripId: number, now: Date): TripView {
   const trip = db
-    .prepare('SELECT id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?')
+    .prepare('SELECT id, household_id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?')
     .get(tripId) as
     | TripRow
     | undefined;
@@ -412,6 +423,7 @@ function frozenPriceDays(rows: readonly TripItemRow[]): PriceFrom {
 
 interface TripRow {
   id: number;
+  household_id: number;
   status: TripStatus;
   created_at: string;
   confirmed_at: string | null;
@@ -748,8 +760,8 @@ function sum(values: readonly number[]): number {
 }
 
 /** Plans one Item, not on the Trip, as Validating it alone now would. */
-export function oneItemPlanner(db: Database, now: Date): (item: Item) => Assignment {
-  const openId = openTripId(db);
+export function oneItemPlanner(db: Database, household: number, now: Date): (item: Item) => Assignment {
+  const openId = openTripId(db, household);
   const open = openId === undefined ? undefined : tripRow(db, openId);
   const excludedStores = open ? tripChoices(db, open.id).view.excludedStores.map((s) => s.code) : [];
   const established = open?.status === 'confirmed' ? establishedTrip(tripItemRows(db, open.id)) : undefined;
@@ -790,7 +802,8 @@ interface ExtendOptions {
  * frozen Listing no longer fits (every unticked Item with `repriceAll`), and the added ones.
  */
 function replanOf(db: Database, tripId: number, { repriceAll = false, add = [] }: ExtendOptions): Replan {
-  const list = new Map(listItems(db).map((item) => [item.id, item]));
+  const household = (db.prepare('SELECT household_id FROM trips WHERE id = ?').get(tripId) as { household_id: number }).household_id;
+  const list = new Map(listItems(db, household).map((item) => [item.id, item]));
   const replan: Replan = { changed: [], replan: [], removed: [], toPlan: [] };
   for (const row of tripItemRows(db, tripId)) {
     if (row.ticked_at !== null) continue; // a tick is final: ticked Items are never changed
@@ -850,7 +863,7 @@ export function replanTrip(db: Database, now: Date, tripId: number, options: Ext
     for (const item of changed) {
       db.prepare('DELETE FROM trip_accepted_suggestions WHERE trip_id = ? AND item_id = ?').run(tripId, item.id);
     }
-    putOnTrip(db, now, tripId, options.add ?? []);
+    putOnTrip(db, tripRow(db, tripId).household_id, now, tripId, options.add ?? []);
     planAndFreeze(db, tripId, new Set(toPlan.map((item) => item.id)), now);
   });
   return getTrip(db, tripId, now);
@@ -913,7 +926,7 @@ export async function checkTripPrices(deps: AppDeps, tripId: number): Promise<Tr
  */
 export async function syncQuantityToOpenTrip(deps: AppDeps, itemId: number): Promise<void> {
   const { db } = deps;
-  const tripId = openTripId(db);
+  const tripId = openTripId(db, currentHousehold(deps));
   if (tripId === undefined) return;
   const row = tripItemRows(db, tripId).find((r) => r.item_id === itemId);
   const item = findItem(db, itemId);
@@ -934,8 +947,8 @@ export async function syncQuantityToOpenTrip(deps: AppDeps, itemId: number): Pro
 }
 
 /** An Item taken off the List leaves the open Trip too, unless it is ticked: that is a purchase. */
-export function dropFromOpenTrip(db: Database, itemId: number): void {
-  const tripId = openTripId(db);
+export function dropFromOpenTrip(db: Database, household: number, itemId: number): void {
+  const tripId = openTripId(db, household);
   if (tripId === undefined) return;
   const ticked = db.prepare('SELECT 1 FROM trip_items WHERE trip_id = ? AND item_id = ? AND ticked_at IS NOT NULL').get(tripId, itemId);
   if (!ticked) leaveTrip(db, tripId, itemId);
@@ -952,8 +965,8 @@ export function leaveTrip(db: Database, tripId: number, itemId: number): void {
 }
 
 /** How many of these Items are on the open Trip unticked, so would leave it if removed from the List. */
-export function countLeavingOpenTrip(db: Database, itemIds: readonly number[]): number {
-  const tripId = openTripId(db);
+export function countLeavingOpenTrip(db: Database, household: number, itemIds: readonly number[]): number {
+  const tripId = openTripId(db, household);
   if (tripId === undefined || itemIds.length === 0) return 0;
   const rows = db.prepare('SELECT item_id FROM trip_items WHERE trip_id = ? AND ticked_at IS NULL').all(tripId) as Array<{
     item_id: number;
@@ -963,7 +976,7 @@ export function countLeavingOpenTrip(db: Database, itemIds: readonly number[]): 
 }
 
 function tripRow(db: Database, tripId: number): TripRow {
-  return db.prepare('SELECT id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?').get(tripId) as unknown as TripRow;
+  return db.prepare('SELECT id, household_id, status, created_at, confirmed_at, closed_at FROM trips WHERE id = ?').get(tripId) as unknown as TripRow;
 }
 
 /**

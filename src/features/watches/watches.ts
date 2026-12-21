@@ -7,6 +7,7 @@
 import type { Database } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { productListings } from '../catalogue/products.ts';
+import { householdIds } from '../households/households.ts';
 import { listItems } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 
@@ -29,7 +30,7 @@ export type WatchedOffer = Offer & Pick<Listing, 'store' | 'name' | 'priceCents'
 /** Every watched Product, by name: those of the Items on the List. */
 export function watchedProducts(db: Database, now: Date): WatchedProduct[] {
   const watched = new Map<string, { listing: Listing; itemIds: number[] }>();
-  for (const item of listItems(db)) {
+  for (const item of householdIds(db).flatMap((household) => listItems(db, household))) {
     const refs = item.kind === 'store_brand' ? [item.listing] : [item.product, ...(item.fallback ? [item.fallback] : [])];
     for (const { listingId } of refs) {
       const listing = existingListing(db, listingId);
