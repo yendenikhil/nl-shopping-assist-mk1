@@ -6,7 +6,8 @@ import { listingOfferLookup } from '../offers/listing-offer.ts';
 import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
 import { checkListPrices, itemsOnlyAtUnusedStore, listComparisons, rejectListSuggestion, SuggestionNoLongerHoldsError, takeSuggestion } from '../trips/list-side.ts';
 import { autocomplete, type Candidate, sameItemCandidates } from './autocomplete.ts';
-import { jumboSearch } from './jumbo-search.ts';
+import { onePriceCheckAtATime, PriceCheckRunningError } from '../trips/price-check-lock.ts';
+import { jumboSearch, SearchingTooOftenError } from './jumbo-search.ts';
 import { rejectedSuggestions, resetRejectedSuggestions } from './rejected-suggestions.ts';
 import { type Change, type Intent, recordingListChange, recordingRejections } from './list-changes.ts';
 import {
@@ -73,7 +74,15 @@ export function listRoutes(deps: AppDeps): Hono {
    * The page asks once the shopper pauses, and appends the answer; a Jumbo that fails adds nothing.
    */
   const searchJumbo = jumboSearch(deps);
-  routes.get('/list/autocomplete/jumbo', async (c) => c.json({ candidates: withOffers(deps, await searchJumbo(c.req.query('q') ?? '')) }));
+  routes.get('/list/autocomplete/jumbo', async (c) => {
+    try {
+      return c.json({ candidates: withOffers(deps, await searchJumbo(c.req.query('q') ?? '')) });
+    } catch (error) {
+      // At most one search of Jumbo every 2 s per sign-in (ADR-0013): the page adds nothing for this one.
+      if (error instanceof SearchingTooOftenError) return c.json({ error: error.message, candidates: [] }, 429);
+      throw error;
+    }
+  });
 
   /**
    * The "+ same item" picker (#61): GET /api/list/items/:id/same-item-candidates?q=... -> { candidates },
@@ -178,7 +187,13 @@ export function listRoutes(deps: AppDeps): Hono {
    * "Check prices" on the List (#68): a Price check of every Item's Listings, then the open Trip's
    * unticked part replanned -> { checkedAt, trip: { id, changedItems } | null, stores: [{ store, checked, unchecked }] }.
    */
-  routes.post('/list/price-check', async (c) => c.json(await checkListPrices(deps)));
+  routes.post('/list/price-check', async (c) => {
+    try {
+      return c.json(await onePriceCheckAtATime(() => checkListPrices(deps)));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
 
   /** "No thanks" on a List Suggestion: rejected for good, as on the Trip -> the Item as the List shows it. */
   routes.post('/list/items/:id/suggestions/:suggestionId/reject', (c) => {
@@ -286,7 +301,7 @@ class BadRequestError extends Error {}
 
 function errorResponse(error: unknown): Response {
   if (error instanceof UnknownItemError) return Response.json({ error: error.message }, { status: 404 });
-  if (error instanceof ItemOnTripError || error instanceof SuggestionNoLongerHoldsError) return Response.json({ error: error.message }, { status: 409 });
+  if (error instanceof ItemOnTripError || error instanceof SuggestionNoLongerHoldsError || error instanceof PriceCheckRunningError) return Response.json({ error: error.message }, { status: 409 });
   if (error instanceof UnknownProductError || error instanceof InvalidItemError || error instanceof BadRequestError) {
     return Response.json({ error: error.message }, { status: 400 });
   }

@@ -28,7 +28,7 @@ Open an issue and wait for a reply before writing code for:
 
 ## Working on the code
 
-Read `GLOSSARY.md` for the vocabulary, `docs/adr/` for decisions, and `CODING_STANDARDS.md` for the rules a change follows. `npm run check` must pass. The development guide will be linked here once it exists.
+Read `GLOSSARY.md` for the vocabulary, `docs/adr/` for decisions, and `CODING_STANDARDS.md` for the rules a change follows. `npm run check` must pass. Setup, running, testing and CI are in the [development guide](docs/dev/development.md); a new Store also has [its own guide](docs/dev/adding-a-store.md).
 
 The agent setup (`.claude/`, `CLAUDE.md`) is optional: you do not need it. A pull request written with an AI is fine if its author has read it and answers for it.
 

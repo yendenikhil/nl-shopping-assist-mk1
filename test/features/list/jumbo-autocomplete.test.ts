@@ -158,6 +158,7 @@ describe('Autocomplete asks Jumbo', () => {
     expect(jumbo.searches).toEqual(['oatly']);
 
     jumbo.failWith = undefined;
+    api.clock.set(new Date(api.clock.now().getTime() + 2_000));
     expect(names(await fromJumbo(api, 'barista'))).toEqual(['Oatly Barista']);
     expect(await broken()).toEqual([]);
   });
@@ -195,6 +196,7 @@ describe('Autocomplete asks Jumbo', () => {
     expect(found).toHaveLength(5);
     expect(names(found).filter((name) => names(shown).includes(name))).toEqual([]);
 
+    api.clock.set(new Date(api.clock.now().getTime() + 2_000));
     jumbo.listings = Array.from({ length: 12 }, (_, i) => atJumbo(`${i + 200}PAK`, `Barista editie ${i + 1}`));
     expect(await fromJumbo(api, 'barista')).toHaveLength(8);
   });
