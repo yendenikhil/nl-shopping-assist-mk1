@@ -1,18 +1,12 @@
 /**
  * The Match review queue (#15, ADR-0002). Matching queues a 'pending' Match when its best
- * candidate scored at least REVIEW_THRESHOLD but could not be linked automatically. The user
- * confirms or rejects each pair once; both decisions are remembered, and Matching never proposes
- * a rejected pair again.
+ * candidate scored at least REVIEW_THRESHOLD but could not be linked automatically. A pending Match
+ * is shared by the Installation (ADR-0011), but each Household answers it for itself: confirming or
+ * rejecting is remembered as the Household's pairs, and the Match stays pending for the others.
  */
 import { type Database, transaction } from '../../db/database.ts';
-import {
-  findListingById,
-  findListingsOfProducts,
-  type Listing,
-  RETIRED_ID_PREFIX,
-  setListingProduct,
-} from '../catalogue/listings.ts';
-import { householdIds } from '../households/households.ts';
+import { effectiveListingIds, effectiveListings, effectiveProductId, hasAnswered } from '../catalogue/effective-products.ts';
+import { findListingById, findListingsOfProducts, type Listing, RETIRED_ID_PREFIX } from '../catalogue/listings.ts';
 import { listItems } from '../list/running-list.ts';
 import { listingIdsTickedOnOpenTrip } from '../trips/open-trip.ts';
 import { listPurchases } from '../trips/purchases.ts';
@@ -47,23 +41,32 @@ export class UnknownMatchError extends Error {}
 export class MatchNotPendingError extends Error {}
 
 /**
- * A pending Match is still a question only while the candidate Product has no Listing at the
- * Listing's Store (a Product has at most one Listing per Store) and the Listing is not already on it.
+ * A pending Match is still a question for a Household only while the candidate Product has no
+ * Listing at the Listing's Store (a Product has at most one Listing per Store), the Listing is not
+ * already on it, and the Household has not decided anything about the pair.
  */
-const STILL_OPEN = `m.status = 'pending'
+function stillOpen(household: number): string {
+  const id = Number(household);
+  return `m.status = 'pending'
   AND l.product_id IS NOT m.product_id
   AND NOT EXISTS (SELECT 1 FROM listings o WHERE o.product_id = m.product_id AND o.store = l.store
-    AND o.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%')`;
+    AND o.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%')
+  AND NOT EXISTS (SELECT 1 FROM household_pairs hp JOIN listings o ON o.product_id = m.product_id
+    WHERE hp.household_id = ${id}
+      AND ((hp.store_a = l.store AND hp.id_a = l.store_listing_id AND hp.store_b = o.store AND hp.id_b = o.store_listing_id)
+        OR (hp.store_b = l.store AND hp.id_b = l.store_listing_id AND hp.store_a = o.store AND hp.id_a = o.store_listing_id)))`;
+}
 
 /**
  * One page of the queue, most useful first: Matches touching a Product on the List, then the
  * highest score.
  */
-export function reviewQueue(db: Database, limit: number, offset: number, scope: ReviewScope = 'all'): ReviewQueuePage {
-  const onList = productIdsOnList(db);
+export function reviewQueue(db: Database, household: number, limit: number, offset: number, scope: ReviewScope = 'all'): ReviewQueuePage {
+  const STILL_OPEN = stillOpen(household);
+  const onList = productIdsOnList(db, household);
   const placeholders = onList.map(() => '?').join(', ') || 'NULL';
   const onListSql = `(l.product_id IN (${placeholders}) OR m.product_id IN (${placeholders}))`;
-  const scoped = scope === 'all' ? [] : scope === 'list' ? onList : productIdsInUse(db);
+  const scoped = scope === 'all' ? [] : scope === 'list' ? onList : productIdsInUse(db, household);
   const scopedIn = scoped.map(() => '?').join(', ') || 'NULL';
   const where = scope === 'all' ? STILL_OPEN : `${STILL_OPEN} AND (l.product_id IN (${scopedIn}) OR m.product_id IN (${scopedIn}))`;
   const whereParams = scope === 'all' ? [] : [...scoped, ...scoped];
@@ -88,10 +91,11 @@ export function reviewQueue(db: Database, limit: number, offset: number, scope: 
  * The pending Matches of these Listings, e.g. the ones search shows (#43): the Listing is the one in
  * question, or its Product is the candidate. Highest score first, at most `limit`.
  */
-export function pendingMatchesFor(db: Database, listingIds: readonly number[], limit = 10): PendingMatch[] {
+export function pendingMatchesFor(db: Database, household: number, listingIds: readonly number[], limit = 10): PendingMatch[] {
   if (listingIds.length === 0) return [];
+  const STILL_OPEN = stillOpen(household);
   const ids = listingIds.map(() => '?').join(', ');
-  const onList = productIdsOnList(db);
+  const onList = productIdsOnList(db, household);
   const onListIn = onList.map(() => '?').join(', ') || 'NULL';
   const rows = db
     .prepare(
@@ -135,8 +139,8 @@ export interface LinkedProduct {
 
 /**
  * "Same item" (#40): the shopper says two Listings are one Product, e.g. from search. The other
- * Listing's Product joins this Listing's Product with all its Listings, and the pair is recorded as
- * a confirmed Match, so later refreshes keep it. A Product has at most one Listing per Store, so two
+ * Listing's Product joins this Listing's Product with all its Listings, for this Household only: it
+ * is recorded as the Household's pairs (ADR-0011), so later refreshes keep it. A Product has at most one Listing per Store, so two
  * Products that both sell at a Store cannot be linked (CannotLinkError).
  */
 export function linkListings(db: Database, household: number, listingId: number, otherListingId: number, now: Date): LinkedProduct {
@@ -147,25 +151,15 @@ export function linkListings(db: Database, household: number, listingId: number,
     if (listing.productId === null || other.productId === null) {
       throw new CannotLinkError('A Store brand item is never matched to a Product');
     }
-    const keep = listing.productId;
-    const merge = other.productId;
-    if (keep !== merge) {
-      const kept = findListingsOfProducts(db, [keep]);
-      const moving = findListingsOfProducts(db, [merge]);
+    const kept = effectiveListings(db, household, listing.id);
+    if (!effectiveListingIds(db, household, listing.id).includes(other.id)) {
+      const moving = effectiveListings(db, household, other.id);
       const clash = moving.find((m) => kept.some((k) => k.store.code === m.store.code));
       if (clash) throw new CannotLinkError(`Both already have a Listing at ${clash.store.name}`);
-
       recordPairs(db, household, 'same', kept, moving);
-      db.prepare('UPDATE listings SET product_id = ? WHERE product_id = ?').run(keep, merge);
-      db.prepare('DELETE FROM matches WHERE product_id = ?').run(merge);
-      db.prepare('DELETE FROM products WHERE id = ?').run(merge);
-      db.prepare(
-        `INSERT INTO matches (listing_id, product_id, status, score, differences, created_at, decided_at)
-         VALUES (?, ?, 'confirmed', 1, '[]', ?, ?) ON CONFLICT (listing_id, product_id) DO UPDATE SET
-           status = 'confirmed', decided_at = excluded.decided_at`,
-      ).run(other.id, keep, now.toISOString(), now.toISOString());
     }
-    return { productId: keep, listings: findListingsOfProducts(db, [keep]) };
+    const listings = effectiveListings(db, household, listing.id);
+    return { productId: effectiveProductId(db, household, listing.id) as number, listings };
   });
 }
 
@@ -178,56 +172,55 @@ export interface DecidedMatch {
 }
 
 /**
- * The Listing joins the candidate Product. Its old Product is deleted when no Listing is left on
- * it. 409 (MatchNotPendingError) when the pair was already decided, or when the candidate Product
- * meanwhile has a Listing at the Listing's Store.
+ * The Listing joins the candidate Product, for this Household. 409 (MatchNotPendingError) when the
+ * Household already decided the pair, or when the candidate Product meanwhile has a Listing at the
+ * Listing's Store.
  */
 export function confirmMatch(db: Database, household: number, matchId: number, now: Date): DecidedMatch {
   return transaction(db, () => {
-    const match = pendingMatch(db, matchId);
+    const match = pendingMatch(db, household, matchId);
     const listing = findListingById(db, match.listing_id) as Listing;
-    const taken = findListingsOfProducts(db, [match.product_id]).some((l) => l.store.code === listing.store.code);
+    const candidate = candidateListings(db, household, match.product_id);
+    const taken = candidate.some((l) => l.store.code === listing.store.code);
     if (taken) throw new MatchNotPendingError(`That Product already has a Listing at ${listing.store.name}`);
 
-    recordPairs(db, household, 'same', [listing], findListingsOfProducts(db, [match.product_id]));
-    setListingProduct(db, listing.id, match.product_id);
-    if (listing.productId !== null) {
-      db.prepare('DELETE FROM products WHERE id = ? AND NOT EXISTS (SELECT 1 FROM listings WHERE product_id = ?)').run(
-        listing.productId,
-        listing.productId,
-      );
-    }
-    return decide(db, match, 'confirmed', now);
+    recordPairs(db, household, 'same', [listing], candidate);
+    return decide(match, 'confirmed', now);
   });
 }
 
-/** Remembers that the Listing is not the candidate Product: Matching never proposes the pair again. */
+/** Remembers that the Listing is not the candidate Product: this Household is never asked about the pair again. */
 export function rejectMatch(db: Database, household: number, matchId: number, now: Date): DecidedMatch {
   return transaction(db, () => {
-    const match = pendingMatch(db, matchId);
-    recordPairs(db, household, 'not_same', [findListingById(db, match.listing_id) as Listing], findListingsOfProducts(db, [match.product_id]));
-    return decide(db, match, 'rejected', now);
+    const match = pendingMatch(db, household, matchId);
+    recordPairs(db, household, 'not_same', [findListingById(db, match.listing_id) as Listing], candidateListings(db, household, match.product_id));
+    return decide(match, 'rejected', now);
   });
 }
 
-function pendingMatch(db: Database, matchId: number): { id: number; listing_id: number; product_id: number } {
+/** The candidate Product's Listings as the Household sees them. */
+function candidateListings(db: Database, household: number, productId: number): Listing[] {
+  const seen = new Map<number, Listing>();
+  for (const own of findListingsOfProducts(db, [productId])) {
+    for (const listing of effectiveListings(db, household, own.id)) seen.set(listing.id, listing);
+  }
+  return [...seen.values()];
+}
+
+function pendingMatch(db: Database, household: number, matchId: number): { id: number; listing_id: number; product_id: number } {
   const row = db.prepare('SELECT id, listing_id, product_id, status FROM matches WHERE id = ?').get(matchId) as
     | { id: number; listing_id: number; product_id: number; status: string }
     | undefined;
   if (!row) throw new UnknownMatchError(`No Match ${matchId}`);
   if (row.status !== 'pending') throw new MatchNotPendingError(`Match ${matchId} is already ${row.status}`);
+  if (hasAnswered(db, household, row.listing_id, row.product_id)) {
+    throw new MatchNotPendingError(`Match ${matchId} is already decided`);
+  }
   return row;
 }
 
-function decide(
-  db: Database,
-  match: { id: number; listing_id: number; product_id: number },
-  status: DecidedMatch['status'],
-  now: Date,
-): DecidedMatch {
-  const decidedAt = now.toISOString();
-  db.prepare('UPDATE matches SET status = ?, decided_at = ? WHERE id = ?').run(status, decidedAt, match.id);
-  return { id: match.id, status, listingId: match.listing_id, productId: match.product_id, decidedAt };
+function decide(match: { id: number; listing_id: number; product_id: number }, status: DecidedMatch['status'], now: Date): DecidedMatch {
+  return { id: match.id, status, listingId: match.listing_id, productId: match.product_id, decidedAt: now.toISOString() };
 }
 
 interface MatchRow {
@@ -239,24 +232,19 @@ interface MatchRow {
   on_list: number;
 }
 
-/** The Products the shopper uses: on the List, or bought (a purchase of a closed Trip, or ticked on the open Trip). */
-function productIdsInUse(db: Database): number[] {
-  const boughtListingIds = new Set(
-    householdIds(db).flatMap((household) => [
-      ...listPurchases(db, household).map((p) => p.listingId),
-      ...listingIdsTickedOnOpenTrip(db, household),
-    ]),
-  );
+/** The shared Products the Household uses: on the List, or bought (a purchase of a closed Trip, or ticked on the open Trip). */
+function productIdsInUse(db: Database, household: number): number[] {
+  const boughtListingIds = new Set([...listPurchases(db, household).map((p) => p.listingId), ...listingIdsTickedOnOpenTrip(db, household)]);
   const bought = [...boughtListingIds].flatMap((listingId) => {
     const productId = findListingById(db, listingId)?.productId;
     return productId === null || productId === undefined ? [] : [productId];
   });
-  return [...new Set([...productIdsOnList(db), ...bought])];
+  return [...new Set([...productIdsOnList(db, household), ...bought])];
 }
 
-/** Products of the Items on the List, chosen and fallback. */
-export function productIdsOnList(db: Database): number[] {
-  const listingIds = householdIds(db).flatMap((household) => listItems(db, household)).flatMap((item) =>
+/** Shared Products of the Household's Items on the List, chosen and fallback. */
+export function productIdsOnList(db: Database, household: number): number[] {
+  const listingIds = listItems(db, household).flatMap((item) =>
     item.kind === 'product' ? [item.product.listingId, ...(item.fallback ? [item.fallback.listingId] : [])] : [],
   );
   const ids = listingIds.flatMap((id) => {

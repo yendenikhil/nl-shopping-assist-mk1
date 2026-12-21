@@ -132,13 +132,15 @@ export function listingRefsOfStore(db: Database, store: StoreCode): ListingRef[]
 }
 
 /**
- * Keeps a query to the Listings of these Stores: all of today's Stores unless a Household's
- * Stores in use are given (ADR-0014). A Lidl Listing a Trip or an Item still refers to stays in the
- * table: it is read by id only.
+ * Keeps a query to the Listings of today's Stores. A Lidl Listing a Trip or an Item still refers to
+ * stays in the table: it is read by id only.
  */
+export const AT_A_STORE = `l.store IN (${STORE_CODES.map((code) => `'${code}'`).join(', ')})`;
+
+/** The same for these Stores only: the ones a Household uses (ADR-0014). */
 const atStores = (stores: readonly StoreCode[]) => `l.store IN (${stores.filter(isStoreCode).map((code) => `'${code}'`).join(', ')})`;
 
-const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
+export const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
   l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at, l.refreshed_at`;
 
 /** Listings whose search text contains every one of the given fragments. */
@@ -213,13 +215,13 @@ export function findListingById(db: Database, id: number): Listing | undefined {
   return row && toListing(row);
 }
 
-/** Every Listing of these Products at these Stores (today's by default), cheapest first; retired ones are left out. */
-export function findListingsOfProducts(db: Database, productIds: readonly number[], stores: readonly StoreCode[] = STORE_CODES): Listing[] {
+/** Every Listing of these Products at today's Stores, cheapest first; retired ones are left out. */
+export function findListingsOfProducts(db: Database, productIds: readonly number[]): Listing[] {
   if (productIds.length === 0) return [];
   const rows = db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')}) AND ${atStores(stores)}
+       WHERE l.product_id IN (${productIds.map(() => '?').join(', ')}) AND ${AT_A_STORE}
          AND l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%' ORDER BY l.price_cents, l.id`,
     )
     .all(...productIds) as unknown as ListingRow[];

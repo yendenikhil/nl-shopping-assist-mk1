@@ -29,6 +29,8 @@ export interface TestAppOptions {
    * `connectors` or `listings` is both, so a test of something else need not set Stores up; `{ allowed: [], chosen: [] }` is a fresh install.
    */
   stores?: { allowed: StoreCode[]; chosen: StoreCode[] };
+  /** The setup code of this start, for tests of the setup page. */
+  setupCode?: string;
   /** Store Connectors, e.g. `new FakeConnector('ah', …)`. None by default. */
   connectors?: Connector[];
   /** The Household this app serves (default: Household 1). Two apps over one `db` are two Households. */
@@ -60,6 +62,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     clock,
     priceSources,
     householdId: options.householdId,
+    setupCode: options.setupCode,
     priceCheckTimeoutMs: options.priceCheckTimeoutMs,
     // Waiting moves the injected clock instead of taking real time.
     sleep: options.sleep ?? (async (ms) => clock.set(new Date(clock.now().getTime() + ms))),

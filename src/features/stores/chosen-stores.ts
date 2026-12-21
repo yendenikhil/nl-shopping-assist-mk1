@@ -100,15 +100,17 @@ function storeList(value: unknown, name: string): StoreCode[] {
 
 /**
  * Changes the allowed Stores and/or this Household's chosen ones; whichever is not given stays.
- * A Household can only choose allowed Stores. All or nothing.
+ * A Household can only choose allowed Stores, and keeps at least one unless it is the `firstStart`
+ * (which may start with none, and ticks exactly the Stores it ticks). All or nothing.
  */
-export function updateStores(db: Database, household: number, changes: { allowed?: unknown; used?: unknown }): StoreChoice[] {
+export function updateStores(db: Database, household: number, changes: { allowed?: unknown; used?: unknown }, { firstStart = false } = {}): StoreChoice[] {
   if (changes.allowed === undefined && changes.used === undefined) throw new InvalidStoresError('Nothing to change');
   const allowed = changes.allowed === undefined ? allowedStores(db) : storeList(changes.allowed, 'allowed');
   const used = changes.used === undefined ? undefined : storeList(changes.used, 'used');
   if (used?.some((store) => !allowed.includes(store))) throw new InvalidStoresError('used may only name allowed Stores');
-  if (used?.length === 0) throw new InvalidStoresError('A Household keeps at least one Store');
-  transaction(db, () => {
+  if (used?.length === 0 && !firstStart) throw new InvalidStoresError('A Household keeps at least one Store');
+  // Part of the caller's transaction when there is one (the first start makes a Household and its Stores together).
+  (db.isTransaction ? (fn: () => void) => fn() : (fn: () => void) => transaction(db, fn))(() => {
     if (changes.allowed !== undefined) {
       db.prepare('DELETE FROM allowed_stores').run();
       for (const store of allowed) db.prepare('INSERT INTO allowed_stores (store) VALUES (?)').run(store);
@@ -117,7 +119,7 @@ export function updateStores(db: Database, household: number, changes: { allowed
     }
     if (used) {
       // A choice of a Store that is not allowed stays, unused, until it is allowed again (ADR-0014).
-      const notAllowed = chosenStores(db, household).filter((store) => !allowed.includes(store));
+      const notAllowed = firstStart ? [] : chosenStores(db, household).filter((store) => !allowed.includes(store));
       db.prepare('DELETE FROM household_stores WHERE household_id = ?').run(household);
       for (const store of notAllowed) db.prepare('INSERT INTO household_stores (household_id, store) VALUES (?, ?)').run(household, store);
       for (const store of used) db.prepare('INSERT OR IGNORE INTO household_stores (household_id, store) VALUES (?, ?)').run(household, store);

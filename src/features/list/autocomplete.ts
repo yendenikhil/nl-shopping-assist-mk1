@@ -10,8 +10,8 @@
  * Validation (src/features/trips/suggestions.ts).
  */
 import type { Database } from '../../db/database.ts';
-import type { StoreCode } from '../../stores.ts';
-import { findListingById, findListingsOfProducts, type Listing, listingIdsOfProduct } from '../catalogue/listings.ts';
+import { effectiveListingIds, effectiveListings } from '../catalogue/effective-products.ts';
+import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { searchListings } from '../catalogue/search.ts';
 import { storesInUse } from '../stores/chosen-stores.ts';
@@ -32,10 +32,9 @@ export interface Candidate extends Listing {
 }
 
 export function autocomplete(db: Database, household: number, query: string, limit = CANDIDATE_LIMIT): Candidate[] {
-  const stores = storesInUse(db, household);
-  const matches = searchListings(db, query, Number.POSITIVE_INFINITY, stores);
+  const matches = searchListings(db, query, Number.POSITIVE_INFINITY, storesInUse(db, household));
   if (matches.length === 0) return [];
-  const candidates = toCandidates(db, household, groupByProduct(db, matches, stores));
+  const candidates = toCandidates(db, household, groupByProduct(db, household, matches));
   return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);
 }
 
@@ -48,7 +47,7 @@ export function candidatesBeyond(db: Database, household: number, shown: readonl
   const onShow = new Set(shown.flatMap((candidate) => candidate.listings.map((listing) => listing.id)));
   const unshown = found.filter((listing) => !onShow.has(listing.id));
   if (unshown.length === 0) return [];
-  const groups = groupByProduct(db, unshown, storesInUse(db, household)).map((group) =>
+  const groups = groupByProduct(db, household, unshown).map((group) =>
     group.listings.some((listing) => onShow.has(listing.id))
       ? { ...group, listings: group.listings.filter((listing) => unshown.some((u) => u.id === listing.id)) }
       : group,
@@ -61,10 +60,7 @@ function toCandidates(db: Database, household: number, groups: readonly ProductG
   return groups.map((group): Candidate => ({
     ...group.listings[0]!,
     // Added as a Listing no search shows (one kept from Lidl) counts too.
-    previouslyAdded: [
-      ...group.listings.map((listing) => listing.id),
-      ...(group.productId === null ? [] : listingIdsOfProduct(db, group.productId)),
-    ].some((id) => added.has(id)),
+    previouslyAdded: [...group.listings.map((listing) => listing.id), ...group.listingIds].some((id) => added.has(id)),
     listings: group.listings,
   }));
 }
@@ -76,19 +72,18 @@ function toCandidates(db: Database, household: number, groups: readonly ProductG
  * item. Search order, at most CANDIDATE_LIMIT.
  */
 export function sameItemCandidates(db: Database, household: number, itemId: number, query: string, limit = CANDIDATE_LIMIT): Listing[] {
-  const stores = storesInUse(db, household);
   const item = findItemOnList(db, itemId);
   if (item.kind !== 'product') throw new InvalidItemError('A Store brand item is never matched to another Store');
   const own = findListingById(db, item.product.listingId);
   if (!own || own.productId === null) return [];
-  const ownStores = new Set(findListingsOfProducts(db, [own.productId], stores).map((l) => l.store.code));
+  const ownGroup = new Set(effectiveListingIds(db, household, own.id));
+  const stores = storesInUse(db, household);
+  const ownStores = new Set(effectiveListings(db, household, own.id).map((l) => l.store.code).filter((code) => stores.includes(code)));
 
   const usable = searchListings(db, query, Number.POSITIVE_INFINITY, stores).filter(
-    (l) => l.productId !== null && l.productId !== own.productId && !isStoreBrand(l.store.code, l.name),
+    (l) => l.productId !== null && !ownGroup.has(l.id) && !isStoreBrand(l.store.code, l.name),
   );
-  const storesOf = new Map<number, StoreCode[]>();
-  for (const l of findListingsOfProducts(db, [...new Set(usable.map((l) => l.productId as number))], stores)) {
-    storesOf.set(l.productId as number, [...(storesOf.get(l.productId as number) ?? []), l.store.code]);
-  }
-  return usable.filter((l) => !(storesOf.get(l.productId as number) ?? []).some((s) => ownStores.has(s))).slice(0, limit);
+  return usable
+    .filter((l) => !effectiveListings(db, household, l.id).some((other) => ownStores.has(other.store.code)))
+    .slice(0, limit);
 }

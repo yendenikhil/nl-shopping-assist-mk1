@@ -7,12 +7,16 @@
  * - same EAN, or a verdict passing `isAutoLink` → it joins that Product (an 'auto' Match);
  * - otherwise it founds a new Product, and if the best candidate scored at least
  *   REVIEW_THRESHOLD a 'pending' Match to that candidate waits for the user (#15).
- * Pairs the user rejected are never proposed again. A Listing keeps its Product on later refreshes.
+ * Matching decides for the Installation, from Store data alone (ADR-0011): what a Household
+ * confirms or rejects is its own pairs and never changes these Products. A Listing keeps its Product
+ * on later refreshes.
  */
 import type { Database } from '../../db/database.ts';
-import { findListingsOfProducts, type Listing, RETIRED_ID_PREFIX, setListingProduct } from '../catalogue/listings.ts';
+import { effectiveListingIds, effectiveListings, effectiveProductId } from '../catalogue/effective-products.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
+import { type Listing, RETIRED_ID_PREFIX, setListingProduct } from '../catalogue/listings.ts';
 import { soldNowCheck } from '../catalogue/products.ts';
-import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
+import { isStoreCode, type StoreCode } from '../../stores.ts';
 import { fuzzyMatcher } from './fuzzy-matcher.ts';
 import { isAutoLink, type MatchableListing, type Matcher, type MatchVerdict, REVIEW_THRESHOLD } from './matcher.ts';
 
@@ -72,13 +76,6 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
     remember(product, toMatchable(row), row.brand);
   }
 
-  const rejected = new Set(
-    db
-      .prepare(`SELECT listing_id, product_id FROM matches WHERE status = 'rejected'`)
-      .all()
-      .map((row) => `${row.listing_id}:${row.product_id}`),
-  );
-
   const unmatched = db
     .prepare('SELECT id, store, name, size_text, ean FROM listings WHERE product_id IS NULL ORDER BY id')
     .all() as unknown as ListingRow[];
@@ -93,7 +90,7 @@ export function matchUnmatchedListings(db: Database, now: Date, matcher: Matcher
     if (!features) continue; // Store brand item: never matched.
 
     const open = (product: ProductInMemory | undefined): product is ProductInMemory =>
-      product !== undefined && !product.stores.has(listing.store) && !rejected.has(`${listing.id}:${product.id}`);
+      product !== undefined && !product.stores.has(listing.store);
 
     const sameEan = listing.ean ? byEan.get(listing.ean) : undefined;
     let best: { product: ProductInMemory; verdict: MatchVerdict } | undefined;
@@ -156,30 +153,37 @@ function toMatchable(row: ListingRow): ListingForMatching {
 
 /** Search results grouped by Product: one group per Product, holding all its Listings. */
 export interface ProductGroup {
-  /** Null for a Store brand item's Listing, which is never matched and forms a group on its own. */
+  /** The Household's Product (shared Matches and its own pairs); null for a Store brand item's Listing, which is never matched and forms a group on its own. */
   productId: number | null;
   /** The name of the group's best-ranked Listing. */
   name: string;
   /** Cheapest first; includes the Product's Listings that did not themselves match the search. */
   listings: Listing[];
+  /** Every Listing of the Product, even those no longer shown (one kept from Lidl, a Listing no longer sold). */
+  listingIds: number[];
 }
 
-/** Groups ranked Listings by Product, in the order each Product first appears. */
-export function groupByProduct(db: Database, ranked: readonly Listing[], stores: readonly StoreCode[] = STORE_CODES): ProductGroup[] {
-  const productIds = [...new Set(ranked.flatMap((l) => (l.productId === null ? [] : [l.productId])))];
-  const listingsByProduct = new Map<number | null, Listing[]>();
-  for (const listing of findListingsOfProducts(db, productIds, stores).filter(soldNowCheck(db))) {
-    listingsByProduct.set(listing.productId, [...(listingsByProduct.get(listing.productId) ?? []), listing]);
-  }
+/** Groups ranked Listings by the Household's Product, in the order each Product first appears. */
+export function groupByProduct(db: Database, household: number, ranked: readonly Listing[]): ProductGroup[] {
+  const sold = soldNowCheck(db);
+  const stores = storesInUse(db, household);
   const groups: ProductGroup[] = [];
   const seen = new Set<number>();
   for (const listing of ranked) {
     if (listing.productId === null) {
-      groups.push({ productId: null, name: listing.name, listings: [listing] });
-    } else if (!seen.has(listing.productId)) {
-      seen.add(listing.productId);
-      groups.push({ productId: listing.productId, name: listing.name, listings: listingsByProduct.get(listing.productId) ?? [listing] });
+      groups.push({ productId: null, name: listing.name, listings: [listing], listingIds: [listing.id] });
+      continue;
     }
+    const ids = effectiveListingIds(db, household, listing.id);
+    if (seen.has(ids[0]!)) continue;
+    seen.add(ids[0]!);
+    const listings = effectiveListings(db, household, listing.id).filter((l) => sold(l) && stores.includes(l.store.code));
+    groups.push({
+      productId: effectiveProductId(db, household, listing.id),
+      name: listing.name,
+      listings: listings.length > 0 ? listings : [listing],
+      listingIds: ids,
+    });
   }
   return groups;
 }

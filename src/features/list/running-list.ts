@@ -5,7 +5,8 @@
  */
 import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
-import { findListingById, isStoreListing, type Listing, listingIdsOfProduct } from '../catalogue/listings.ts';
+import { effectiveListingIds } from '../catalogue/effective-products.ts';
+import { findListingById, isStoreListing, type Listing } from '../catalogue/listings.ts';
 import { isSoldNow } from '../catalogue/products.ts';
 import { isStoreBrand } from '../catalogue/store-brand.ts';
 import { itemIdsOnOpenTrip } from '../trips/open-trip.ts';
@@ -138,7 +139,7 @@ export function addItem(
   }
   const kind: ItemKind = storeBrand ? 'store_brand' : (requestedKind ?? 'product');
 
-  const existing = itemOnListFor(db, household, listing.id, kind === 'product' ? listing.productId : null);
+  const existing = itemOnListFor(db, household, listing.id, kind === 'product' && listing.productId !== null);
   if (existing) {
     setQuantity(db, existing.id, Math.min(existing.quantity + quantity, MAX_QUANTITY));
     return existing.onTrip ? getItem(db, existing.id) : setPicked(db, existing.id, true);
@@ -154,8 +155,8 @@ export function addItem(
  * The Item on the List for this Listing: the one holding the Listing itself, else a Product Item
  * whose chosen Product is `productId` (another Store's Listing of it).
  */
-function itemOnListFor(db: Database, household: number, listingId: number, productId: number | null): Item | undefined {
-  const otherListingIds = productId === null ? [] : listingIdsOfProduct(db, productId).filter((id) => id !== listingId);
+function itemOnListFor(db: Database, household: number, listingId: number, hasProduct: boolean): Item | undefined {
+  const otherListingIds = hasProduct ? effectiveListingIds(db, household, listingId).filter((id) => id !== listingId) : [];
   const id = firstItemWithListing(db, household, [listingId]) ?? firstItemWithListing(db, household, otherListingIds, 'product');
   return id === undefined ? undefined : getItem(db, id);
 }
@@ -364,14 +365,14 @@ function productRef(db: Database, listingId: number): ProductRef {
  * including Items since removed or bought, in Listing id order. The daily Offer fetch asks the
  * Connectors about these.
  */
-export function householdListingIds(db: Database): number[] {
+export function householdListingIds(db: Database, household: number): number[] {
   const rows = db
     .prepare(
-      `SELECT listing_id AS id FROM items
-       UNION SELECT fallback_listing_id FROM items WHERE fallback_listing_id IS NOT NULL
+      `SELECT listing_id AS id FROM items WHERE household_id = ?
+       UNION SELECT fallback_listing_id FROM items WHERE household_id = ? AND fallback_listing_id IS NOT NULL
        ORDER BY id`,
     )
-    .all() as unknown as Array<{ id: number }>;
+    .all(household, household) as unknown as Array<{ id: number }>;
   return rows.map((row) => row.id);
 }
 
