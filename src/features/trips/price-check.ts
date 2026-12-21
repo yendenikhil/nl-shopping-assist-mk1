@@ -12,6 +12,7 @@ import type { AppDeps } from '../../deps.ts';
 import { allStores, findListingById, findListingIdByStoreId, type Listing } from '../catalogue/listings.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import type { StoreRef } from '../../stores.ts';
+import { askedConnectors } from '../stores/chosen-stores.ts';
 import { refreshFromConnector } from '../offers/connector-refresh.ts';
 
 /** How long Validation and the Trip's Price check wait for each Store. */
@@ -57,7 +58,7 @@ export async function checkPrices(
   };
   const toAsk = refs.filter((ref) => !isRecentlyLive(ref));
   return Promise.all(
-    deps.priceSources.connectors.map(async (connector) => {
+    askedConnectors(deps).map(async (connector) => {
       const left = refs.filter((ref) => ref.store === connector.store).length - toAsk.filter((ref) => ref.store === connector.store).length;
       const result = await refreshFromConnector(deps, connector, toAsk, { budgetMs: budget });
       // A Listing left out has a live price already: it counts as checked.

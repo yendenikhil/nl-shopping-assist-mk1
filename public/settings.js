@@ -52,3 +52,50 @@ api('GET', '/api/settings')
   .catch((error) => {
     status.textContent = `Could not load the settings: ${error.message}`;
   });
+
+// The two Store lists: the allowed Stores, and "Stores we use" (only allowed ones can be ticked).
+const allowedBox = document.querySelector('#allowed-stores');
+const usedBox = document.querySelector('#used-stores');
+const storesStatus = document.querySelector('#stores-status');
+
+function showStores({ stores }) {
+  const render = (box, key, enabled) => {
+    box.replaceChildren(
+      ...stores.map((store) => {
+        const label = document.createElement('label');
+        label.className = 'setting';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = store.code;
+        input.checked = store[key];
+        input.disabled = !enabled(store);
+        input.addEventListener('change', saveStores);
+        label.append(input, ` ${store.name}`);
+        return label;
+      }),
+    );
+  };
+  render(allowedBox, 'allowed', () => true);
+  render(usedBox, 'used', (store) => store.allowed);
+}
+
+const ticked = (box) => [...box.querySelectorAll('input:checked')].map((input) => input.value);
+
+async function saveStores() {
+  storesStatus.textContent = 'Saving…';
+  try {
+    const allowed = ticked(allowedBox);
+    // A Store no longer allowed cannot be used.
+    const used = ticked(usedBox).filter((code) => allowed.includes(code));
+    showStores(await api('PATCH', '/api/settings/stores', { allowed, used }));
+    storesStatus.textContent = 'Saved.';
+  } catch (error) {
+    storesStatus.textContent = `Could not save: ${error.message}`;
+  }
+}
+
+api('GET', '/api/settings/stores')
+  .then(showStores)
+  .catch((error) => {
+    storesStatus.textContent = `Could not load the Stores: ${error.message}`;
+  });
