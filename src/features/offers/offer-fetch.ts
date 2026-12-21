@@ -18,6 +18,7 @@ import type { StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { findListingById } from '../catalogue/listings.ts';
 import { otherPackSizeListings, productListings } from '../catalogue/products.ts';
+import { currentHousehold, householdIds } from '../households/households.ts';
 import { householdListingIds } from '../list/running-list.ts';
 import { type PushResult, pushOfferAlert } from '../watches/offer-push.ts';
 import { type WatchedProduct, watchedProductsOnOffer } from '../watches/watches.ts';
@@ -34,9 +35,12 @@ export type FolderFetchResult = { store: StoreCode; ok: true; offers: number } |
 export interface OfferFetchResult {
   connectors: ConnectorFetchResult[];
   folders: FolderFetchResult[];
-  /** The Watched Products on Offer today, after the fetch. */
+  /** The current Household's Watched Products on Offer today, after the fetch. */
   watchedOnOffer: WatchedProduct[];
+  /** What became of the current Household's push. */
   push: PushResult;
+  /** The same for every Household of the Installation: each is alerted at its own ntfy topic. */
+  households: Array<{ householdId: number; watchedOnOffer: WatchedProduct[]; push: PushResult }>;
 }
 
 export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult> {
@@ -49,8 +53,13 @@ export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult>
     connectors.push(refreshed ? { store: connector.store, ok: true, listings, offers } : { store: connector.store, ok: false, error });
     if (connector.fetchOfferFolder) folders.push(await fetchFolder(deps, connector, refreshed));
   }
-  const watchedOnOffer = watchedProductsOnOffer(deps.db, deps.clock.now());
-  return { connectors, folders, watchedOnOffer, push: await pushOfferAlert(deps, watchedOnOffer) };
+  const households = [];
+  for (const householdId of householdIds(deps.db)) {
+    const watchedOnOffer = watchedProductsOnOffer(deps.db, householdId, deps.clock.now());
+    households.push({ householdId, watchedOnOffer, push: await pushOfferAlert(deps, householdId, watchedOnOffer) });
+  }
+  const current = households.find((household) => household.householdId === currentHousehold(deps))!;
+  return { connectors, folders, watchedOnOffer: current.watchedOnOffer, push: current.push, households };
 }
 
 /**

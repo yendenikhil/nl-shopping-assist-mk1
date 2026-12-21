@@ -1,6 +1,6 @@
 /**
- * The ntfy push after the daily Offer fetch: Watched Products on Offer, published to the topic in
- * the settings (`POST <server>/<topic>`, the message as the body). Only Offers not pushed before
+ * The ntfy push after the daily Offer fetch: Watched Products on Offer, published to the Household's topic in
+ * its settings (`POST <server>/<topic>`, the message as the body). Only Offers not pushed before
  * go out, so a re-run, or the next day of the same Offer, is silent. A failed push is reported, not
  * thrown, and records nothing, so a later run sends those Offers if they are still running.
  */
@@ -20,11 +20,11 @@ const PUSH_TIMEOUT_MS = 10_000;
 /** ntfy turns a message over 4096 bytes into a file attachment; this leaves room for "and N more". */
 const MAX_MESSAGE_BYTES = 4000;
 
-export async function pushOfferAlert({ db, clock }: AppDeps, onOffer: readonly WatchedProduct[]): Promise<PushResult> {
-  const { ntfyServerUrl, ntfyTopic } = getSettings(db);
+export async function pushOfferAlert({ db, clock }: AppDeps, household: number, onOffer: readonly WatchedProduct[]): Promise<PushResult> {
+  const { ntfyServerUrl, ntfyTopic } = getSettings(db, household);
   if (!ntfyServerUrl || !ntfyTopic) return { status: 'disabled' };
   const news = onOffer
-    .map((product) => ({ ...product, offers: product.offers.filter((offer) => !wasPushed(db, offer)) }))
+    .map((product) => ({ ...product, offers: product.offers.filter((offer) => !wasPushed(db, household, offer)) }))
     .filter((product) => product.offers.length > 0);
   if (news.length === 0) return { status: 'nothing_new' };
 
@@ -33,7 +33,7 @@ export async function pushOfferAlert({ db, clock }: AppDeps, onOffer: readonly W
   } catch (error) {
     return { status: 'failed', error: reason(error) };
   }
-  recordPushed(db, news.flatMap((product) => product.offers), clock.now());
+  recordPushed(db, household, news.flatMap((product) => product.offers), clock.now());
   return { status: 'sent', products: news.length };
 }
 

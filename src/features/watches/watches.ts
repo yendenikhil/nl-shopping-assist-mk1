@@ -7,7 +7,6 @@
 import type { Database } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { productListings } from '../catalogue/products.ts';
-import { householdIds } from '../households/households.ts';
 import { listItems } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 
@@ -27,10 +26,10 @@ export interface WatchedProduct {
 /** An Offer with the Listing it is on: `priceCents` is that Listing's shelf price. */
 export type WatchedOffer = Offer & Pick<Listing, 'store' | 'name' | 'priceCents' | 'url'>;
 
-/** Every watched Product, by name: those of the Items on the List. */
-export function watchedProducts(db: Database, now: Date): WatchedProduct[] {
+/** Every watched Product of a Household, by name: those of the Items on its List. */
+export function watchedProducts(db: Database, household: number, now: Date): WatchedProduct[] {
   const watched = new Map<string, { listing: Listing; itemIds: number[] }>();
-  for (const item of householdIds(db).flatMap((household) => listItems(db, household))) {
+  for (const item of listItems(db, household)) {
     const refs = item.kind === 'store_brand' ? [item.listing] : [item.product, ...(item.fallback ? [item.fallback] : [])];
     for (const { listingId } of refs) {
       const listing = existingListing(db, listingId);
@@ -61,8 +60,8 @@ export function watchedProducts(db: Database, now: Date): WatchedProduct[] {
  * they belong to and the daily Offer fetch sends them as a push. It only reads, so it can be run
  * any number of times.
  */
-export function watchedProductsOnOffer(db: Database, now: Date): WatchedProduct[] {
-  return watchedProducts(db, now).filter((product) => product.offers.length > 0);
+export function watchedProductsOnOffer(db: Database, household: number, now: Date): WatchedProduct[] {
+  return watchedProducts(db, household, now).filter((product) => product.offers.length > 0);
 }
 
 /** What a Watch is on: the Listing's Product, or a Store brand Listing itself. */
