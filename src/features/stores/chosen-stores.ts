@@ -9,6 +9,7 @@ import type { AppDeps } from '../../deps.ts';
 import type { Connector } from '../../price-sources/price-source.ts';
 import { byStoreOrder, isStoreCode, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
 import { recordActivity } from '../activity/activity.ts';
+import { recordInstallation } from '../activity/installation-activity.ts';
 import { allStores } from '../catalogue/listings.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { blockedStores, clearLastingBlock, healthCheckDue, type LastingBlock, lastingBlocks, restoreLastingBlock } from '../connector-status/store-blocks.ts';
@@ -140,6 +141,7 @@ export function updateStores(
   if (used?.some((store) => !allowed.includes(store))) throw new InvalidStoresError('used may only name allowed Stores');
   if (used?.length === 0 && !firstStart) throw new InvalidStoresError('A Household keeps at least one Store');
   const askedBefore = askedStores(db);
+  const allowedBefore = allowedStores(db);
   const chosenBefore = chosenStores(db, household);
   // Part of the caller's transaction when there is one (the first start makes a Household and its Stores together).
   (db.isTransaction ? (fn: () => void) => fn() : (fn: () => void) => transaction(db, fn))(() => {
@@ -150,6 +152,17 @@ export function updateStores(
       for (const store of allowed) clearLastingBlock(db, store);
       // A Store allowed again may tell the Households again when it next stops.
       for (const store of allowed) db.prepare('DELETE FROM household_store_notices WHERE store = ?').run(store);
+      // The Owner's allowing is the Installation activity (ADR-0016), one entry for each Store turned on or off.
+      if (record) {
+        const names = new Map(allStores(db).map((store) => [store.code, store.name]));
+        for (const store of STORE_CODES) {
+          if (allowed.includes(store) === allowedBefore.includes(store)) continue;
+          recordInstallation(db, { now: () => now }, {
+            kind: allowed.includes(store) ? 'store_allowed' : 'store_not_allowed',
+            what: `${allowed.includes(store) ? 'allowed' : 'no longer allowed'} ${names.get(store) ?? store}`,
+          });
+        }
+      }
     }
     if (used) {
       // A choice of a Store that is not allowed stays, unused, until it is allowed again (ADR-0014).

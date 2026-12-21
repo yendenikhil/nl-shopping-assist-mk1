@@ -5,6 +5,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { type Database, transaction } from '../../db/database.ts';
+import { recordInstallation } from '../activity/installation-activity.ts';
 
 const HOURS = 24;
 
@@ -24,7 +25,8 @@ export function makeResetLink(db: Database, name: string, now: Date): ResetLink 
 
 /** Makes a reset link for the Member with this id; undefined when there is none. */
 export function makeResetLinkFor(db: Database, member: number, now: Date): ResetLink | undefined {
-  if (!db.prepare('SELECT 1 FROM members WHERE id = ?').get(member)) return undefined;
+  const row = db.prepare('SELECT name FROM members WHERE id = ?').get(member);
+  if (!row) return undefined;
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(now.getTime() + HOURS * 60 * 60 * 1000).toISOString();
   transaction(db, () => {
@@ -35,6 +37,7 @@ export function makeResetLinkFor(db: Database, member: number, now: Date): Reset
       now.toISOString(),
       expiresAt,
     );
+    recordInstallation(db, { now: () => now }, { kind: 'reset_link_made', what: `made a reset link for ${String(row.name)}` });
   });
   return { path: `/reset.html#${token}`, expiresAt };
 }

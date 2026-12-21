@@ -2,6 +2,7 @@
 import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { recordActivity } from '../activity/activity.ts';
+import { recordInstallation } from '../activity/installation-activity.ts';
 
 export class NameTakenError extends Error {}
 
@@ -55,10 +56,14 @@ export function isOwner(db: Database, member: number): boolean {
 const ownerCount = (db: Database) => Number(db.prepare('SELECT COUNT(*) AS n FROM members WHERE is_owner = 1').get()?.n);
 
 /** Makes the Member an Owner or takes the right away. False for an unknown Member; the last Owner cannot lose it. */
-export function setOwner(db: Database, member: number, owner: boolean): boolean {
-  if (!db.prepare('SELECT 1 FROM members WHERE id = ?').get(member)) return false;
+export function setOwner(db: Database, clock: Clock, member: number, owner: boolean): boolean {
+  const row = db.prepare('SELECT name FROM members WHERE id = ?').get(member);
+  if (!row) return false;
   if (!owner && isOwner(db, member) && ownerCount(db) <= 1) throw new CannotRemoveError('The last Owner cannot lose the right');
-  db.prepare('UPDATE members SET is_owner = ? WHERE id = ?').run(owner ? 1 : 0, member);
+  transaction(db, () => {
+    db.prepare('UPDATE members SET is_owner = ? WHERE id = ?').run(owner ? 1 : 0, member);
+    recordInstallation(db, clock, { kind: owner ? 'owner_made' : 'owner_taken', what: owner ? `made ${String(row.name)} an Owner` : `took the Owner right from ${String(row.name)}` });
+  });
   return true;
 }
 
@@ -76,6 +81,8 @@ export function removeMember(db: Database, clock: Clock, household: number | und
   transaction(db, () => {
     // Who did it and who went are Activity entries, which nobody can undo (ADR-0016).
     recordActivity(db, clock, { kind: 'member_removed', what: `removed ${String(row.name)} from the Household`, changes: [], subjects: [], undoable: false });
+    const home = db.prepare('SELECT name FROM households WHERE id = ?').get(Number(row.household_id));
+    recordInstallation(db, clock, { kind: 'member_removed', what: `removed ${String(row.name)} from the Household ${String(home?.name)}` });
     db.prepare('DELETE FROM members WHERE id = ?').run(member);
   });
   return true;

@@ -39,7 +39,7 @@ function writeRuns(runs: JobRuns): void {
 async function run(name: string, args: string[]): Promise<boolean> {
   console.log(`${name}: starting`);
   const ok = await new Promise<boolean>((resolve) => {
-    const child = spawn(process.execPath, args, { stdio: 'inherit' });
+    const child = spawn(process.execPath, args, { stdio: 'inherit', env: { ...process.env, SCHEDULED_RUN: '1' } });
     child.on('error', (error) => {
       console.error(`${name}: could not start: ${error.message}`);
       resolve(false);
