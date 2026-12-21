@@ -39,7 +39,7 @@ export function settingsRoutes(deps: AppDeps): Hono<SignInVariables> {
    */
   routes.get('/settings/stores', (c) => {
     const household = currentHousehold();
-    return c.json({ stores: storeChoices(deps.db, household), notices: pendingNotices(deps.db, household) });
+    return c.json({ stores: storeChoices(deps.db, household, { owner: isOwner(deps.db, c.get('member')) }), notices: pendingNotices(deps.db, household) });
   });
 
   /** The Household has been shown its notices: they are not shown again. */
@@ -61,7 +61,7 @@ export function settingsRoutes(deps: AppDeps): Hono<SignInVariables> {
     try {
       const household = currentHousehold();
       const before = latestEntryOf(deps.db, household, currentMember());
-      const updated = await updateStoresAndCheck(deps, household, body);
+      const updated = await updateStoresAndCheck(deps, household, body, isOwner(deps.db, c.get('member')));
       announce(c, deps.db, before);
       return c.json({ ...updated, notices: pendingNotices(deps.db, household) });
     } catch (error) {

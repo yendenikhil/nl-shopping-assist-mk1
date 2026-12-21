@@ -1,3 +1,4 @@
+import { withdrawnStores } from '../updates/update-check.ts';
 import { type Context, Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
@@ -266,10 +267,12 @@ function listView(deps: AppDeps) {
   const household = currentHousehold();
   const comparisons = listComparisons(deps.db, household, deps.clock.now());
   const unused = itemsOnlyAtUnusedStore(deps.db, household);
+  const withdrawn = withdrawnStores(deps.db);
   return listItems(deps.db, household).map((item) => {
     const comparison = comparisons.get(item.id) ?? null;
     // "Only at Dirk, which you don't use": the Item stays, Picked, but no Store in use sells it.
-    const onlyAtUnusedStore = unused.get(item.id) ?? null;
+    const onlyAt = unused.get(item.id);
+    const onlyAtUnusedStore = onlyAt ? { ...onlyAt, ...(withdrawn.includes(onlyAt.code) ? { withdrawn: true } : {}) } : null;
     return item.kind === 'store_brand'
       ? { ...item, listing: withOffer(item.listing, item.quantity), comparison, onlyAtUnusedStore }
       : {

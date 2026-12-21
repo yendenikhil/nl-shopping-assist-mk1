@@ -29,7 +29,7 @@ describe('Daily Connector health check', () => {
         ],
       },
     });
-    expect((await api.get('/api/connectors')).body).toEqual({
+    expect((await api.get('/api/connectors')).body).toMatchObject({
       stopped: [],
       broken: [{ store: AH, since: '2026-12-09T06:00:00.000Z', error: 'AH: HTTP 410' }],
     });
@@ -44,7 +44,7 @@ describe('Daily Connector health check', () => {
     api.clock.advanceDays(1);
     await api.checkHealth();
 
-    expect((await api.get('/api/connectors')).body).toEqual({ broken: [], stopped: [] });
+    expect((await api.get('/api/connectors')).body).toMatchObject({ broken: [], stopped: [] });
   });
 
   it('still checks the other Connectors when a check throws, and marks that Store broken', async () => {

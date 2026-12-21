@@ -105,11 +105,26 @@ function renderStores() {
           why.textContent = ` Stopped: ${store.stoppedBecause}. Tick it to ask it again.`;
           label.append(why);
         }
+        // ADR-0015: a Withdrawn Store cannot be allowed, and says why; a `broken` notice sits next to its status.
+        for (const [notice, text, link, linkText] of [
+          [store.withdrawn, store.withdrawn && ` Withdrawn: ${store.withdrawn.text}`, store.withdrawn?.releaseNotes, 'Why'],
+          [store.broken, store.broken && ` Broken: ${store.broken.text}`, store.broken?.issue, 'Details'],
+        ]) {
+          if (!notice || (key === 'used' && notice === store.withdrawn)) continue;
+          const span = document.createElement('span');
+          span.className = 'size';
+          span.textContent = text;
+          const a = document.createElement('a');
+          a.href = link;
+          a.textContent = linkText;
+          span.append(' ', a);
+          label.append(span);
+        }
         return label;
       }),
     );
   };
-  render(allowedBox, 'allowed', () => youAreOwner);
+  render(allowedBox, 'allowed', (store) => youAreOwner && !store.withdrawn);
   render(usedBox, 'used', (store) => store.allowed);
 }
 
