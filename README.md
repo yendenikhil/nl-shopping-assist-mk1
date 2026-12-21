@@ -91,6 +91,8 @@ Released under the GNU Affero General Public License, version 3 or any later ver
 
 ## Guides
 
+- [Using the app](docs/guide/using.md): the List, the Trip, Offers, Matches, people and the Activity, from a shopper's view.
+- [Troubleshooting](docs/guide/troubleshooting.md): Blocks, a broken Connector, a Withdrawn Store, an empty Store and a forgotten password.
 - [Install](docs/guide/install.md): the full install, the first start and the Stores.
 - [Reach it](docs/guide/reach-it.md): from your phone over Tailscale or HTTPS, and the checklist for a public address.
 - [Update and restore](docs/guide/update-and-restore.md): updating, backups and rolling back.
