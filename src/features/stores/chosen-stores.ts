@@ -9,7 +9,9 @@ import type { AppDeps } from '../../deps.ts';
 import type { Connector } from '../../price-sources/price-source.ts';
 import { byStoreOrder, isStoreCode, type StoreCode } from '../../stores.ts';
 import { allStores } from '../catalogue/listings.ts';
-import { blockedStores, clearLastingBlock, healthCheckDue, lastingBlocks } from '../connector-status/store-blocks.ts';
+import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
+import { blockedStores, clearLastingBlock, healthCheckDue, type LastingBlock, lastingBlocks, restoreLastingBlock } from '../connector-status/store-blocks.ts';
+import { fillState, type FillState, lastSuccessfulRefresh } from '../catalogue/refresh-log.ts';
 
 export class InvalidStoresError extends Error {}
 
@@ -52,12 +54,15 @@ export interface StoreChoice {
   used: boolean;
   /** Why the Installation stopped asking it, after a lasting Block; until the Owner allows it again. */
   stoppedBecause?: string;
+  /** For a Store being asked: how its first fill goes, for the Getting started card (ADR-0014). */
+  fill?: FillState;
 }
 
 /** Every Store with whether it is allowed and whether this Household uses it. */
 export function storeChoices(db: Database, household: number): StoreChoice[] {
   const allowed = new Set(allowedStores(db));
   const used = new Set(chosenStores(db, household));
+  const asked = new Set(askedStores(db));
   const stopped = new Map(lastingBlocks(db).map((block) => [block.store, block.reason]));
   return allStores(db)
     .filter((store) => isStoreCode(store.code) && store.code !== ('lidl' as string))
@@ -66,6 +71,7 @@ export function storeChoices(db: Database, household: number): StoreChoice[] {
       ...store,
       allowed: allowed.has(store.code),
       used: used.has(store.code),
+      ...(asked.has(store.code) ? { fill: fillState(db, store.code) } : {}),
       ...(stopped.has(store.code) && !allowed.has(store.code) ? { stoppedBecause: stopped.get(store.code) } : {}),
     }));
 }
@@ -81,11 +87,17 @@ function storeList(value: unknown, name: string): StoreCode[] {
  * Changes the allowed Stores and/or this Household's chosen ones; whichever is not given stays.
  * A Household can only choose allowed Stores. All or nothing.
  */
-export function updateStores(db: Database, household: number, changes: { allowed?: unknown; used?: unknown }): StoreChoice[] {
+export function updateStores(
+  db: Database,
+  household: number,
+  changes: { allowed?: unknown; used?: unknown },
+  now: Date,
+): StoreChoice[] {
   if (changes.allowed === undefined && changes.used === undefined) throw new InvalidStoresError('Nothing to change');
   const allowed = changes.allowed === undefined ? allowedStores(db) : storeList(changes.allowed, 'allowed');
   const used = changes.used === undefined ? undefined : storeList(changes.used, 'used');
   if (used?.some((store) => !allowed.includes(store))) throw new InvalidStoresError('used may only name allowed Stores');
+  const askedBefore = askedStores(db);
   // Part of the caller's transaction when there is one (the first start makes a Household and its Stores together).
   (db.isTransaction ? (fn: () => void) => fn() : (fn: () => void) => transaction(db, fn))(() => {
     if (changes.allowed !== undefined) {
@@ -98,6 +110,54 @@ export function updateStores(db: Database, household: number, changes: { allowed
       db.prepare('DELETE FROM household_stores WHERE household_id = ?').run(household);
       for (const store of used) db.prepare('INSERT INTO household_stores (household_id, store) VALUES (?, ?)').run(household, store);
     }
+    // A Store asked again whose last successful refresh is old is refreshed once on the coming night (ADR-0014).
+    for (const store of askedStores(db)) {
+      if (askedBefore.includes(store)) continue;
+      const last = lastSuccessfulRefresh(db, store);
+      if (last && now.getTime() - Date.parse(last.at) > CATCH_UP_AFTER_MS) {
+        db.prepare('INSERT OR REPLACE INTO store_catch_ups (store, since) VALUES (?, ?)').run(store, now.toISOString());
+      }
+    }
   });
   return storeChoices(db, household);
+}
+
+/** A Store brought back after longer than a week and a day since its last refresh is caught up. */
+const CATCH_UP_AFTER_MS = 8 * 24 * 3_600_000;
+
+export interface RefusedStore {
+  store: StoreCode;
+  error: string;
+}
+
+/**
+ * As `updateStores`, then one health check at once of each Store the Owner has allowed again after
+ * a lasting Block (ADR-0014). A pass lets the Store resume. A failure keeps it off, as before, with
+ * no new 14 days of checks; the Owner is told in `refused`.
+ */
+export async function updateStoresAndCheck(
+  deps: Pick<AppDeps, 'db' | 'clock' | 'priceSources'>,
+  household: number,
+  changes: { allowed?: unknown; used?: unknown },
+): Promise<{ stores: StoreChoice[]; refused: RefusedStore[] }> {
+  const { db, clock } = deps;
+  const lasting = lastingBlocks(db);
+  let stores = updateStores(db, household, changes, clock.now());
+  const refused: RefusedStore[] = [];
+  const againAllowed = lasting.filter((block: LastingBlock) => allowedStores(db).includes(block.store));
+  for (const block of againAllowed) {
+    const connector = deps.priceSources.connectors.find((c) => c.store === block.store);
+    const health = connector
+      ? await connector.healthCheck().catch((error: Error) => ({ ok: false as const, error: error.message }))
+      : { ok: false as const, error: `No Connector for "${block.store}"` };
+    if (health.ok) {
+      markConnectorWorking(db, block.store);
+    } else {
+      markConnectorBroken(db, block.store, health.error, clock.now());
+      restoreLastingBlock(db, block);
+      refused.push({ store: block.store, error: health.error });
+    }
+  }
+  if (refused.length > 0) stores = storeChoices(db, household);
+  return { stores, refused };
 }
