@@ -75,6 +75,6 @@ Then `docker compose up -d`. Caddy reaches the app as `app:3000` on the Compose 
 - [ ] The app's own port is not open to the internet: `BIND_ADDRESS=127.0.0.1`, and no port forward on the router to it (only 80 and 443 to the proxy). Docker bypasses `ufw`, so check from another network.
 - [ ] Every [Member](../../GLOSSARY.md) has a password of their own; there is no shared one. An [Owner](../../GLOSSARY.md) removes a Member who leaves, which ends their sign-ins at once.
 - [ ] Open to strangers: only the sign-in and setup pages, `GET /api/health` (`200 ok`) and the static files. Nothing there shows the version or the [Stores](../../GLOSSARY.md) you use.
-- [ ] You trust everyone you invite: each [Household](../../GLOSSARY.md) sets its own ntfy server in Settings, and your machine sends its notifications to whatever address is typed there.
+- [ ] The ntfy server in Settings, which only an [Owner](../../GLOSSARY.md) sets, is the one you want: your machine sends notifications to that address, whatever it is.
 - [ ] [Backups](update-and-restore.md) are copied off the machine, not only kept on it.
 - [ ] You update when a new release comes out: the image is `:1`, so `docker compose pull && docker compose up -d` is enough.
