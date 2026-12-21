@@ -14,15 +14,12 @@ const melkOffer = anOffer(melk, { mechanism: { kind: 'straight_price', priceCent
 
 type Api = ReturnType<typeof createTestApp>;
 
-let ntfyOne: Awaited<ReturnType<typeof startFakeNtfy>>;
-let ntfyTwo: Awaited<ReturnType<typeof startFakeNtfy>>;
+let ntfy: Awaited<ReturnType<typeof startFakeNtfy>>;
 beforeEach(async () => {
-  ntfyOne = await startFakeNtfy();
-  ntfyTwo = await startFakeNtfy();
+  ntfy = await startFakeNtfy();
 });
 afterEach(async () => {
-  await ntfyOne.close();
-  await ntfyTwo.close();
+  await ntfy.close();
 });
 
 async function twoHouseholds() {
@@ -70,23 +67,25 @@ describe('Households and Watches', () => {
 
   it('get Offer alerts at their own ntfy topic, each Offer pushed once per Household', async () => {
     const { first, second } = await twoHouseholds();
-    await first.patch('/api/settings', { ntfyServerUrl: ntfyOne.url, ntfyTopic: 'one' });
-    await second.patch('/api/settings', { ntfyServerUrl: ntfyTwo.url, ntfyTopic: 'two' });
+    await first.patch('/api/settings', { ntfyServerUrl: ntfy.url, ntfyTopic: 'one' });
+    await second.patch('/api/settings', { ntfyTopic: 'two' });
     await addToList(first, 'botergoud');
     await addToList(second, 'botergoud');
     await addToList(second, 'halfvolle');
 
     await first.fetchOffers();
 
-    expect(ntfyOne.published).toHaveLength(1);
-    expect(ntfyOne.published[0]!.message).toContain('Botergoud');
-    expect(ntfyOne.published[0]!.message).not.toContain('melk');
-    expect(ntfyTwo.published).toHaveLength(1);
-    expect(ntfyTwo.published[0]!.message).toContain('Botergoud');
-    expect(ntfyTwo.published[0]!.message).toContain('melk');
+    // One server for the Installation; the Households are told apart by their topic.
+    const toOne = ntfy.published.filter((p) => p.path === '/one');
+    const toTwo = ntfy.published.filter((p) => p.path === '/two');
+    expect(toOne).toHaveLength(1);
+    expect(toOne[0]!.message).toContain('Botergoud');
+    expect(toOne[0]!.message).not.toContain('melk');
+    expect(toTwo).toHaveLength(1);
+    expect(toTwo[0]!.message).toContain('Botergoud');
+    expect(toTwo[0]!.message).toContain('melk');
 
     await first.fetchOffers();
-    expect(ntfyOne.published).toHaveLength(1);
-    expect(ntfyTwo.published).toHaveLength(1);
+    expect(ntfy.published).toHaveLength(2);
   });
 });

@@ -6,7 +6,7 @@
 import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { storesInUse } from '../stores/chosen-stores.ts';
-import { currentHousehold } from '../households/households.ts';
+import { currentHousehold, currentMember } from '../households/households.ts';
 import { type Connector, type SourceListing, StoreBlockedError } from '../../price-sources/price-source.ts';
 import { findListingById } from '../catalogue/listings.ts';
 import { keepStoreAnswer } from '../catalogue/store-answer.ts';
@@ -18,6 +18,16 @@ import { autocomplete, type Candidate, candidatesBeyond } from './autocomplete.t
 const MIN_QUERY_LENGTH = 3;
 /** How long one answer serves the same search text, so that it is not asked again. */
 const REPEAT_AFTER_MS = 10 * 60 * 1000;
+
+/** Each sign-in may have Jumbo asked this seldom, on top of the cache (ADR-0013). */
+const MIN_BETWEEN_ASKS_MS = 2_000;
+
+/** The Member has had Jumbo asked less than 2 s ago. */
+export class SearchingTooOftenError extends Error {
+  constructor() {
+    super('Searching Jumbo too often. Try again in a moment.');
+  }
+}
 
 interface Asked {
   at: number;
@@ -32,6 +42,8 @@ interface Asked {
 export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate[]> {
   const { db, clock, priceSources } = deps;
   const recent = new Map<string, Asked>();
+  /** When Jumbo was last asked for each Member, in clock milliseconds. */
+  const lastAskedFor = new Map<number, number>();
 
   /** Asks Jumbo and stores the answer. A failing Jumbo answers nothing: the local Candidates stand. */
   const request = (connector: Connector, text: string): Promise<number[]> =>
@@ -53,6 +65,10 @@ export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate
     for (const [key, asked] of recent) if (now - asked.at >= REPEAT_AFTER_MS) recent.delete(key);
     const known = recent.get(text);
     if (known) return known.ids;
+    const member = currentMember();
+    const before = lastAskedFor.get(member);
+    if (before !== undefined && now - before < MIN_BETWEEN_ASKS_MS) throw new SearchingTooOftenError();
+    lastAskedFor.set(member, now);
     const ids = request(connector, text);
     recent.set(text, { at: now, ids });
     return ids;
