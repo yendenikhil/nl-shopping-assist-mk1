@@ -1,3 +1,4 @@
+import { healthFailure } from '../../src/price-sources/price-source.ts';
 import type { FakeClock } from '../../src/clock.ts';
 import type { StoreCode } from '../../src/stores.ts';
 import type {
@@ -48,7 +49,7 @@ export class FakePriceSource implements PriceSource {
   }
 
   async healthCheck(): Promise<HealthStatus> {
-    return this.failWith ? { ok: false, error: this.failWith.message } : { ok: true };
+    return this.failWith ? healthFailure(this.failWith) : { ok: true };
   }
 
   private throwIfFailing(): void {

@@ -80,7 +80,14 @@ export interface FolderOffer {
   loyaltyCard: LoyaltyCard | null;
 }
 
-export type HealthStatus = { ok: true } | { ok: false; error: string };
+/** `blocked` is set when the Store refused the request (a Block), as opposed to failing in any other way. */
+export type HealthStatus = { ok: true } | { ok: false; error: string; blocked?: true };
+
+/** The failed health check that an error is: a Block is told apart from any other failure. */
+export function healthFailure(error: unknown): HealthStatus {
+  const { message } = error as Error;
+  return error instanceof StoreBlockedError ? { ok: false, error: message, blocked: true } : { ok: false, error: message };
+}
 
 export interface PriceSource {
   /** Short stable name, e.g. `ah-connector`. */

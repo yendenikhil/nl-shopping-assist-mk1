@@ -15,7 +15,7 @@
  *   challenge (403, 429, a non-JSON body, an answer without data) or any other failure ends the
  *   call at that request; there is no retry and no workaround.
  */
-import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import { healthFailure, type Connector, type FolderOffer, type HealthStatus, type ListingRef, type SourceListing, type SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { type JumboParsed, parseJumboFolder, parseJumboProducts } from './jumbo-parser.ts';
@@ -108,7 +108,7 @@ export class JumboConnector implements Connector {
       const { listings } = await this.searchProducts(HEALTH_CHECK_SEARCH);
       return listings.length > 0 ? { ok: true } : { ok: false, error: 'Jumbo search returned no products' };
     } catch (error) {
-      return { ok: false, error: (error as Error).message };
+      return healthFailure(error);
     }
   }
 

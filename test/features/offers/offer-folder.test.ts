@@ -225,7 +225,7 @@ describe('Offer folder, daily fetch', () => {
     const fetched = await api.fetchOffers();
 
     expect(fetched.body.folders).toEqual([
-      { store: 'ah', ok: false, error: 'AH Bonus: HTTP 500' },
+      { store: 'ah', ok: false, error: 'AH Bonus: HTTP 500', kind: 'other' },
       { store: 'dirk', ok: true, offers: 1 },
     ]);
     const folder = await folderOf(api);
@@ -367,7 +367,9 @@ describe('Offer folder, Stores fail on their own', () => {
     let jumboDown = false;
     const dirk = fakeDirk(() => (dirkDown ? new Response('down', { status: 503 }) : new Response(readRecording('dirk-offers-by-section.json')))).connector;
     const jumbo = fakeJumbo((query) =>
-      jumboDown && query.includes('OfferFolder') ? new Response('denied', { status: 403 }) : new Response(readRecording('jumbo-promotions.json')),
+      jumboDown && query.includes('OfferFolder')
+        ? new Response('denied', { status: 403 })
+        : new Response(readRecording(query.includes('searchProducts') ? 'jumbo-search.json' : 'jumbo-promotions.json')),
     ).connector;
     const api = createTestApp({ now: NOW, listings: [witlof], connectors: [ah, dirk, jumbo] });
     await api.refreshCatalogue();
@@ -380,7 +382,7 @@ describe('Offer folder, Stores fail on their own', () => {
     expect(jumboOnly.body.folders).toEqual([
       { store: 'ah', ok: true, offers: 1 },
       first.body.folders[1],
-      { store: 'jumbo', ok: false, error: 'Jumbo: HTTP 403' },
+      { store: 'jumbo', ok: false, error: 'Jumbo: HTTP 403', kind: 'blocked' },
     ]);
     expect(await folderOf(api)).toEqual(before);
     expect(await brokenOf(api)).toEqual([expect.objectContaining({ store: { code: 'jumbo', name: 'Jumbo' } })]);
@@ -390,13 +392,16 @@ describe('Offer folder, Stores fail on their own', () => {
     expect(both.body.folders.map((f: { store: string; ok: boolean }) => [f.store, f.ok])).toEqual([
       ['ah', true],
       ['dirk', false],
-      ['jumbo', false],
+      // Jumbo blocked the folder, so it is asked nothing until its health check succeeds.
     ]);
     expect((await brokenOf(api)).map((b: { store: { code: string } }) => b.store.code).sort()).toEqual(['dirk', 'jumbo']);
     expect(await folderOf(api)).toEqual(before);
 
     dirkDown = false;
     jumboDown = false;
+    // Jumbo is asked again once its daily health check has succeeded.
+    api.clock.advanceDays(1);
+    await api.checkHealth();
     await api.fetchOffers();
     expect(await brokenOf(api)).toEqual([]);
   });

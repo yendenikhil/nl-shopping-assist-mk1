@@ -5,12 +5,8 @@
  */
 import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
-import {
-  type Connector,
-  type SourceListing,
-  StoreBlockedError,
-  StoreNetworkError,
-} from '../../price-sources/price-source.ts';
+import type { Connector, SourceListing } from '../../price-sources/price-source.ts';
+import { failureKind } from '../../price-sources/store-answers.ts';
 import { isStoreCode, type StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { listingRefsOfStore, markSoldWithoutPrice } from './listings.ts';
@@ -27,6 +23,7 @@ import {
   type StoreRefreshStatus,
   succeededBy,
 } from './refresh-log.ts';
+import { isBlocked, recordBlockedRefresh, recordRefreshNotBlocked } from '../connector-status/store-blocks.ts';
 import { askedConnectors } from '../stores/chosen-stores.ts';
 import { keepStoreAnswer } from './store-answer.ts';
 
@@ -99,6 +96,9 @@ export async function refreshByHand(deps: RefreshDeps, store: string): Promise<R
 
 /** The refresh itself, for a caller that holds the Store's lock. */
 async function refreshLocked({ db, clock }: RefreshDeps, connector: RangeConnector): Promise<RefreshedCatalogue> {
+  if (isBlocked(db, connector.store)) {
+    throw new NotRefreshableError(`"${connector.store}" has blocked us: nothing is asked of it but a daily health check until that succeeds`);
+  }
   const known = listingRefsOfStore(db, connector.store);
   if (nothingToRefresh(connector, known.length)) {
     throw new NotRefreshableError(`No Listings of "${connector.store}" to re-price yet`);
@@ -114,11 +114,13 @@ async function refreshLocked({ db, clock }: RefreshDeps, connector: RangeConnect
     refuseShortAnswer(db, connector.store, answer.length);
     const refreshed = write(db, connector.store, answer, unpriced, startedAt);
     markConnectorWorking(db, connector.store);
+    recordRefreshNotBlocked(db, connector.store);
     return refreshed;
   } catch (error) {
     const { message } = error as Error;
-    const kind = errorKind(error);
+    const kind: RefreshErrorKind = failureKind(error);
     recordRefreshFailure(db, connector.store, startedAt, kind, message);
+    if (kind === 'blocked') recordBlockedRefresh(db, connector.store, clock.now());
     markConnectorBroken(db, connector.store, message, clock.now());
     throw new CatalogueRefreshError(message, kind);
   }
@@ -244,11 +246,6 @@ function refuseShortAnswer(db: Database, store: StoreCode, count: number): void 
   if (last && count < last.listings * MIN_SHARE_OF_LAST) {
     throw new Error(`Only ${count} Listings, under ${MIN_SHARE_OF_LAST * 100}% of the ${last.listings} of the last refresh`);
   }
-}
-
-function errorKind(error: unknown): RefreshErrorKind {
-  if (error instanceof StoreBlockedError) return 'blocked';
-  return error instanceof StoreNetworkError ? 'network' : 'other';
 }
 
 /** The whole answer in one transaction. */

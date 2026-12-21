@@ -119,8 +119,8 @@ export function createTestApp(options: TestAppOptions = {}) {
     refreshCatalogue,
     /** The Catalogue refresh command for one Store. */
     refresh: (store: string) => refresh(deps, store),
-    /** The Offer fetch command. */
-    fetchOffers: async () => ({ status: 200, body: JSON.parse(JSON.stringify(await fetchOffersDaily(deps))) }),
+    /** The Offer fetch command; `retry` is the scheduler's retry of the same day's failed fetch. */
+    fetchOffers: async (options?: { retry?: boolean }) => ({ status: 200, body: JSON.parse(JSON.stringify(await fetchOffersDaily(deps, options))) }),
     /** The health check command. */
     checkHealth: async () => ({ status: 200, body: JSON.parse(JSON.stringify({ connectors: await checkConnectorHealth(deps) })) }),
     get: (path: string) => request('GET', path),

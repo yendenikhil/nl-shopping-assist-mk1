@@ -17,6 +17,7 @@ import {
   type ListingRef,
   type SourceListing,
   type SourceOffer,
+  healthFailure,
   StoreBlockedError,
 } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
@@ -200,7 +201,7 @@ export class AhConnector implements Connector {
         ? { ok: true }
         : { ok: false, error: 'AH product has no priceBeforeBonus' };
     } catch (error) {
-      return { ok: false, error: (error as Error).message };
+      return healthFailure(error);
     }
   }
 

@@ -13,7 +13,7 @@
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart). No API key is
  *   needed, and the User-Agent names this app.
  */
-import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import { healthFailure, type Connector, type FolderOffer, type HealthStatus, type ListingRef, type SourceListing, type SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { type DirkParsed, parseDirkFolder, parseDirkProducts, parseDirkSitemap } from './dirk-parser.ts';
@@ -121,7 +121,7 @@ export class DirkConnector implements Connector {
       const { listings } = await this.fetchProducts([HEALTH_CHECK_PRODUCT_ID]);
       return listings.length > 0 ? { ok: true } : { ok: false, error: 'Dirk gave no price for a known product' };
     } catch (error) {
-      return { ok: false, error: (error as Error).message };
+      return healthFailure(error);
     }
   }
 
