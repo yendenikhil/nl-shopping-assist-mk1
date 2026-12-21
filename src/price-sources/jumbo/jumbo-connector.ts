@@ -1,7 +1,7 @@
 /**
  * The Jumbo Connector (ADR-0006, ADR-0007): Listings and Offers from the GraphQL API behind
- * www.jumbo.com. The Jumbo mobile API no longer exists, so this sends the website's own client
- * headers (ADR-0006 lists exactly which, and what we still refuse).
+ * www.jumbo.com. The Jumbo mobile API no longer exists. Like every Connector it names this app and
+ * borrows no identity: a User-Agent and the Apollo client name and version of this app (ADR-0009).
  *
  * - Search: `searchProducts(input)`, first page only.
  * - Listings and Offers for given refs: `product(sku)`, up to 20 aliased per request. One response

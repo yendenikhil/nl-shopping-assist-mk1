@@ -1,6 +1,6 @@
 # Shopping Assist NL in Docker. Node runs the TypeScript directly: nothing to compile.
 #   docker build --target check .   # typecheck + tests (run this to test the image)
-#   docker compose up -d --build     # the app and the daily jobs, see compose.yaml
+#   docker run --rm -p 3000:3000 <image>  # compose.yaml runs the published image: it has no build:
 FROM node:24-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
