@@ -9,7 +9,7 @@ import { effectiveListingIds, effectiveListings, effectiveProductId } from '../c
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { listItems } from '../list/running-list.ts';
 import { listPurchases } from '../trips/purchases.ts';
-import { recordPairs } from './household-pairs.ts';
+import { recordDecision, recordPairs } from './household-pairs.ts';
 import { CannotLinkError, UnknownMatchError } from './review-queue.ts';
 
 export interface LinkedProduct {
@@ -44,7 +44,7 @@ export function linkedProducts(db: Database, household: number): LinkedProduct[]
  * "Not the same": the Listing leaves its Product for this Household and becomes a Product of its
  * own; the pair is recorded as "not same". CannotLinkError when it is alone on its Product.
  */
-export function unlinkListing(db: Database, household: number, listingId: number, _now: Date): { productId: number; listings: Listing[] } {
+export function unlinkListing(db: Database, household: number, listingId: number, now: Date): { productId: number; listings: Listing[] } {
   return transaction(db, () => {
     const listing = findListingById(db, listingId);
     if (!listing) throw new UnknownMatchError(`No Listing ${listingId}`);
@@ -54,7 +54,7 @@ export function unlinkListing(db: Database, household: number, listingId: number
     const others = effectiveListings(db, household, listingId).filter((l) => l.id !== listingId);
     if (others.length < 1) throw new CannotLinkError('It is not linked to another Listing');
 
-    recordPairs(db, household, 'not_same', [listing], others);
+    recordDecision(db, now, `unlinked ${listing.name} from ${others.map((o) => o.name).join(', ')}`, recordPairs(db, household, 'not_same', [listing], others), 'unlinked');
     return { productId: effectiveProductId(db, household, listingId) as number, listings: effectiveListings(db, household, listingId) };
   });
 }

@@ -129,7 +129,7 @@ export function memberRoutes(deps: AppDeps): Hono<SignInVariables> {
   /** Removes a Member of the same Household: their sign-ins end at once. 404 for anyone else, 400 for the last Owner. */
   routes.delete('/members/:id', (c) => {
     try {
-      return removeMember(deps.db, currentHousehold(), Number(c.req.param('id'))) ? c.json({ removed: true }) : c.json({ error: 'Not found' }, 404);
+      return removeMember(deps.db, deps.clock, currentHousehold(), Number(c.req.param('id'))) ? c.json({ removed: true }) : c.json({ error: 'Not found' }, 404);
     } catch (error) {
       if (error instanceof CannotRemoveError) return c.json({ error: error.message }, 400);
       throw error;
