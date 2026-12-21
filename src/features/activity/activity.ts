@@ -21,12 +21,14 @@ export interface NewEntry {
   subjects: readonly string[];
   /** False for a change that cannot be undone. */
   undoable?: boolean;
+  /** Who made it, when that is not the signed-in Member of the request (a Member who has just joined). */
+  by?: { household: number; member: number };
 }
 
 /** Writes the entry for the signed-in Member of the request, and returns its id. Call it inside the transaction of the change. */
 export function recordActivity(db: Database, clock: Clock, entry: NewEntry): number {
-  const household = currentHousehold();
-  const member = currentMember();
+  const household = entry.by?.household ?? currentHousehold();
+  const member = entry.by?.member ?? currentMember();
   const row = db.prepare('SELECT name FROM members WHERE id = ?').get(member) as { name: string } | undefined;
   const { lastInsertRowid } = db
     .prepare('INSERT INTO activity (household_id, member_id, member_name, at, kind, what, changes, undoable) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -82,9 +84,23 @@ export function findEntry(db: Database, household: number, member: number, id: n
   return row && toEntry(db, household, member, row);
 }
 
+/** What the entry changed, as `item:<id>` and the like. */
+export function subjectsOfEntry(db: Database, id: number): string[] {
+  return db
+    .prepare('SELECT subject FROM activity_subjects WHERE activity_id = ? ORDER BY subject')
+    .all(id)
+    .map((row) => String(row.subject));
+}
+
 /** The id of the newest entry of the Household, or 0: the page's change counter. */
 export function latestEntryId(db: Database, household: number): number {
   const row = db.prepare('SELECT MAX(id) AS id FROM activity WHERE household_id = ?').get(household);
+  return Number(row?.id ?? 0);
+}
+
+/** The id of the newest entry the Member made, or 0: a route compares it before and after a change to tell the undo bar which entry the change wrote. */
+export function latestEntryOf(db: Database, household: number, member: number): number {
+  const row = db.prepare('SELECT MAX(id) AS id FROM activity WHERE household_id = ? AND member_id = ?').get(household, member);
   return Number(row?.id ?? 0);
 }
 

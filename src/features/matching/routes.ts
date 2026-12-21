@@ -1,4 +1,5 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
+import { announcing } from '../activity/announce.ts';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
 import {
@@ -44,7 +45,7 @@ export function matchingRoutes(deps: AppDeps): Hono {
       return c.json({ error: 'Send { listingId, otherListingId }' }, 400);
     }
     try {
-      return c.json(linkListings(deps.db, currentHousehold(), body!.listingId as number, body!.otherListingId as number, deps.clock.now()));
+      return c.json(announcing(c, deps.db, () => linkListings(deps.db, currentHousehold(), body!.listingId as number, body!.otherListingId as number, deps.clock.now())));
     } catch (error) {
       if (error instanceof UnknownMatchError) return c.json({ error: error.message }, 404);
       if (error instanceof CannotLinkError) return c.json({ error: error.message }, 409);
@@ -60,7 +61,7 @@ export function matchingRoutes(deps: AppDeps): Hono {
     const body = (await c.req.json().catch(() => undefined)) as { listingId?: unknown } | undefined;
     if (!Number.isInteger(body?.listingId)) return c.json({ error: 'Send { listingId }' }, 400);
     try {
-      return c.json(unlinkListing(deps.db, currentHousehold(), body!.listingId as number, deps.clock.now()));
+      return c.json(announcing(c, deps.db, () => unlinkListing(deps.db, currentHousehold(), body!.listingId as number, deps.clock.now())));
     } catch (error) {
       if (error instanceof UnknownMatchError) return c.json({ error: error.message }, 404);
       if (error instanceof CannotLinkError) return c.json({ error: error.message }, 409);
@@ -69,17 +70,17 @@ export function matchingRoutes(deps: AppDeps): Hono {
   });
 
   /** The Listing is the candidate Product: POST /api/matches/:id/confirm -> the decided Match. */
-  routes.post('/matches/:id/confirm', (c) => decision(() => confirmMatch(deps.db, currentHousehold(), matchId(c.req.param('id')), deps.clock.now())));
+  routes.post('/matches/:id/confirm', (c) => decision(c, deps, () => confirmMatch(deps.db, currentHousehold(), matchId(c.req.param('id')), deps.clock.now())));
 
   /** The Listing is not the candidate Product; never asked again: POST /api/matches/:id/reject. */
-  routes.post('/matches/:id/reject', (c) => decision(() => rejectMatch(deps.db, currentHousehold(), matchId(c.req.param('id')), deps.clock.now())));
+  routes.post('/matches/:id/reject', (c) => decision(c, deps, () => rejectMatch(deps.db, currentHousehold(), matchId(c.req.param('id')), deps.clock.now())));
 
   return routes;
 }
 
-function decision(decide: () => DecidedMatch): Response {
+function decision(c: Context, deps: AppDeps, decide: () => DecidedMatch): Response {
   try {
-    return Response.json(decide());
+    return c.json(announcing(c, deps.db, decide));
   } catch (error) {
     if (error instanceof UnknownMatchError) return Response.json({ error: error.message }, { status: 404 });
     if (error instanceof MatchNotPendingError) return Response.json({ error: error.message }, { status: 409 });

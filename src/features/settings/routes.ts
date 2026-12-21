@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
-import { currentHousehold } from '../households/households.ts';
+import { currentHousehold, currentMember } from '../households/households.ts';
+import { latestEntryOf } from '../activity/activity.ts';
 import { InvalidStoresError, markNoticesTold, pendingNotices, storeChoices, updateStoresAndCheck } from '../stores/chosen-stores.ts';
+import { announce, announcing } from '../activity/announce.ts';
 import { getSettings, InvalidSettingsError, updateSettings } from './settings.ts';
 
 export function settingsRoutes(deps: AppDeps): Hono {
@@ -22,7 +24,7 @@ export function settingsRoutes(deps: AppDeps): Hono {
       return c.json({ error: 'Body must be an object of settings' }, 400);
     }
     try {
-      return c.json(updateSettings(deps.db, currentHousehold(), body as Record<string, unknown>));
+      return c.json(announcing(c, deps.db, () => updateSettings(deps.db, deps.clock, currentHousehold(), body as Record<string, unknown>)));
     } catch (error) {
       if (error instanceof InvalidSettingsError) return c.json({ error: error.message }, 400);
       throw error;
@@ -54,7 +56,10 @@ export function settingsRoutes(deps: AppDeps): Hono {
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return c.json({ error: 'Body must be an object' }, 400);
     try {
       const household = currentHousehold();
-      return c.json({ ...(await updateStoresAndCheck(deps, household, body)), notices: pendingNotices(deps.db, household) });
+      const before = latestEntryOf(deps.db, household, currentMember());
+      const updated = await updateStoresAndCheck(deps, household, body);
+      announce(c, deps.db, before);
+      return c.json({ ...updated, notices: pendingNotices(deps.db, household) });
     } catch (error) {
       if (error instanceof InvalidStoresError) return c.json({ error: error.message }, 400);
       throw error;

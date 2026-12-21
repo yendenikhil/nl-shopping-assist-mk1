@@ -5,6 +5,8 @@
  * add one entry there: no migration, no new route.
  */
 import { transaction, type Database } from '../../db/database.ts';
+import type { Clock } from '../../clock.ts';
+import { recordActivity } from '../activity/activity.ts';
 import { isStoreCode, STORE_CODES, type StoreCode } from '../../stores.ts';
 
 interface SettingDefinition<T> {
@@ -115,7 +117,7 @@ export function getSettings(db: Database, household: number): Settings {
  * Changes the settings named in `changes`; the others keep their value. All or nothing: an unknown
  * setting or an unacceptable value rejects the whole change.
  */
-export function updateSettings(db: Database, household: number, changes: Record<string, unknown>): Settings {
+export function updateSettings(db: Database, clock: Clock, household: number, changes: Record<string, unknown>): Settings {
   const entries = Object.entries(changes);
   if (entries.length === 0) throw new InvalidSettingsError('Nothing to change');
   const parsed = entries.map(([key, value]) => {
@@ -125,13 +127,40 @@ export function updateSettings(db: Database, household: number, changes: Record<
     return [key, result.value] as const;
   });
   transaction(db, () => {
+    const was = getSettings(db, household);
     const save = db.prepare(
       'INSERT INTO settings (household_id, key, value) VALUES (?, ?, ?) ON CONFLICT (household_id, key) DO UPDATE SET value = excluded.value',
     );
     for (const [key, value] of parsed) save.run(household, key, JSON.stringify(value));
+    // The Activity entry (ADR-0016): the settings that now have another value, as they were before. Nothing changed, nothing written.
+    const now = getSettings(db, household);
+    const differing = parsed.filter(([key]) => JSON.stringify(was[key]) !== JSON.stringify(now[key])).map(([key]) => key);
+    if (differing.length === 0) return;
+    const what =
+      differing.length > 1
+        ? `changed ${differing.map((key) => LABELS[key].name).join(' and ')}`
+        : `changed ${LABELS[differing[0]!]!.name} from ${LABELS[differing[0]!]!.show(was[differing[0]!]!)} to ${LABELS[differing[0]!]!.show(now[differing[0]!]!)}`;
+    recordActivity(db, clock, {
+      kind: 'settings_changed',
+      what,
+      changes: differing.map((key) => ({ type: 'setting', key, before: was[key], after: now[key] })),
+      subjects: differing.map((key) => `setting:${key}`),
+    });
   });
   return getSettings(db, household);
 }
+
+const euros = (cents: unknown) => `€${(Number(cents) / 100).toFixed(2)}`;
+const text = (value: unknown) => (value === '' || value === undefined ? 'nothing' : String(value));
+
+/** How a setting is named in the Activity, and how its value is told. */
+const LABELS: Record<SettingKey, { name: string; show: (value: unknown) => string }> = {
+  moveThresholdCents: { name: 'the move threshold', show: euros },
+  storeCap: { name: 'the most Stores a Trip may use', show: String },
+  homeBranches: { name: 'the Home branches', show: (value) => Object.entries(value as HomeBranches).map(([store, branch]) => `${store}: ${branch}`).join(', ') || 'nothing' },
+  ntfyServerUrl: { name: 'the ntfy server', show: text },
+  ntfyTopic: { name: 'the ntfy topic', show: text },
+};
 
 function isSettingKey(key: string): key is SettingKey {
   return Object.hasOwn(SETTING_DEFINITIONS, key);

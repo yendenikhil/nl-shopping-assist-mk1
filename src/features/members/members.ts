@@ -1,5 +1,7 @@
 /** Members (GLOSSARY: Member, Owner; ADR-0012): who they are and which Household they belong to. */
-import type { Database } from '../../db/database.ts';
+import type { Clock } from '../../clock.ts';
+import { type Database, transaction } from '../../db/database.ts';
+import { recordActivity } from '../activity/activity.ts';
 
 export class NameTakenError extends Error {}
 
@@ -49,12 +51,16 @@ export function householdMembers(db: Database, household: number): HouseholdMemb
  * Removes a Member of the Household: their sign-ins end with them and the Household's data stays.
  * Returns false when the Household has no such Member; the last Owner of the Installation cannot be removed.
  */
-export function removeMember(db: Database, household: number, member: number): boolean {
-  const row = db.prepare('SELECT is_owner FROM members WHERE id = ? AND household_id = ?').get(member, household);
+export function removeMember(db: Database, clock: Clock, household: number, member: number): boolean {
+  const row = db.prepare('SELECT is_owner, name FROM members WHERE id = ? AND household_id = ?').get(member, household);
   if (!row) return false;
   if (Number(row.is_owner) === 1 && Number(db.prepare('SELECT COUNT(*) AS n FROM members WHERE is_owner = 1').get()?.n) <= 1) {
     throw new CannotRemoveError('The last Owner cannot be removed');
   }
-  db.prepare('DELETE FROM members WHERE id = ?').run(member);
+  transaction(db, () => {
+    // Who did it and who went are Activity entries, which nobody can undo (ADR-0016).
+    recordActivity(db, clock, { kind: 'member_removed', what: `removed ${String(row.name)} from the Household`, changes: [], subjects: [], undoable: false });
+    db.prepare('DELETE FROM members WHERE id = ?').run(member);
+  });
   return true;
 }

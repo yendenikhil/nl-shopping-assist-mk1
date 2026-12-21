@@ -1,6 +1,7 @@
 /** Invitations (GLOSSARY: Invitation; ADR-0012): usable once, for 7 days; the token is stored only as a hash. */
 import { createHash, randomBytes } from 'node:crypto';
 import { type Database, transaction } from '../../db/database.ts';
+import { recordActivity } from '../activity/activity.ts';
 import { createMember } from './members.ts';
 import { startSignIn } from './sign-ins.ts';
 
@@ -71,6 +72,14 @@ export function joinWithInvitation(
     const used = db.prepare('UPDATE invitations SET used_at = ? WHERE id = ? AND used_at IS NULL').run(input.now.toISOString(), Number(row.id));
     if (used.changes !== 1) throw new InvalidInvitationError('Invitation is not valid');
     const member = createMember(db, { household: Number(row.household_id), name: input.name, passwordHash: input.passwordHash, owner: false, now: input.now });
+    recordActivity(db, { now: () => input.now }, {
+      kind: 'member_joined',
+      what: 'joined the Household',
+      changes: [],
+      subjects: [],
+      undoable: false,
+      by: { household: Number(row.household_id), member },
+    });
     return { signIn: startSignIn(db, member, input.now), household: String(row.household) };
   });
 }

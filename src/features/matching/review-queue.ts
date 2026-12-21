@@ -11,7 +11,7 @@ import { listItems } from '../list/running-list.ts';
 import { listingIdsTickedOnOpenTrip } from '../trips/open-trip.ts';
 import { listPurchases } from '../trips/purchases.ts';
 import type { MatchDifference } from './matcher.ts';
-import { recordPairs } from './household-pairs.ts';
+import { recordDecision, recordPairs } from './household-pairs.ts';
 
 export interface PendingMatch {
   id: number;
@@ -156,7 +156,7 @@ export function linkListings(db: Database, household: number, listingId: number,
       const moving = effectiveListings(db, household, other.id);
       const clash = moving.find((m) => kept.some((k) => k.store.code === m.store.code));
       if (clash) throw new CannotLinkError(`Both already have a Listing at ${clash.store.name}`);
-      recordPairs(db, household, 'same', kept, moving);
+      recordDecision(db, now, `linked ${listing.name} with ${moving.map((m) => m.name).join(', ')}`, recordPairs(db, household, 'same', kept, moving), 'linked');
     }
     const listings = effectiveListings(db, household, listing.id);
     return { productId: effectiveProductId(db, household, listing.id) as number, listings };
@@ -184,7 +184,7 @@ export function confirmMatch(db: Database, household: number, matchId: number, n
     const taken = candidate.some((l) => l.store.code === listing.store.code);
     if (taken) throw new MatchNotPendingError(`That Product already has a Listing at ${listing.store.name}`);
 
-    recordPairs(db, household, 'same', [listing], candidate);
+    recordDecision(db, now, `confirmed that ${listing.name} is the same as ${candidate[0]?.name ?? 'the candidate'}`, recordPairs(db, household, 'same', [listing], candidate), 'confirmed');
     return decide(match, 'confirmed', now);
   });
 }
@@ -193,7 +193,9 @@ export function confirmMatch(db: Database, household: number, matchId: number, n
 export function rejectMatch(db: Database, household: number, matchId: number, now: Date): DecidedMatch {
   return transaction(db, () => {
     const match = pendingMatch(db, household, matchId);
-    recordPairs(db, household, 'not_same', [findListingById(db, match.listing_id) as Listing], candidateListings(db, household, match.product_id));
+    const listing = findListingById(db, match.listing_id) as Listing;
+    const candidate = candidateListings(db, household, match.product_id);
+    recordDecision(db, now, `rejected that ${listing.name} is the same as ${candidate[0]?.name ?? 'the candidate'}`, recordPairs(db, household, 'not_same', [listing], candidate), 'rejected');
     return decide(match, 'rejected', now);
   });
 }

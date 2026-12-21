@@ -8,6 +8,7 @@ import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import type { Connector } from '../../price-sources/price-source.ts';
 import { byStoreOrder, isStoreCode, STORE_CODES, type StoreCode, type StoreRef } from '../../stores.ts';
+import { recordActivity } from '../activity/activity.ts';
 import { allStores } from '../catalogue/listings.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { blockedStores, clearLastingBlock, healthCheckDue, type LastingBlock, lastingBlocks, restoreLastingBlock } from '../connector-status/store-blocks.ts';
@@ -131,7 +132,7 @@ export function updateStores(
   db: Database,
   household: number,
   changes: { allowed?: unknown; used?: unknown },
-  { now, firstStart = false }: { now: Date; firstStart?: boolean },
+  { now, firstStart = false, record = false }: { now: Date; firstStart?: boolean; record?: boolean },
 ): StoreChoice[] {
   if (changes.allowed === undefined && changes.used === undefined) throw new InvalidStoresError('Nothing to change');
   const allowed = changes.allowed === undefined ? allowedStores(db) : storeList(changes.allowed, 'allowed');
@@ -139,6 +140,7 @@ export function updateStores(
   if (used?.some((store) => !allowed.includes(store))) throw new InvalidStoresError('used may only name allowed Stores');
   if (used?.length === 0 && !firstStart) throw new InvalidStoresError('A Household keeps at least one Store');
   const askedBefore = askedStores(db);
+  const chosenBefore = chosenStores(db, household);
   // Part of the caller's transaction when there is one (the first start makes a Household and its Stores together).
   (db.isTransaction ? (fn: () => void) => fn() : (fn: () => void) => transaction(db, fn))(() => {
     if (changes.allowed !== undefined) {
@@ -155,6 +157,21 @@ export function updateStores(
       db.prepare('DELETE FROM household_stores WHERE household_id = ?').run(household);
       for (const store of notAllowed) db.prepare('INSERT INTO household_stores (household_id, store) VALUES (?, ?)').run(household, store);
       for (const store of used) db.prepare('INSERT OR IGNORE INTO household_stores (household_id, store) VALUES (?, ?)').run(household, store);
+    }
+    // The Household's own choice is an Activity entry (ADR-0016); the Owner's allowing is the Installation activity.
+    if (record && used) {
+      const chosenAfter = chosenStores(db, household);
+      const same = chosenBefore.length === chosenAfter.length && chosenBefore.every((store) => chosenAfter.includes(store));
+      if (!same) {
+        const names = new Map(allStores(db).map((store) => [store.code, store.name]));
+        const told = (list: StoreCode[]) => (list.length ? list.map((code) => names.get(code) ?? code).join(', ') : 'none');
+        recordActivity(db, { now: () => now }, {
+          kind: 'stores_changed',
+          what: `changed the Stores we use to ${told(chosenAfter.sort((a, b) => STORE_CODES.indexOf(a) - STORE_CODES.indexOf(b)))}`,
+          changes: [{ type: 'stores', before: chosenBefore, after: chosenAfter }],
+          subjects: ['stores'],
+        });
+      }
     }
     // A Store asked again whose last successful refresh is old is refreshed once on the coming night (ADR-0014).
     for (const store of askedStores(db)) {
@@ -188,7 +205,7 @@ export async function updateStoresAndCheck(
 ): Promise<{ stores: StoreChoice[]; refused: RefusedStore[] }> {
   const { db, clock } = deps;
   const lasting = lastingBlocks(db);
-  let stores = updateStores(db, household, changes, { now: clock.now() });
+  let stores = updateStores(db, household, changes, { now: clock.now(), record: true });
   const refused: RefusedStore[] = [];
   const againAllowed = lasting.filter((block: LastingBlock) => allowedStores(db).includes(block.store));
   for (const block of againAllowed) {
