@@ -8,6 +8,7 @@ import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
 import type { StoreRef } from '../../stores.ts';
+import { allStores } from '../catalogue/listings.ts';
 import { usualPriceCents } from '../catalogue/price-history.ts';
 import { brokenConnectors } from '../connector-status/connector-status.ts';
 import { rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
@@ -26,6 +27,7 @@ import {
   putOnTrip,
   recordAcceptedSuggestion,
   replanTrip,
+  toEngineItem,
   type SuggestionView,
   toOptionView,
   toSuggestionView,
@@ -80,6 +82,21 @@ export function listComparisons(db: Database, household: number, now: Date): Map
     });
   }
   return comparisons;
+}
+
+/**
+ * The Items on the List that only a Store the Household does not use sells (ADR-0014), by Item id,
+ * with that Store. They stay on the List, Picked, and Validation adds them to the Trip as not matched.
+ */
+export function itemsOnlyAtUnusedStore(db: Database, household: number): Map<number, StoreRef> {
+  const names = new Map(allStores(db).map((store) => [store.code, store]));
+  const only = new Map<number, StoreRef>();
+  for (const item of listItems(db, household)) {
+    const { productListings, fallbackListings, soldAtUnusedStores } = toEngineItem(db, item, item.quantity);
+    const store = soldAtUnusedStores?.[0] && names.get(soldAtUnusedStores[0]);
+    if (productListings.length === 0 && fallbackListings.length === 0 && store) only.set(item.id, store);
+  }
+  return only;
 }
 
 /** The Suggestion is not (or no longer) made for the Item on the List: its Offer ended, or the prices moved. */

@@ -137,16 +137,19 @@ export function listingRefsOfStore(db: Database, store: StoreCode): ListingRef[]
  */
 export const AT_A_STORE = `l.store IN (${STORE_CODES.map((code) => `'${code}'`).join(', ')})`;
 
+/** The same for these Stores only: the ones a Household uses (ADR-0014). */
+const atStores = (stores: readonly StoreCode[]) => `l.store IN (${stores.filter(isStoreCode).map((code) => `'${code}'`).join(', ')})`;
+
 export const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
   l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at, l.refreshed_at`;
 
 /** Listings whose search text contains every one of the given fragments. */
-export function findListingsContainingAll(db: Database, fragments: readonly string[]): ListingRow[] {
+export function findListingsContainingAll(db: Database, fragments: readonly string[], stores: readonly StoreCode[] = STORE_CODES): ListingRow[] {
   const where = fragments.map(() => "l.search_text LIKE ? ESCAPE '\\'").join(' AND ') || '1 = 1';
   return db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN stores s ON s.code = l.store
-       WHERE ${where} AND ${AT_A_STORE} AND l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%'`,
+       WHERE ${where} AND ${atStores(stores)} AND l.store_listing_id NOT LIKE '${RETIRED_ID_PREFIX}%'`,
     )
     .all(...fragments.map((f) => `%${escapeLike(f)}%`)) as unknown as ListingRow[];
 }
