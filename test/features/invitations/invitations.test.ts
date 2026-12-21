@@ -167,6 +167,17 @@ describe("the Household's Members", () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM households').get()).toEqual(households);
   });
 
+  it('only an Owner may remove an Owner: a plain Member gets 403 and the Owner stays', async () => {
+    const { db, inside } = household();
+    const second = createMember(db, { household: 1, name: 'Second Owner', passwordHash: 'x', owner: true, now: new Date() });
+    createMember(db, { household: 1, name: 'Anna', passwordHash: 'x', owner: false, now: new Date() });
+    const anna = createTestApp({ db, memberName: 'Anna' });
+
+    expect((await anna.delete(`/api/members/${second}`)).status).toBe(403);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM members WHERE id = ?').get(second)).toEqual({ n: 1 });
+    expect((await inside.delete(`/api/members/${second}`)).status).toBe(200); // an Owner may
+  });
+
   it("a plain Member cannot remove another Household's Member, and nobody the last Owner", async () => {
     const { db, inside } = household();
     db.exec("INSERT INTO households (id, name) VALUES (2, 'The neighbours')");
