@@ -1,8 +1,11 @@
 import { Hono, type Context } from 'hono';
+import { currentHousehold } from '../households/households.ts';
+import type { SignInVariables } from './auth.ts';
 import type { AppDeps } from '../../deps.ts';
 import { InvalidStoresError } from '../stores/chosen-stores.ts';
 import { INSTALLER_TEXT, INSTALLER_TEXT_LINK } from './installer-text.ts';
-import { NameTakenError } from './members.ts';
+import { createInvitation, InvalidInvitationError, invitationPage, joinWithInvitation } from './invitations.ts';
+import { CannotRemoveError, householdMembers, NameTakenError, removeMember } from './members.ts';
 import { hashPassword, isAllowedPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.ts';
 import { GuessingLimits } from './guessing.ts';
 import { codeMatches } from './setup-code.ts';
@@ -15,8 +18,8 @@ const NAME_MAX = 100;
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' && value.trim() !== '' && value.trim().length <= max ? value.trim() : undefined;
 
-export function memberRoutes(deps: AppDeps): Hono {
-  const routes = new Hono();
+export function memberRoutes(deps: AppDeps): Hono<SignInVariables> {
+  const routes = new Hono<SignInVariables>();
   const guessing = new GuessingLimits();
   const slowDown = (c: Context) => c.json({ error: 'Too many tries. Wait a minute and try again' }, 429);
 
@@ -83,6 +86,54 @@ export function memberRoutes(deps: AppDeps): Hono {
     guessing.succeeded(name);
     setSessionCookie(c, startSignIn(deps.db, member.id, deps.clock.now()));
     return c.json({ name: member.name, household: member.household });
+  });
+
+  /** Makes an Invitation to the signed-in Member's own Household -> { token, expiresAt }. */
+  routes.post('/invitations', (c) => c.json(createInvitation(deps.db, c.get('member'), deps.clock.now()), 201));
+
+  /** What the join page shows; 404 for an Invitation that is unknown, used or expired. */
+  routes.get('/invitations/:token', (c) => {
+    const page = invitationPage(deps.db, c.req.param('token'), deps.clock.now());
+    return page ? c.json(page) : c.json({ error: 'Not found' }, 404);
+  });
+
+  /** { name, password }: joins the Household as a new Member and signs them in. 404 for a bad Invitation, 400 for the rest. */
+  routes.post('/invitations/:token', async (c) => {
+    const token = c.req.param('token');
+    if (!invitationPage(deps.db, token, deps.clock.now())) return c.json({ error: 'Not found' }, 404);
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const input = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    const name = text(input.name, NAME_MAX);
+    if (!name) return c.json({ error: 'Enter your name' }, 400);
+    if (!isAllowedPassword(input.password)) {
+      return c.json({ error: `A password has ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters` }, 400);
+    }
+    const passwordHash = await hashPassword(input.password);
+    try {
+      const joined = joinWithInvitation(deps.db, token, { name, passwordHash, now: deps.clock.now() });
+      setSessionCookie(c, joined.signIn);
+      return c.json({ name, household: joined.household }, 201);
+    } catch (error) {
+      if (error instanceof InvalidInvitationError) return c.json({ error: 'Not found' }, 404);
+      if (error instanceof NameTakenError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
+  });
+
+  /** The Members of the signed-in Member's Household -> { members: [{ id, name, owner, you }] }. */
+  routes.get('/members', (c) => {
+    const me = c.get('member');
+    return c.json({ members: householdMembers(deps.db, currentHousehold()).map((member) => ({ ...member, you: member.id === me })) });
+  });
+
+  /** Removes a Member of the same Household: their sign-ins end at once. 404 for anyone else, 400 for the last Owner. */
+  routes.delete('/members/:id', (c) => {
+    try {
+      return removeMember(deps.db, currentHousehold(), Number(c.req.param('id'))) ? c.json({ removed: true }) : c.json({ error: 'Not found' }, 404);
+    } catch (error) {
+      if (error instanceof CannotRemoveError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
   });
 
   /**
