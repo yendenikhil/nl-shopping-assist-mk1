@@ -11,7 +11,7 @@ import { byStoreOrder, isStoreCode, STORE_CODES, type StoreCode, type StoreRef }
 import { allStores } from '../catalogue/listings.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { blockedStores, clearLastingBlock, healthCheckDue, type LastingBlock, lastingBlocks, restoreLastingBlock } from '../connector-status/store-blocks.ts';
-import { fillState, type FillState, lastSuccessfulRefresh } from '../catalogue/refresh-log.ts';
+import { fillState, type FillState, lastSuccessfulRefresh, recordFirstAsked } from '../catalogue/refresh-log.ts';
 
 export class InvalidStoresError extends Error {}
 
@@ -159,6 +159,7 @@ export function updateStores(
     // A Store asked again whose last successful refresh is old is refreshed once on the coming night (ADR-0014).
     for (const store of askedStores(db)) {
       if (askedBefore.includes(store)) continue;
+      recordFirstAsked(db, store, now);
       const last = lastSuccessfulRefresh(db, store);
       if (last && now.getTime() - Date.parse(last.at) > CATCH_UP_AFTER_MS) {
         db.prepare('INSERT OR REPLACE INTO store_catch_ups (store, since) VALUES (?, ?)').run(store, now.toISOString());

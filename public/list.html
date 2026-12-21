@@ -23,6 +23,13 @@
     </header>
 
     <main>
+      <section id="getting-started" class="getting-started" aria-labelledby="getting-started-title" hidden>
+        <h2 id="getting-started-title" class="section-title">Getting started</h2>
+        <p id="gs-welcome" class="status" hidden></p>
+        <ul id="gs-stores" class="results"></ul>
+        <ul id="gs-checklist" class="results"></ul>
+        <button id="gs-hide" type="button" class="link">Hide this card (it is also under More)</button>
+      </section>
       <form id="add-form" role="search" class="search-bar">
         <input
           id="add-input"
@@ -60,6 +67,7 @@
     </main>
 
     <script type="module" src="/list.js"></script>
+    <script type="module" src="/getting-started.js"></script>
     <script type="module" src="/banner.js"></script>
   </body>
 </html>

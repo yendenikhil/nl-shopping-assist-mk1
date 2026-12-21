@@ -5,6 +5,7 @@ import type { AppDeps } from './deps.ts';
 import { aboutRoutes } from './features/about/routes.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { connectorStatusRoutes } from './features/connector-status/routes.ts';
+import { gettingStartedRoutes } from './features/getting-started/routes.ts';
 import { healthRoutes } from './features/health/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
 import { checkOrigin, requireSignIn } from './features/members/auth.ts';
@@ -46,6 +47,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/api', offerRoutes(deps));
   app.route('/api', watchRoutes(deps));
   app.route('/api', connectorStatusRoutes(deps));
+  app.route('/api', gettingStartedRoutes(deps));
 
   app.onError((error, c) => {
     // A refusal by a middleware (the origin check's 403) is the answer it chose.
