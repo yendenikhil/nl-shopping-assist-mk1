@@ -6,11 +6,13 @@
  *   npm run fetch:offers
  */
 import { productionDeps } from '../config.ts';
+import { recordByHand } from '../features/activity/installation-activity.ts';
 import { fetchOffersDaily } from '../features/offers/offer-fetch.ts';
 
 const deps = productionDeps();
 
 try {
+  recordByHand(deps, 'offers_fetched', 'started an Offer fetch by hand');
   const { connectors, households } = await fetchOffersDaily(deps, { retry: process.argv.includes('--retry') });
   for (const result of connectors) {
     if (result.ok) console.log(`${result.store}: ${result.listings} Listings, ${result.offers} Offers`);

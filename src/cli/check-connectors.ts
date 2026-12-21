@@ -4,11 +4,13 @@
  *   npm run check:connectors
  */
 import { productionDeps } from '../config.ts';
+import { recordByHand } from '../features/activity/installation-activity.ts';
 import { checkConnectorHealth } from '../features/connector-status/health-check.ts';
 
 const deps = productionDeps();
 
 try {
+  recordByHand(deps, 'health_checked', 'started a health check by hand');
   const results = await checkConnectorHealth(deps);
   for (const result of results) {
     if (result.ok) console.log(`${result.store}: ok`);

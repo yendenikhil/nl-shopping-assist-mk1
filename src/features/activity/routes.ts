@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold, currentMember } from '../households/households.ts';
+import { isOwner } from '../members/members.ts';
+import { installationActivity } from './installation-activity.ts';
 import { UnknownEntryError, NotUndoableError, undoEntry } from '../list/undo.ts';
 import { activityOf, findEntry, latestEntryId, type StoredEntry } from './activity.ts';
 import { ConflictError } from './conflict.ts';
@@ -21,6 +23,17 @@ export function activityRoutes(deps: AppDeps): Hono {
     const after = c.req.query('after') === undefined ? undefined : Number(c.req.query('after'));
     const entries = activityOf(deps.db, currentHousehold(), currentMember(), { limit, before, after });
     return c.json({ entries: entries.map(view), latest: latestEntryId(deps.db, currentHousehold()) });
+  });
+
+  /**
+   * The Installation activity (ADR-0016), for Owners only: what Owners did to the Installation and what was started by hand.
+   * GET /api/installation-activity?limit=&before= -> { entries: [{ id, at, text }] } newest first. Nothing in it can be undone.
+   */
+  routes.get('/installation-activity', (c) => {
+    if (!isOwner(deps.db, currentMember())) return c.json({ error: 'Only an Owner can do that' }, 403);
+    const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 100) || 100, 1), 500);
+    const before = c.req.query('before') === undefined ? undefined : Number(c.req.query('before'));
+    return c.json({ entries: installationActivity(deps.db, { limit, before }) });
   });
 
   routes.get('/activity/:id', (c) => {

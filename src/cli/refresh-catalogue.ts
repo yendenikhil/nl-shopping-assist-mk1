@@ -9,6 +9,7 @@
  *   npm run refresh:catalogue -- never-refreshed
  */
 import { productionDeps } from '../config.ts';
+import { recordByHand } from '../features/activity/installation-activity.ts';
 import {
   CatalogueRefreshError,
   type FirstRefreshResult,
@@ -33,6 +34,8 @@ function report(result: FirstRefreshResult): void {
 
 try {
   if (!store) throw new Error('Name the Store to refresh, or all, or never-refreshed: npm run refresh:catalogue -- all');
+  // never-refreshed is the update scripts' own run, not an Owner's.
+  if (store !== 'never-refreshed') recordByHand(deps, 'catalogue_refreshed', `started a Catalogue refresh of ${store === 'all' ? 'every Store' : store} by hand`);
   if (store === 'all') (await refreshAllCatalogues(deps, refreshByHand)).forEach(report);
   else if (store === 'never-refreshed') await refreshNeverRefreshed(deps, report);
   else report(await refreshByHand(deps, store));

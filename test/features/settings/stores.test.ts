@@ -87,7 +87,7 @@ describe('Which Stores the weekly refresh fills', () => {
     const api = createTestApp({ connectors: [connector], stores: none, now: '2026-12-09T14:30:00Z' });
     expect(refreshable(api)).toEqual([]);
     await api.patch('/api/settings/stores', { allowed: ['ah'], used: ['ah'] });
-    const timetable = { refreshWeekday: 5, refreshAt: '02:00', healthCheckAt: '05:00', offersAt: '06:00' } as Timetable;
+    const timetable = { refreshWeekday: 5, refreshAt: '02:00', healthCheckAt: '05:00', offersAt: '06:00', updateCheckAt: '07:30' } as Timetable;
     expect(refreshesDue(refreshableStores(api.deps), {}, api.clock.now(), timetable)).toEqual(['ah']);
   });
 });

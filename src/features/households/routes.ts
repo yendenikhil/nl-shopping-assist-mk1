@@ -31,7 +31,7 @@ export function householdRoutes(deps: AppDeps): Hono<SignInVariables> {
   /** Deletes a Household with its data and its Members' sign-ins. 404 for an unknown one, 400 when it holds the last Owner. */
   routes.delete('/households/:id', (c) => {
     try {
-      return deleteHousehold(deps.db, Number(c.req.param('id'))) ? c.json({ deleted: true }) : c.json({ error: 'Not found' }, 404);
+      return deleteHousehold(deps.db, deps.clock, Number(c.req.param('id'))) ? c.json({ deleted: true }) : c.json({ error: 'Not found' }, 404);
     } catch (error) {
       if (error instanceof LastOwnerError) return c.json({ error: error.message }, 400);
       throw error;

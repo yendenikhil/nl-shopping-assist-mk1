@@ -189,7 +189,7 @@ export function memberRoutes(deps: AppDeps): Hono<SignInVariables> {
     const owner = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).owner : undefined;
     if (typeof owner !== 'boolean') return c.json({ error: 'owner must be true or false' }, 400);
     try {
-      return setOwner(deps.db, Number(c.req.param('id')), owner) ? c.json({ owner }) : c.json({ error: 'No such Member' }, 404);
+      return setOwner(deps.db, deps.clock, Number(c.req.param('id')), owner) ? c.json({ owner }) : c.json({ error: 'No such Member' }, 404);
     } catch (error) {
       if (error instanceof CannotRemoveError) return c.json({ error: error.message }, 400);
       throw error;

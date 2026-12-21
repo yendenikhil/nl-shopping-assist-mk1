@@ -27,6 +27,12 @@ export const dailyJobs = (timetable: Timetable): readonly DailyJob[] => [
   { name: 'offers', at: timetable.offersAt, script: 'src/cli/fetch-offers.ts', retryArgs: ['--retry'] },
 ];
 
+/**
+ * The update check (#140): once a day at the timetable's time, not retried (a failure is only logged,
+ * and the last answer kept). The scheduler adds it only once setup is done, and also runs it at start.
+ */
+export const updateCheckJob = (timetable: Timetable): DailyJob => ({ name: 'update-check', at: timetable.updateCheckAt, script: 'src/cli/check-updates.ts', noRetry: true });
+
 export const RETRY_AFTER_MS = 20 * 60 * 1000;
 /** The first run and 3 retries. */
 export const MAX_TRIES = 4;

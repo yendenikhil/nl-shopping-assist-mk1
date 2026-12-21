@@ -25,6 +25,13 @@ describe('Timetable', () => {
     }
   });
 
+  it('puts the update check between 06:00 and 09:00 too (#140)', () => {
+    for (let seed = 1; seed <= 500; seed++) {
+      const { updateCheckAt } = drawTimetable(seeded(seed));
+      expect(updateCheckAt >= '06:00' && updateCheckAt < '09:00').toBe(true);
+    }
+  });
+
   it('starts the weekly refresh on one night of the week between 00:00 and 05:00', () => {
     const weekdays = new Set<number>();
     for (let seed = 1; seed <= 500; seed++) {
@@ -54,6 +61,19 @@ describe('Timetable', () => {
       const first = loadTimetable(path, seeded(1));
 
       expect(loadTimetable(path, seeded(2))).toEqual(first);
+    });
+
+    it('keeps the times of an installation from before the update check, and draws only that one', () => {
+      const path = file();
+      const first = loadTimetable(path, seeded(1));
+      const { updateCheckAt: _, ...before } = first;
+      writeFileSync(path, JSON.stringify(before));
+
+      const after = loadTimetable(path, seeded(2));
+
+      expect(after).toEqual({ ...first, updateCheckAt: after.updateCheckAt });
+      expect(after.updateCheckAt >= '06:00' && after.updateCheckAt < '09:00').toBe(true);
+      expect(loadTimetable(path, seeded(3))).toEqual(after);
     });
 
     it('draws again when the kept times are unreadable', () => {
