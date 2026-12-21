@@ -37,6 +37,8 @@ export interface TestAppOptions {
   connectors?: Connector[];
   /** The Household of the Member this app is signed in as (default: Household 1). Two apps over one `db` are two Households. */
   householdId?: number;
+  /** The name of the Member this app is signed in as (default: "Member of Household <id>"). Two apps with two names over one `db` are two Members of one Household. */
+  memberName?: string;
   /** Whether the app starts signed in as a Member of that Household (default: yes, unless `setupCode` is given: a fresh install has no Member). */
   signedIn?: boolean;
   /** Start time of the injected clock (ISO 8601). */
@@ -77,9 +79,9 @@ export function createTestApp(options: TestAppOptions = {}) {
   let cookie: string | undefined;
   if (options.signedIn ?? options.setupCode === undefined) {
     const household = options.householdId ?? 1;
-    const name = `Member of Household ${household}`;
+    const name = options.memberName ?? `Member of Household ${household}`;
     const existing = db.prepare('SELECT id FROM members WHERE name = ?').get(name);
-    const member = existing ? Number(existing.id) : createMember(db, { household, name, passwordHash: 'not a password', owner: household === 1, now: clock.now() });
+    const member = existing ? Number(existing.id) : createMember(db, { household, name, passwordHash: 'not a password', owner: household === 1 && !options.memberName, now: clock.now() });
     cookie = `nlsa_session=${startSignIn(db, member, clock.now())}`;
   }
   const app = {

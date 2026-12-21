@@ -1,5 +1,4 @@
-import { Hono } from 'hono';
-import { transaction } from '../../db/database.ts';
+import { type Context, Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
 import { storesInUse } from '../stores/chosen-stores.ts';
@@ -8,7 +7,8 @@ import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '
 import { checkListPrices, itemsOnlyAtUnusedStore, listComparisons, rejectListSuggestion, SuggestionNoLongerHoldsError, takeSuggestion } from '../trips/list-side.ts';
 import { autocomplete, type Candidate, sameItemCandidates } from './autocomplete.ts';
 import { jumboSearch } from './jumbo-search.ts';
-import { resetRejectedSuggestions } from './rejected-suggestions.ts';
+import { rejectedSuggestions, resetRejectedSuggestions } from './rejected-suggestions.ts';
+import { type Change, type Intent, recordingListChange } from './list-changes.ts';
 import {
   addItem,
   InvalidItemError,
@@ -17,6 +17,7 @@ import {
   findItemOnList,
   listItems,
   MAX_QUANTITY,
+  chosenListing,
   type ProductRef,
   removeItem,
   requireItemOf,
@@ -36,6 +37,35 @@ export function listRoutes(deps: AppDeps): Hono {
     const id = itemId(param);
     requireItemOf(deps.db, currentHousehold(), id);
     return id;
+  };
+
+  /**
+   * Makes a List change and writes its Activity entry in the same transaction (ADR-0016). The entry's id
+   * goes in the `X-Activity-Entry` header, for the undo bar; a change that changes nothing has none.
+   */
+  const recorded = <T>(c: Context, intent: Intent, work: () => T, extra?: () => Change[]): T => {
+    const { result, entry } = recordingListChange(deps.db, deps.clock, intent, work, extra);
+    if (entry !== undefined) c.header('X-Activity-Entry', String(entry));
+    return result;
+  };
+
+  /** A change of the Suggestions rejected for an Item, as an Activity entry keeps it: `work` runs, and the change is what differs. */
+  const rejecting = <T>(c: Context, id: number, work: () => T): T => {
+    const rejections = () => [...rejectedSuggestions(deps.db, id)].sort();
+    let before: string[] = [];
+    return recorded(
+      c,
+      'edit',
+      () => {
+        before = rejections();
+        return work();
+      },
+      () => {
+        const after = rejections();
+        const name = chosenListing(findItemOnList(deps.db, id)).name;
+        return after.join() === before.join() ? [] : [{ type: 'rejections', itemId: id, name, before, after }];
+      },
+    );
   };
 
   /**
@@ -78,7 +108,8 @@ export function listRoutes(deps: AppDeps): Hono {
       const body = await jsonBody(c.req.raw);
       if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
       const quantity = body.quantity === undefined ? 1 : parseQuantity(body.quantity);
-      const item = addItem(deps.db, currentHousehold(), deps.clock, body.listingId as number, quantity, parseKind(body.kind));
+      const kind = parseKind(body.kind);
+      const item = recorded(c, 'add', () => addItem(deps.db, currentHousehold(), deps.clock, body.listingId as number, quantity, kind));
       // Added again while on the open Trip: the Trip takes the new quantity, as for a PATCH.
       if (item.onTrip) await syncQuantityToOpenTrip(deps, item.id);
       return c.json(findItemOnList(deps.db, item.id), 201);
@@ -104,7 +135,7 @@ export function listRoutes(deps: AppDeps): Hono {
       if (hasPicked && typeof body.picked !== 'boolean') throw new BadRequestError('picked must be true or false');
       const quantity = hasQuantity ? parseQuantity(body.quantity) : undefined;
       const fallbackListingId = hasFallback ? parseFallbackListingId(body.fallbackListingId) : undefined;
-      transaction(deps.db, () => {
+      recorded(c, 'edit', () => {
         if (fallbackListingId !== undefined) setFallback(deps.db, id, fallbackListingId);
         if (quantity !== undefined) setQuantity(deps.db, id, quantity);
         if (hasPicked) setPicked(deps.db, id, body.picked as boolean);
@@ -122,7 +153,7 @@ export function listRoutes(deps: AppDeps): Hono {
     try {
       const body = await jsonBody(c.req.raw);
       if (typeof body.picked !== 'boolean') throw new BadRequestError('picked must be true or false');
-      setAllPicked(deps.db, currentHousehold(), body.picked);
+      recorded(c, 'pick-all', () => setAllPicked(deps.db, currentHousehold(), body.picked as boolean));
       return c.json({ items: listItems(deps.db, currentHousehold()) });
     } catch (error) {
       return errorResponse(error);
@@ -134,7 +165,8 @@ export function listRoutes(deps: AppDeps): Hono {
     try {
       const body = await jsonBody(c.req.raw);
       if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
-      return c.json(swapProduct(deps.db, deps.clock, ownItemId(c.req.param('id')), body.listingId as number));
+      const id = ownItemId(c.req.param('id'));
+      return c.json(recorded(c, 'swap', () => swapProduct(deps.db, deps.clock, id, body.listingId as number)));
     } catch (error) {
       return errorResponse(error);
     }
@@ -147,7 +179,7 @@ export function listRoutes(deps: AppDeps): Hono {
    */
   routes.post('/list/items/:id/suggestions/:suggestionId/take', async (c) => {
     try {
-      const taken = await takeSuggestion(deps, ownItemId(c.req.param('id')), c.req.param('suggestionId'));
+      const taken = await takeSuggestion(deps, ownItemId(c.req.param('id')), c.req.param('suggestionId'), (entry) => c.header('X-Activity-Entry', String(entry)));
       return c.json(taken, taken.startedTrip ? 201 : 200);
     } catch (error) {
       return errorResponse(error);
@@ -164,7 +196,7 @@ export function listRoutes(deps: AppDeps): Hono {
   routes.post('/list/items/:id/suggestions/:suggestionId/reject', (c) => {
     try {
       const id = ownItemId(c.req.param('id'));
-      rejectListSuggestion(deps.db, currentHousehold(), deps.clock, id, c.req.param('suggestionId'));
+      rejecting(c, id, () => rejectListSuggestion(deps.db, currentHousehold(), deps.clock, id, c.req.param('suggestionId')));
       return c.json(listView(deps).find((item) => item.id === id));
     } catch (error) {
       return errorResponse(error);
@@ -176,7 +208,7 @@ export function listRoutes(deps: AppDeps): Hono {
     try {
       const id = ownItemId(c.req.param('id'));
       return c.json(
-        transaction(deps.db, () => {
+        rejecting(c, id, () => {
           findItemOnList(deps.db, id);
           resetRejectedSuggestions(deps.db, id);
           return findItemOnList(deps.db, id);
@@ -195,7 +227,7 @@ export function listRoutes(deps: AppDeps): Hono {
 
   /** Clear all: removes every Item; the unticked ones also leave the open Trip, the ticked ones stay on it. */
   routes.delete('/list', (c) => {
-    const result = transaction(deps.db, () => {
+    const result = recorded(c, 'clear', () => {
       const ids = listItems(deps.db, currentHousehold()).map((item) => item.id);
       const takenOffTrip = countLeavingOpenTrip(deps.db, currentHousehold(), ids);
       for (const id of ids) {
@@ -211,7 +243,7 @@ export function listRoutes(deps: AppDeps): Hono {
   routes.delete('/list/items/:id', (c) => {
     try {
       const id = ownItemId(c.req.param('id'));
-      transaction(deps.db, () => {
+      recorded(c, 'remove', () => {
         removeItem(deps.db, deps.clock, id);
         dropFromOpenTrip(deps.db, currentHousehold(), id);
       });

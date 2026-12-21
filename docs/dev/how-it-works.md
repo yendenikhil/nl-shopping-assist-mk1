@@ -19,7 +19,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 
 ```
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, more.html (phone: Review, Linked, Settings), styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
+public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, activity.html, more.html (phone: Review, Linked, Settings, Activity), styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -424,6 +424,10 @@ A price is stale more than 14 days (`STALE_AFTER_DAYS`, `src/features/catalogue/
 **What a price's date really is (investigated for #33).** It says when we last looked, not when the Store last changed the price: the Stores give no such date.
 
 **Retired Listings.** Hand-entered prices were removed (#73, migration `202612191940_remove-hand-entered-prices.sql`). A Listing that only carried one is deleted, unless a Trip or an Item refers to it: then it stays as a retired Listing (`store_listing_id` `retired:<id>`, `RETIRED_ID_PREFIX` in `listings.ts`) with no price, never sold, matched or searched. An Item moves to a real Listing of the same Product when there is one.
+
+### Activity
+
+Code: `src/features/activity/` (the table, `GET /api/activity`, `POST /api/activity/:id/undo`) and, for the List, `src/features/list/list-changes.ts` and `undo.ts` (ADR-0016). Every List route changes the List through `recordingListChange`: it compares the Household's Items before and after inside one transaction and writes one `activity` entry with each Item's state before and after (no change, no entry). Undo applies the `before` of each change if no later entry of the Household shares a subject (`item:<id>`) with it, and writes the reverse as an entry of its own. Another area that writes entries must name its subjects the same way. The id of the entry a change wrote is in the response header `X-Activity-Entry`; `banner.js` shows the undo bar from it (8 s). Taking a Suggestion is undone by taking the Item off the Trip; that undo cannot itself be undone. Undoing a removal does not put the Item back on the Trip.
 
 ### Settings
 

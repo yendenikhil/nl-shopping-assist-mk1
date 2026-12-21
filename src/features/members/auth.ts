@@ -21,6 +21,6 @@ export function requireSignIn(deps: AppDeps): MiddlewareHandler {
     if (isOpen(c.req.path)) return next();
     const signedIn = signedInMember(deps.db, c, deps.clock.now());
     if (!signedIn) return c.json({ error: 'Sign in first' }, 401);
-    return forHousehold(signedIn.household, next);
+    return forHousehold(signedIn.household, next, signedIn.member);
   };
 }
