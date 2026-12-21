@@ -533,7 +533,7 @@ function withSuggestionInputs(db: Database, item: EngineItem, accepted: readonly
   let { productListings } = item;
   for (const id of accepted) {
     const productId = upsizedProductId(id);
-    const upsized = productId === undefined ? [] : listingsOfProduct(db, productId);
+    const upsized = productId === undefined ? [] : listingsOfProduct(db, householdOfItem(db, item.itemId), productId);
     if (upsized.length > 0) productListings = upsized;
   }
   const productId = productListings[0]?.productId ?? null;
@@ -550,8 +550,9 @@ function withSuggestionInputs(db: Database, item: EngineItem, accepted: readonly
  * item is never compared, so only its own Listing counts, at its own Store, and only while sold.
  */
 function toEngineItem(db: Database, item: Item, quantity: number): EngineItem {
+  const household = householdOfItem(db, item.id);
   if (item.kind === 'store_brand') {
-    const ownListing = productListings(db, item.listing.listingId).filter(
+    const ownListing = productListings(db, household, item.listing.listingId).filter(
       (listing) => listing.id === item.listing.listingId && listing.store.code === item.store.code,
     );
     return { itemId: item.id, kind: item.kind, quantity, productListings: ownListing, fallbackListings: [] };
@@ -560,9 +561,13 @@ function toEngineItem(db: Database, item: Item, quantity: number): EngineItem {
     itemId: item.id,
     kind: item.kind,
     quantity,
-    productListings: productListings(db, item.product.listingId),
-    fallbackListings: item.fallback ? productListings(db, item.fallback.listingId) : [],
+    productListings: productListings(db, household, item.product.listingId),
+    fallbackListings: item.fallback ? productListings(db, household, item.fallback.listingId) : [],
   };
+}
+
+function householdOfItem(db: Database, itemId: number): number {
+  return Number((db.prepare('SELECT household_id FROM items WHERE id = ?').get(itemId) as { household_id: number }).household_id);
 }
 
 /** The name the shopper knows the Item by. */

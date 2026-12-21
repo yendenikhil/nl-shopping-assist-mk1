@@ -124,7 +124,8 @@ describe('removing Lidl from a database that used it', () => {
     expect(column('SELECT COUNT(*) FROM matches')).toEqual([0]);
     expect(column('SELECT COUNT(*) FROM pushed_offers')).toEqual([0]);
     expect(column('SELECT id FROM items ORDER BY id')).toEqual([1, 2, 3, 4, 6]);
-    expect(column('SELECT id FROM products ORDER BY id')).toEqual([1, 2, 3, 4, 7, 8]);
+    // 9: the Listing a later migration (#126) put on a Product of its own, as only a hand link held it to its Product.
+    expect(column('SELECT id FROM products ORDER BY id')).toEqual([1, 2, 3, 4, 7, 8, 9]);
   });
 
   it('has no Lidl in search, autocomplete, Offers, Review, Linked, warnings or Settings', async () => {

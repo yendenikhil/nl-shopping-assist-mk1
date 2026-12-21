@@ -7,6 +7,7 @@ import { refreshStatuses } from './refresh-log.ts';
 import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
 import { groupByProduct } from '../matching/products.ts';
+import { currentHousehold } from '../households/households.ts';
 import { pendingMatchesFor } from '../matching/review-queue.ts';
 
 export function catalogueRoutes(deps: AppDeps): Hono {
@@ -28,14 +29,14 @@ export function catalogueRoutes(deps: AppDeps): Hono {
   routes.get('/search', (c) => {
     const query = c.req.query('q') ?? '';
     const results = searchListings(deps.db, query);
-    const products = groupByProduct(deps.db, results);
+    const products = groupByProduct(deps.db, currentHousehold(deps), results);
     const shown = products.flatMap((product) => product.listings.map((listing) => listing.id));
     const offerOf = listingOfferLookup(deps.db, deps.clock.now());
     const withOffer = <T extends Listing>(listing: T) => ({ ...listing, offer: offerOf(listing) });
     return c.json({
       results: results.map(withOffer),
       products: products.map((product) => ({ ...product, listings: product.listings.map(withOffer) })),
-      matches: pendingMatchesFor(deps.db, shown),
+      matches: pendingMatchesFor(deps.db, currentHousehold(deps), shown),
     });
   });
 

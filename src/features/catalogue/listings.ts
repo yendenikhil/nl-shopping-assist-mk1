@@ -135,9 +135,9 @@ export function listingRefsOfStore(db: Database, store: StoreCode): ListingRef[]
  * Keeps a query to the Listings of today's Stores. A Lidl Listing a Trip or an Item still refers to
  * stays in the table: it is read by id only.
  */
-const AT_A_STORE = `l.store IN (${STORE_CODES.map((code) => `'${code}'`).join(', ')})`;
+export const AT_A_STORE = `l.store IN (${STORE_CODES.map((code) => `'${code}'`).join(', ')})`;
 
-const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
+export const LISTING_COLUMNS = `l.id, l.store, s.name AS store_name, l.store_listing_id, l.name, l.price_cents,
   l.size_text, l.url, l.search_text, l.updated_at, l.product_id, l.live_at, l.refreshed_at`;
 
 /** Listings whose search text contains every one of the given fragments. */

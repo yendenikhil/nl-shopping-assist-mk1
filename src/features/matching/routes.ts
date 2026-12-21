@@ -31,7 +31,7 @@ export function matchingRoutes(deps: AppDeps): Hono {
     }
     const asked = c.req.query('scope');
     const scope = asked === 'list' || asked === 'mine' ? asked : 'all';
-    return c.json(reviewQueue(deps.db, limit, offset, scope));
+    return c.json(reviewQueue(deps.db, currentHousehold(deps), limit, offset, scope));
   });
 
   /**
@@ -53,7 +53,7 @@ export function matchingRoutes(deps: AppDeps): Hono {
   });
 
   /** The Linked tab: Products at 2+ Stores that are on the List or bought before. */
-  routes.get('/matches/linked', (c) => c.json({ products: linkedProducts(deps.db) }));
+  routes.get('/matches/linked', (c) => c.json({ products: linkedProducts(deps.db, currentHousehold(deps)) }));
 
   /** "Not the same": { listingId } leaves its Product and is never linked to it again -> { productId, listings }. */
   routes.post('/matches/unlink', async (c) => {
