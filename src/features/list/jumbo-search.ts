@@ -31,7 +31,6 @@ interface Asked {
  */
 export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate[]> {
   const { db, clock, priceSources } = deps;
-  const household = currentHousehold(deps);
   const recent = new Map<string, Asked>();
   let pausedUntil = 0;
 
@@ -64,6 +63,7 @@ export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate
     const connector = priceSources.connectors.find((c) => c.store === 'jumbo');
     const text = query.trim().toLowerCase().replace(/\s+/g, ' ');
     if (!connector || text.length < MIN_QUERY_LENGTH) return [];
+    const household = currentHousehold();
     // What the page already shows: read before Jumbo's answer is stored.
     const shown = autocomplete(db, household, query);
     const ids = await ask(connector, text);

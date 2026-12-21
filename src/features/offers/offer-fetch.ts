@@ -18,7 +18,7 @@ import type { StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { findListingById } from '../catalogue/listings.ts';
 import { otherPackSizeListings, productListings } from '../catalogue/products.ts';
-import { currentHousehold, householdIds } from '../households/households.ts';
+import { householdIds, requestedHousehold } from '../households/households.ts';
 import { householdListingIds } from '../list/running-list.ts';
 import { type PushResult, pushOfferAlert } from '../watches/offer-push.ts';
 import { type WatchedProduct, watchedProductsOnOffer } from '../watches/watches.ts';
@@ -59,7 +59,7 @@ export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult>
     const watchedOnOffer = watchedProductsOnOffer(deps.db, householdId, deps.clock.now());
     households.push({ householdId, watchedOnOffer, push: await pushOfferAlert(deps, householdId, watchedOnOffer) });
   }
-  const current = households.find((household) => household.householdId === currentHousehold(deps))!;
+  const current = households.find((household) => household.householdId === requestedHousehold()) ?? households[0]!;
   return { connectors, folders, watchedOnOffer: current.watchedOnOffer, push: current.push, households };
 }
 

@@ -8,7 +8,7 @@ export function settingsRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /** Every setting's current value (defaults included). */
-  routes.get('/settings', (c) => c.json(getSettings(deps.db, currentHousehold(deps))));
+  routes.get('/settings', (c) => c.json(getSettings(deps.db, currentHousehold())));
 
   /** Change some settings: { moveThresholdCents?, storeCap?, ... }. All or nothing; 400 if invalid. */
   routes.patch('/settings', async (c) => {
@@ -22,7 +22,7 @@ export function settingsRoutes(deps: AppDeps): Hono {
       return c.json({ error: 'Body must be an object of settings' }, 400);
     }
     try {
-      return c.json(updateSettings(deps.db, currentHousehold(deps), body as Record<string, unknown>));
+      return c.json(updateSettings(deps.db, currentHousehold(), body as Record<string, unknown>));
     } catch (error) {
       if (error instanceof InvalidSettingsError) return c.json({ error: error.message }, 400);
       throw error;
@@ -30,14 +30,14 @@ export function settingsRoutes(deps: AppDeps): Hono {
   });
 
   /** The allowed Stores and the Household's "Stores we use" -> { stores: [{ code, name, allowed, used }] }. */
-  routes.get('/settings/stores', (c) => c.json({ stores: storeChoices(deps.db, currentHousehold(deps)) }));
+  routes.get('/settings/stores', (c) => c.json({ stores: storeChoices(deps.db, currentHousehold()) }));
 
   /** Change { allowed?: codes, used?: codes }; the Household may use only allowed Stores. 400 if invalid. */
   routes.patch('/settings/stores', async (c) => {
     const body: unknown = await c.req.json().catch(() => undefined);
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return c.json({ error: 'Body must be an object' }, 400);
     try {
-      return c.json({ stores: updateStores(deps.db, currentHousehold(deps), body) });
+      return c.json({ stores: updateStores(deps.db, currentHousehold(), body) });
     } catch (error) {
       if (error instanceof InvalidStoresError) return c.json({ error: error.message }, 400);
       throw error;

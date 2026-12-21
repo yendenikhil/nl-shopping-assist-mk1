@@ -109,7 +109,7 @@ export interface TakenSuggestionView {
  */
 export async function takeSuggestion(deps: AppDeps, itemId: number, suggestionId: string): Promise<TakenSuggestionView> {
   const { db, clock } = deps;
-  const household = currentHousehold(deps);
+  const household = currentHousehold();
   const item = listItemToCompare(db, household, itemId);
   await checkPrices(deps, listingRefsOf(db, [item]));
   listSuggestion(db, household, itemId, suggestionId, clock.now());
@@ -190,7 +190,7 @@ export interface ListPriceCheckView {
  */
 export async function checkListPrices(deps: AppDeps): Promise<ListPriceCheckView> {
   const { db, clock } = deps;
-  const household = currentHousehold(deps);
+  const household = currentHousehold();
   const items = listItems(db, household);
   const first = items.filter((item) => item.picked || item.onTrip);
   const rest = items.filter((item) => !item.picked && !item.onTrip);

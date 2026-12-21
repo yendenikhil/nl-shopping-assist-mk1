@@ -30,11 +30,10 @@ import {
 
 export function tripRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
-  const household = currentHousehold(deps);
   /** The id in the path, of a Trip of this Household. */
   const ownTripId = (param: string): number => {
     const id = tripId(param);
-    requireTripOf(deps.db, household, id);
+    requireTripOf(deps.db, currentHousehold(), id);
     return id;
   };
 
@@ -44,7 +43,7 @@ export function tripRoutes(deps: AppDeps): Hono {
    */
   routes.post('/trips', async (c) => {
     try {
-      const hadOpenTrip = openTripId(deps.db, household) !== undefined;
+      const hadOpenTrip = openTripId(deps.db, currentHousehold()) !== undefined;
       return c.json(await validateList(deps), hadOpenTrip ? 200 : 201);
     } catch (error) {
       return errorResponse(error);
@@ -67,7 +66,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** The most recent Trip (404 before the first Validation). */
   routes.get('/trips/latest', (c) => {
     try {
-      return c.json(latestTrip(deps.db, household, deps.clock.now()));
+      return c.json(latestTrip(deps.db, currentHousehold(), deps.clock.now()));
     } catch (error) {
       return errorResponse(error);
     }
@@ -199,10 +198,10 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** The purchase record: ticked Items of closed Trips, newest first; `?since=<ISO 8601>` limits it. */
   routes.get('/purchases', (c) => {
     const since = c.req.query('since');
-    if (since === undefined) return c.json({ purchases: listPurchases(deps.db, household) });
+    if (since === undefined) return c.json({ purchases: listPurchases(deps.db, currentHousehold()) });
     const time = Date.parse(since);
     if (Number.isNaN(time)) return c.json({ error: 'since must be an ISO 8601 time' }, 400);
-    return c.json({ purchases: listPurchases(deps.db, household, { since: new Date(time).toISOString() }) });
+    return c.json({ purchases: listPurchases(deps.db, currentHousehold(), { since: new Date(time).toISOString() }) });
   });
 
   return routes;

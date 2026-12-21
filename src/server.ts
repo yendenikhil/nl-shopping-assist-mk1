@@ -18,11 +18,13 @@ app.use('/*', async (c, next) => {
 });
 // Until an Owner exists the app opens on the setup page; once one does, that page is gone.
 const SETUP_FILES = ['/setup.html', '/setup.js', '/styles.css'];
+const LOGIN_FILES = ['/login.html', '/login.js'];
 app.use('/*', async (c, next) => {
   if (c.req.path.startsWith('/api/')) return next();
   const open = !ownerExists(deps.db);
   if (open && !SETUP_FILES.includes(c.req.path)) return c.redirect('/setup.html');
   if (!open && (c.req.path === '/setup.html' || c.req.path === '/setup.js')) return c.redirect('/');
+  if (open && LOGIN_FILES.includes(c.req.path)) return c.redirect('/setup.html');
   return next();
 });
 // The Watches page became the Offers page (#60): old bookmarks keep working.
