@@ -20,6 +20,10 @@ _Avoid_: User, account
 A **Member** who runs the **Installation**: decides which **Stores** are **Allowed**, and which **Households** and **Members** it has.
 _Avoid_: Admin, operator
 
+**Setup code**:
+The one-time code an **Installation** writes to its container log at every start until it has an **Owner**. The setup page asks for it before making the first Owner and their **Household**, so whoever finds a fresh install first cannot take it.
+_Avoid_: Setup password, install key
+
 **Invitation**:
 A link that lets one person become a **Member** of a given **Household**: one that already exists, or a new one an **Owner** has made. It is made by an Owner or by a Member of that Household.
 _Avoid_: Invite code, sign-up link

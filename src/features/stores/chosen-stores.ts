@@ -68,7 +68,8 @@ export function updateStores(db: Database, household: number, changes: { allowed
   const allowed = changes.allowed === undefined ? allowedStores(db) : storeList(changes.allowed, 'allowed');
   const used = changes.used === undefined ? undefined : storeList(changes.used, 'used');
   if (used?.some((store) => !allowed.includes(store))) throw new InvalidStoresError('used may only name allowed Stores');
-  transaction(db, () => {
+  // Part of the caller's transaction when there is one (the first start makes a Household and its Stores together).
+  (db.isTransaction ? (fn: () => void) => fn() : (fn: () => void) => transaction(db, fn))(() => {
     if (changes.allowed !== undefined) {
       db.prepare('DELETE FROM allowed_stores').run();
       for (const store of allowed) db.prepare('INSERT INTO allowed_stores (store) VALUES (?)').run(store);
