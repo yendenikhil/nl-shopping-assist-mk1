@@ -60,7 +60,7 @@ export function listRoutes(deps: AppDeps): Hono {
    */
   routes.get('/list/items/:id/same-item-candidates', (c) => {
     try {
-      return c.json({ candidates: sameItemCandidates(deps.db, ownItemId(c.req.param('id')), c.req.query('q') ?? '') });
+      return c.json({ candidates: sameItemCandidates(deps.db, currentHousehold(deps), ownItemId(c.req.param('id')), c.req.query('q') ?? '') });
     } catch (error) {
       return errorResponse(error);
     }
