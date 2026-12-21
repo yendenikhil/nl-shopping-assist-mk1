@@ -24,7 +24,7 @@ async function withOffer(
   await api.refreshCatalogue();
   const [found] = (await api.get(`/api/search?q=${encodeURIComponent(listing.name)}`)).body.results;
   await api.post('/api/list/items', { listingId: found.id, quantity });
-  await api.post('/api/offers/fetch');
+  await api.fetchOffers();
   return api;
 }
 

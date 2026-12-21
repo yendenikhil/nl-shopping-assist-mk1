@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../src/clock.ts';
 import { type JobRuns, recordRun } from '../../src/scheduler/daily-jobs.ts';
-import { refreshesDue, refreshRunName, runDueRefreshes, type StoreRefreshState } from '../../src/scheduler/weekly-refresh.ts';
+import { refreshesDue as refreshesDueWith, refreshRunName, runDueRefreshes, type StoreRefreshState } from '../../src/scheduler/weekly-refresh.ts';
+import type { Timetable } from '../../src/scheduler/timetable.ts';
 
-// The weekly Catalogue refresh (#76): Friday 03:00 Amsterdam time. Times here are written with
+// The weekly Catalogue refresh (#76): one night of the week, at the installation's own time (#121); here Friday 03:00 Amsterdam time unless a test says otherwise. Times here are written with
 // Amsterdam's offset; 2026-12-11 is a Friday in winter time (UTC+1).
+
+const timetable: Timetable = { healthCheckAt: '07:00', offersAt: '08:30', refreshWeekday: 5, refreshAt: '03:00' };
+const refreshesDue = (stores: readonly StoreRefreshState[], runs: JobRuns, now: Date, own: Timetable = timetable) =>
+  refreshesDueWith(stores, runs, now, own);
 
 /** A Store with Listings, last refreshed at `at` (the Friday before, unless given). */
 const vomar = (overrides: Partial<StoreRefreshState> = {}): StoreRefreshState => ({
@@ -14,13 +19,36 @@ const vomar = (overrides: Partial<StoreRefreshState> = {}): StoreRefreshState =>
   ...overrides,
 });
 
-const due = (state: StoreRefreshState, now: string, runs: JobRuns = {}) => refreshesDue([state], runs, new Date(now)).length === 1;
+const due = (state: StoreRefreshState, now: string, runs: JobRuns = {}, own: Timetable = timetable) =>
+  refreshesDue([state], runs, new Date(now), own).length === 1;
 
 describe('Weekly Catalogue refresh', () => {
   it('starts on Friday at 03:00, Amsterdam time', () => {
     expect(due(vomar(), '2026-12-11T02:59:00+01:00')).toBe(false);
     expect(due(vomar(), '2026-12-11T03:00:00+01:00')).toBe(true);
     expect(due(vomar(), '2026-12-10T03:00:00+01:00')).toBe(false);
+  });
+
+  it('starts on the night and at the time of another installation\'s timetable, and can be retried before 06:00', () => {
+    // Tuesday 00:20: the night starts after midnight, so the week begins a few minutes into Tuesday.
+    const own: Timetable = { ...timetable, refreshWeekday: 2, refreshAt: '00:20' };
+    const lastWeek = vomar({ lastAttempt: { at: '2026-12-01T00:30:00+01:00', kind: null } });
+
+    expect(due(lastWeek, '2026-12-08T00:19:00+01:00', {}, own)).toBe(false);
+    expect(due(lastWeek, '2026-12-08T00:20:00+01:00', {}, own)).toBe(true);
+    expect(due(lastWeek, '2026-12-11T03:00:00+01:00', {}, own)).toBe(false);
+
+    const networkFailed = vomar({ lastAttempt: { at: '2026-12-08T00:25:00+01:00', kind: 'network' } });
+    const runs = recordRun({}, refreshRunName('vomar'), new Date('2026-12-08T00:25:00+01:00'), false);
+    expect(due(networkFailed, '2026-12-08T00:45:00+01:00', runs, own)).toBe(true);
+    expect(due(networkFailed, '2026-12-08T06:05:00+01:00', runs, own)).toBe(false);
+  });
+
+  it('misses a run not begun within an hour of the night\'s start, such as 04:40 for 03:30', () => {
+    const own: Timetable = { ...timetable, refreshAt: '03:30' };
+
+    expect(due(vomar(), '2026-12-11T04:29:00+01:00', {}, own)).toBe(true);
+    expect(due(vomar(), '2026-12-11T04:30:00+01:00', {}, own)).toBe(false);
   });
 
   it.each([

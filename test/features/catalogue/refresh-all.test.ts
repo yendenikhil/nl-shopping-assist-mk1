@@ -29,7 +29,7 @@ describe('Refreshing every Store', () => {
     const api = createTestApp({ connectors: [jumbo, vomar] });
 
     const all = await refreshAllCatalogues(api.deps);
-    const one = await api.post('/api/catalogue/refresh/jumbo');
+    const one = await api.refresh('jumbo');
 
     expect(all).toEqual([
       { store: 'jumbo', skipped: 'No Listings of "jumbo" to re-price yet' },

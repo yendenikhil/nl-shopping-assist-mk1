@@ -5,7 +5,7 @@ import { JUMBO_HEADERS } from '../../src/price-sources/jumbo/jumbo-connector.ts'
 import { StoreBlockedError, StoreNetworkError } from '../../src/price-sources/price-source.ts';
 import { fakeJumbo, jumboRefs, jumboSelling } from '../support/fake-jumbo.ts';
 import { readRecording } from '../support/recordings.ts';
-import { USER_AGENT } from '../../src/price-sources/user-agent.ts';
+import { USER_AGENT, VERSION } from '../../src/price-sources/user-agent.ts';
 
 describe('Jumbo Connector', () => {
   it('gives its range as the known Listings asked by sku: 20 per request, at least 1 s apart, with the same headers', async () => {
@@ -40,8 +40,8 @@ describe('Jumbo Connector', () => {
     expect(sent[0]!.headers).toEqual({
       'content-type': 'application/json',
       accept: 'application/json',
-      'apollographql-client-name': 'JUMBO_WEB-search',
-      'apollographql-client-version': 'master',
+      'apollographql-client-name': 'shopping-assist-nl',
+      'apollographql-client-version': VERSION,
       'user-agent': USER_AGENT,
     });
     expect(sent[0]!.headers).toBe(JUMBO_HEADERS);

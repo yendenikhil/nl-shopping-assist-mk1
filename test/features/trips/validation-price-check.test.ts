@@ -164,7 +164,7 @@ describe('A failing Connector', () => {
     await api.post(`/api/trips/${draft.body.id}/confirm`);
 
     ah.failWith = undefined;
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     const confirmed = await api.get(`/api/trips/${draft.body.id}`);
 
     expect(confirmed.body.storeLists[0].items[0].option).toMatchObject({ priceCents: 299, priceFrom: '2026-12-08' });
@@ -175,7 +175,7 @@ describe('A failing Connector', () => {
     const api = await aShopper([brokenAh()]);
     await addToList(api, 'roomboter');
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect((await api.get('/api/connectors')).body.broken).toEqual([
       expect.objectContaining({ store: { code: 'ah', name: 'AH' }, error: 'AH: HTTP 503' }),

@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { allStores, findListingById } from '../catalogue/listings.ts';
 import { soldNowCheck } from '../catalogue/products.ts';
-import { fetchOffersDaily } from './offer-fetch.ts';
 import { runningFolder } from './offer-folder.ts';
 import { runningOffers } from './offers.ts';
 import { normaliseForSearch } from '../catalogue/search-text.ts';
@@ -10,9 +9,6 @@ import { STORE_OFFERS_PAGE } from '../../stores.ts';
 
 export function offerRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
-
-  /** Run the daily Offer fetch now. Also run daily by the scheduler (see how-it-works). */
-  routes.post('/offers/fetch', async (c) => c.json(await fetchOffersDaily(deps)));
 
   /** Offers running today, with their Listing. */
   routes.get('/offers', (c) => {

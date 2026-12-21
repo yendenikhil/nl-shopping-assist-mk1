@@ -25,7 +25,7 @@ async function refreshUnderWay(api: TestApp, jumbo: FakeConnector) {
     asked();
     return answered;
   };
-  const running = api.post('/api/catalogue/refresh/jumbo');
+  const running = api.refresh('jumbo');
   await isAsked;
   api.clock.set(new Date(api.clock.now().getTime() + 60_000));
   return async (range: SourceListing[]) => {

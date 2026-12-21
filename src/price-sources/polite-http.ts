@@ -20,6 +20,8 @@ export interface PoliteHttpOptions {
   minIntervalMs?: number;
   /** How long one request, its body included, may take. */
   timeoutMs?: number;
+  /** Shared with the other processes asking this Store: the pace and the day's ceiling (ADR-0010). */
+  ledger?: { admit(): Promise<void> };
 }
 
 export const MIN_REQUEST_INTERVAL_MS = 1000;
@@ -31,6 +33,7 @@ export class PoliteHttp {
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly minIntervalMs: number;
   private readonly timeoutMs: number;
+  private readonly ledger: { admit(): Promise<void> } | undefined;
   private lastStartedAt: number | undefined;
   /** Serialises requests, so concurrent callers still queue up 1 s apart. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -41,6 +44,7 @@ export class PoliteHttp {
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.minIntervalMs = Math.max(MIN_REQUEST_INTERVAL_MS, options.minIntervalMs ?? MIN_REQUEST_INTERVAL_MS);
     this.timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+    this.ledger = options.ledger;
   }
 
   request(url: string, init?: RequestInit): Promise<Response> {
@@ -49,6 +53,8 @@ export class PoliteHttp {
         const wait = this.lastStartedAt + this.minIntervalMs - this.clock.now().getTime();
         if (wait > 0) await this.sleep(wait);
       }
+      // Over the day's ceiling this throws and nothing is sent.
+      await this.ledger?.admit();
       this.lastStartedAt = this.clock.now().getTime();
       return this.answer(url, init);
     });

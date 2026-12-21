@@ -33,7 +33,7 @@ describe('Daily Offer fetch', () => {
     await api.refreshCatalogue();
     await addToList(api, 'roomboter');
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect(ah.requestedRefs[0]).toEqual(
       expect.arrayContaining([{ store: 'ah', storeListingId: 'wi1' }, { store: 'ah', storeListingId: 'wi500' }]),
@@ -46,7 +46,7 @@ describe('Daily Offer fetch', () => {
     const blueBandId = await addToList(api, 'blue band');
     const witlofId = await addToList(api, 'witlof');
 
-    const fetched = await api.post('/api/offers/fetch');
+    const fetched = await api.fetchOffers();
 
     expect(fetched.status).toBe(200);
     expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: true, listings: 2, offers: 2 }]);
@@ -76,7 +76,7 @@ describe('Daily Offer fetch', () => {
     const items = (await api.get('/api/list')).body.items as Array<{ id: number; product: { listingId: number } }>;
     await api.delete(`/api/list/items/${items.find((i) => i.product?.listingId === oreoId)!.id}`);
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect(ah.requestedRefs).toEqual([
       [
@@ -91,7 +91,7 @@ describe('Daily Offer fetch', () => {
     const api = await aShopper(ah);
     await addToList(api, 'botergoud');
 
-    const fetched = await api.post('/api/offers/fetch');
+    const fetched = await api.fetchOffers();
 
     expect(ah.requestedRefs).toEqual([]);
     expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: true, listings: 0, offers: 0 }]);
@@ -102,14 +102,14 @@ describe('Daily Offer fetch', () => {
     const api = await aShopper(ah);
     const id = await addToList(api, 'blue band');
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect((await api.get(`/api/listings/${id}/price-history`)).body.points).toEqual([{ date: '2026-12-09', priceCents: 209 }]);
     expect((await api.get('/api/search?q=blue band')).body.results[0]).toMatchObject({ priceCents: 209 });
 
     api.clock.advanceDays(1);
     ah.listings = [{ ...blueBand, priceCents: 219 }];
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     expect((await api.get(`/api/listings/${id}/price-history`)).body.points).toEqual([
       { date: '2026-12-09', priceCents: 209 },
       { date: '2026-12-10', priceCents: 219 },
@@ -121,12 +121,12 @@ describe('Daily Offer fetch', () => {
     const api = await aShopper(ah);
     await addToList(api, 'blue band');
 
-    await api.post('/api/offers/fetch');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
+    await api.fetchOffers();
     expect((await api.get('/api/offers')).body.offers).toHaveLength(1);
 
     ah.offers = [];
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     expect((await api.get('/api/offers')).body.offers).toEqual([]);
   });
 
@@ -140,7 +140,7 @@ describe('Daily Offer fetch', () => {
     const api = await aShopper(ah);
     await addToList(api, 'blue band');
     await addToList(api, 'witlof');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect((await api.get('/api/offers')).body.offers.map((o: { name: string }) => o.name)).toEqual([
       'Blue Band Voor koken, bakken en braden',
@@ -153,10 +153,10 @@ describe('Daily Offer fetch', () => {
     const ah = new FakeConnector('ah', [blueBand], [oneplusone]);
     const api = await aShopper(ah);
     await addToList(api, 'blue band');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     ah.failWith = new Error('AH: HTTP 503');
-    const fetched = await api.post('/api/offers/fetch');
+    const fetched = await api.fetchOffers();
 
     expect(fetched.status).toBe(200);
     expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: false, error: 'AH: HTTP 503' }]);

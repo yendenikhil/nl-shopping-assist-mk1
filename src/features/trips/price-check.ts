@@ -9,13 +9,16 @@
  * failed outright (an error, a block, or not one batch answered in time).
  */
 import type { AppDeps } from '../../deps.ts';
-import { allStores, findListingById, type Listing } from '../catalogue/listings.ts';
+import { allStores, findListingById, findListingIdByStoreId, type Listing } from '../catalogue/listings.ts';
 import type { ListingRef } from '../../price-sources/price-source.ts';
 import type { StoreRef } from '../../stores.ts';
 import { refreshFromConnector } from '../offers/connector-refresh.ts';
 
 /** How long Validation and the Trip's Price check wait for each Store. */
 export const PRICE_CHECK_TIMEOUT_MS = 10_000;
+
+/** A Listing fetched live this recently is not asked for again (ADR-0010). */
+export const RECENT_LIVE_MS = 15 * 60_000;
 
 /** A Store's time budget, given how many batches its refs make. */
 export type PriceCheckBudget = (batches: number) => number;
@@ -46,9 +49,21 @@ export async function checkPrices(
   { budget = validationBudget(deps) }: { budget?: PriceCheckBudget } = {},
 ): Promise<StorePriceCheck[]> {
   const names = new Map(allStores(deps.db).map((store) => [store.code, store.name]));
+  const cutoff = deps.clock.now().getTime() - RECENT_LIVE_MS;
+  const isRecentlyLive = (ref: ListingRef) => {
+    const id = findListingIdByStoreId(deps.db, ref.store, ref.storeListingId);
+    const liveAt = id === undefined ? undefined : findListingById(deps.db, id)?.liveAt;
+    return liveAt != null && new Date(liveAt).getTime() > cutoff;
+  };
+  const toAsk = refs.filter((ref) => !isRecentlyLive(ref));
   return Promise.all(
     deps.priceSources.connectors.map(async (connector) => {
-      const { checked, unchecked, error } = await refreshFromConnector(deps, connector, refs, { budgetMs: budget });
+      const left = refs.filter((ref) => ref.store === connector.store).length - toAsk.filter((ref) => ref.store === connector.store).length;
+      const result = await refreshFromConnector(deps, connector, toAsk, { budgetMs: budget });
+      // A Listing left out has a live price already: it counts as checked.
+      const { error } = result;
+      const checked = result.checked + left;
+      const unchecked = result.unchecked;
       if (error) console.warn(`Price check at ${connector.store} failed, using the last known prices: ${error}`);
       return { store: { code: connector.store, name: names.get(connector.store) ?? connector.store }, checked, unchecked };
     }),
