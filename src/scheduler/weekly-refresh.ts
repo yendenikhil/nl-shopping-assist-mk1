@@ -1,7 +1,7 @@
 /**
  * When each Store's Catalogue refresh runs (#76): one night of the week, at the time of the
  * installation's timetable (#121). A missed run waits for the next night's start, whatever the day. A network failure is retried the same night, any
- * other failure waits for the next Friday, and a Store with no Listings is filled at once. Pure:
+ * other failure waits for the next refresh night of the timetable, and a Store with no Listings is filled at once. Pure:
  * src/scheduler/run-scheduler.ts runs it beside the daily jobs, with the same record of runs.
  */
 import { householdDay } from '../features/catalogue/price-history.ts';

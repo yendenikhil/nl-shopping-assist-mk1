@@ -91,19 +91,19 @@ describe('Jumbo search', () => {
   const alpro = aListing({ store: 'jumbo', storeListingId: '2PAK', name: 'Alpro Sojadrink', priceCents: 199, sizeText: '1 l' });
   const search = (api: ReturnType<typeof createTestApp>, q: string) => api.get(`/api/list/autocomplete/jumbo?q=${encodeURIComponent(q)}`);
 
-  it('asks Jumbo at most once every 2 s per sign-in, answering 429 with no candidates in between', async () => {
+  it('asks Jumbo at most once every 2 s per sign-in, answering 429 with the local Candidates and when to retry', async () => {
     const jumbo = new FakeConnector('jumbo', [oatly, alpro]);
     const api = createTestApp({ connectors: [jumbo] });
 
     expect((await search(api, 'oatly')).status).toBe(200);
     api.clock.set(new Date(api.clock.now().getTime() + 1_900));
-    const tooSoon = await search(api, 'alpro');
+    const tooSoon = await search(api, 'oatly haver');
     api.clock.set(new Date(api.clock.now().getTime() + 100));
     const later = await search(api, 'alpro');
 
     expect(tooSoon.status).toBe(429);
-    expect(tooSoon.body.candidates).toEqual([]);
-    expect(jumbo.searches).toEqual(['oatly', 'alpro']);
+    expect(tooSoon.body).toMatchObject({ retryAfterMs: 2_000, candidates: [expect.objectContaining({ name: 'Oatly Haverdrank' })] }); // what the catalogue holds now, not nothing
+    expect(jumbo.searches).toEqual(['oatly', 'alpro']); // not asked for 'oatly haver'
     expect(later.status).toBe(200);
     expect(later.body.candidates.map((c: { name: string }) => c.name)).toEqual(['Alpro Sojadrink']);
   });

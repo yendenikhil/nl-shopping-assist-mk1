@@ -35,7 +35,7 @@ export function memberItem(doc, member, ctx) {
           field.type = 'text';
           field.readOnly = true;
           field.value = `${ctx.origin}${path}`;
-          field.setAttribute('size', '40');
+          field.className = 'wide-input';
           field.setAttribute('aria-label', `Reset link for ${member.name}`);
           field.addEventListener('focus', () => field.select());
           const hint = doc.createElement('p');

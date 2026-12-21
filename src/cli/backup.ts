@@ -1,7 +1,7 @@
 /**
  * Backs up the database (DATABASE_PATH) and exits, printing where the backup is; with code 1 when
- * it could not be made. The update scripts in deploy/ run it before the new version migrates, so
- * it needs no installed package and migrates nothing. Restoring one: docs/guide/update-and-restore.md.
+ * it could not be made. It is run by hand before anything risky (the app also backs up by itself before it
+ * migrates), and it needs no installed package and migrates nothing. Restoring one: docs/guide/update-and-restore.md.
  *   node src/cli/backup.ts
  */
 import { systemClock } from '../clock.ts';

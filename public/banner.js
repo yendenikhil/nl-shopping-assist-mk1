@@ -47,8 +47,9 @@ window.fetch = async (...args) => {
 };
 
 // Pages that show data and have nothing typed on them reload it when they come back into view (ADR-0016).
-// The List and the Trip do it themselves (catch-up.js); Settings, Search and the sign-in pages hold what is being typed.
-if (['/offers.html', '/review.html', '/linked.html', '/activity.html', '/more.html'].includes(location.pathname)) {
+// The List and the Trip do it themselves (catch-up.js); Settings, More, Search and the sign-in pages hold what is being typed.
+// More is left out: it holds the change-password form.
+if (['/offers.html', '/review.html', '/linked.html', '/activity.html'].includes(location.pathname)) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') location.reload();
   });

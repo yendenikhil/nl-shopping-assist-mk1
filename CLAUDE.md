@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues on `yendenikhil/shopping-assist-nl`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues on `yendenikhil/nl-shopping-assist-mk1`, managed with the `gh` CLI (the maintainer renames the repository to `shopping-assist-nl` at release; then this name changes). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

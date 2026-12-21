@@ -5,7 +5,7 @@ The rules code in this repo follows. The code review (`/code-review`, Standards 
 ## Language and domain
 
 1. **Use the domain's words.** Names in code, tests, API fields and UI text use `GLOSSARY.md`'s terms (List, Item, Picked, Trip, Validation, Listing, Product, Store, Offer, Offer folder, Watch, …), with the same meaning. A new term goes into the glossary first.
-2. **Respect the decisions in `docs/adr/`.** For example no login (ADR-0003), no LLM (ADR-0004), Jumbo only with its own client headers and never crawled (ADR-0006). A change that goes against one needs a new ADR.
+2. **Respect the decisions in `docs/adr/`.** For example no login (ADR-0003), no LLM (ADR-0004), Jumbo identifies itself like the other Connectors (ADR-0009) and is never crawled (ADR-0006). A change that goes against one needs a new ADR.
 
 ## TypeScript
 

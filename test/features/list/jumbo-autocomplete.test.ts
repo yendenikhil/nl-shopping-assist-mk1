@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readRecording } from '../../support/recordings.ts';
 import { fakeJumbo } from '../../support/fake-jumbo.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
@@ -166,7 +167,7 @@ describe('Autocomplete asks Jumbo', () => {
   it('leaves Jumbo alone once it blocks us, until its daily health check succeeds', async () => {
     let blocking = true;
     const { connector, sent } = fakeJumbo(() =>
-      blocking ? new Response('Access Denied', { status: 403 }) : Response.json({ data: { searchProducts: { products: [] } } }),
+      blocking ? new Response('Access Denied', { status: 403 }) : new Response(readRecording('jumbo-search.json')),
     );
     const api = createTestApp({ connectors: [connector] });
 
@@ -176,9 +177,13 @@ describe('Autocomplete asks Jumbo', () => {
     expect(await fromJumbo(api, 'barista')).toEqual([]);
     expect(sent).toHaveLength(1);
 
-    api.clock.set('2026-12-09T08:00:00Z');
+    // The daily health check succeeds: the Block lifts and the next search is asked of Jumbo again.
+    api.clock.set('2026-12-09T09:00:00Z');
+    expect((await api.checkHealth()).body.connectors).toEqual([expect.objectContaining({ store: 'jumbo', ok: true })]);
+    const askedByCheck = sent.length;
     await fromJumbo(api, 'barista');
-    expect(sent).toHaveLength(1);
+    expect(sent.length).toBeGreaterThan(askedByCheck);
+    expect(sent.at(-1)!.query).toContain('searchProducts');
   });
 
   it('adds at most 8, the products it did not know before ones the local search left out', async () => {

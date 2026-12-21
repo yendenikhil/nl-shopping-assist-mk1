@@ -1,6 +1,6 @@
 // Reset page (ADR-0012, #136): the link's token is in the address after the #, so it never reaches
 // a server log. Setting a password ends the Member's other sign-ins; then they sign in as usual.
-const token = location.hash.slice(1);
+const token = decodeURIComponent(location.hash.slice(1));
 const form = document.querySelector('#reset-form');
 const status = document.querySelector('#status');
 const whose = document.querySelector('#whose');
@@ -37,4 +37,6 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
-show();
+show().catch(() => {
+  status.textContent = 'Could not reach the app. Try again in a moment.';
+});

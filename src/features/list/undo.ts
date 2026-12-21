@@ -9,7 +9,7 @@ import { findEntry, markUndone, recordActivity, subjectsOfEntry } from '../activ
 import { ConflictError } from '../activity/conflict.ts';
 import { type DecisionChange, isDecisionChange, reverseDecision, undoDecision } from '../activity/decision-changes.ts';
 import { syncQuantityToOpenTrip } from '../trips/trips.ts';
-import { type Change, canBeUndoneAgain, reverse, undoChange } from './list-changes.ts';
+import { backupTripItem, type Change, canBeUndoneAgain, type TripItemBackup, reverse, undoChange } from './list-changes.ts';
 
 export class UnknownEntryError extends Error {}
 export class NotUndoableError extends Error {}
@@ -25,10 +25,20 @@ export async function undoEntry(deps: AppDeps, id: number): Promise<number> {
     if (entry.undone) throw new ConflictError('Already undone');
     if (entry.changedSince) throw new ConflictError('changed since by ' + entry.changedSince.by);
     const changes = entry.changes as Array<Change | DecisionChange>;
+    // An Item taken off the Trip by this undo is backed up first, so that undoing the undo puts it back.
+    const backups = new Map<number, TripItemBackup | undefined>();
+    for (const [index, change] of changes.entries()) {
+      if (change.type === 'on-trip' && !change.before) backups.set(index, backupTripItem(db, change.tripId, change.itemId));
+    }
     // Latest first, so changes that depend on each other come back in the order they were made backwards.
     for (const change of [...changes].reverse()) (isDecisionChange(change) ? undoDecision : undoChange)(db, clock, household, change as never);
-    const back = changes.map((c) => (isDecisionChange(c) ? reverseDecision(c) : reverse(c)));
-    // Taking a Suggestion cannot be put back on the Trip, so its undo cannot be undone.
+    const back = changes.map((c, index) => {
+      if (isDecisionChange(c)) return reverseDecision(c);
+      const turned = reverse(c);
+      const restore = backups.get(index);
+      return turned.type === 'on-trip' && restore ? { ...turned, restore } : turned;
+    });
+    // An Item that could not be backed up cannot be put back on the Trip, so that undo cannot be undone.
     const undoable = canBeUndoneAgain(back);
     const undoId = recordActivity(db, clock, {
       kind: 'undo',

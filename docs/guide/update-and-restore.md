@@ -2,7 +2,7 @@
 
 Updating an [Installation](../../GLOSSARY.md), the backups it keeps, and going back to an earlier version. Terms with a capital letter are in the [glossary](../../GLOSSARY.md). Run the commands in the folder with `compose.yaml`.
 
-Coming from an earlier checkout of the code, not from this image? See "Coming from an earlier checkout" in the [`v1.0.0` release notes](https://github.com/yendenikhil/nl-shopping-assist-mk1/releases/tag/v1.0.0).
+Coming from an earlier checkout of the code, not from this image? See [Coming from an earlier checkout](#coming-from-an-earlier-checkout).
 
 ## Updating
 
@@ -78,3 +78,43 @@ If you start an older version on a database a newer one has migrated, the app re
 > This database was written by a newer version: it has migrations this version does not know (…). Run the newer version again, or roll back as the README describes (restore the backup made before that update).
 
 Either run the newer image again (set the image line back), or roll back as above. Nothing was changed: the app stops before it touches the database.
+
+## Coming from an earlier checkout
+
+If you ran the app from a checkout of the code (the Compose project `nl-shopping-assist`, with an `app` and a `scheduler` service), your data is in the volume `nl-shopping-assist_data`. Docker cannot rename a volume, so you copy it into the volume of the new setup, `shopping-assist-nl_data`. Do it once, in this order:
+
+1. In the old checkout, while the old app still runs, make a backup by hand:
+
+   ```sh
+   docker compose exec app node src/cli/backup.ts
+   ```
+
+2. Still in the old checkout, stop it. This removes `app` and `scheduler` but keeps the volume:
+
+   ```sh
+   docker compose down
+   ```
+
+3. Create the new volume and copy the old one into it. `cp -a` keeps the owner (`node`) the app runs as:
+
+   ```sh
+   docker volume create shopping-assist-nl_data
+   docker run --rm -v nl-shopping-assist_data:/from:ro -v shopping-assist-nl_data:/to alpine cp -a /from/. /to/
+   ```
+
+4. Make a new folder `shopping-assist-nl/` and put the published `compose.yaml` in it (see the [README](../../README.md)), with your old `.env` next to it (`HOST_PORT`, `BIND_ADDRESS`). Pin the release candidate's tag in its `image:` line, for example `ghcr.io/yendenikhil/shopping-assist-nl:1.0.0-rc.1`, and start it:
+
+   ```sh
+   cd shopping-assist-nl
+   docker compose up -d
+   ```
+
+5. The app makes its automatic backup, migrates the data and prints a setup code in its log (`docker compose logs app`). Open the app: the setup page names your existing [Household](../../GLOSSARY.md) and makes its first [Owner](../../GLOSSARY.md). Then invite the rest of the Household.
+
+To check that nothing was lost, print the row counts of the main tables once the new app runs, and compare them with what you expect (your [Items](../../GLOSSARY.md), [Trips](../../GLOSSARY.md) and [Products](../../GLOSSARY.md)). The command opens the database read-only: it writes, migrates and backs up nothing.
+
+```sh
+docker compose exec app npm run counts
+```
+
+Leave the old volume, the old local image and the old checkout alone until `v1.0.0` has run for a few days. Going back until then is `docker compose down` in the new folder and `docker compose up -d` in the old one. After that you can remove them, and no old name stays pinned.

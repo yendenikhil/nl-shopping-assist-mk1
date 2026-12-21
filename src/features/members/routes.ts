@@ -134,12 +134,15 @@ export function memberRoutes(deps: AppDeps): Hono<SignInVariables> {
 
   /**
    * Removes a Member: their sign-ins end at once. A Member removes their own Household's people; an Owner
-   * removes anyone. 404 for anyone else, 400 for the last Owner.
+   * removes anyone. Only an Owner removes an Owner (403). 404 for anyone else, 400 for the last Owner.
    */
   routes.delete('/members/:id', (c) => {
     try {
       const anywhere = isOwner(deps.db, c.get('member'));
-      return removeMember(deps.db, deps.clock, anywhere ? undefined : currentHousehold(), Number(c.req.param('id'))) ? c.json({ removed: true }) : c.json({ error: 'Not found' }, 404);
+      const target = Number(c.req.param('id'));
+      const inHousehold = householdMembers(deps.db, currentHousehold()).some((member) => member.id === target);
+      if (!anywhere && inHousehold && isOwner(deps.db, target)) return c.json({ error: 'Only an Owner can remove an Owner' }, 403);
+      return removeMember(deps.db, deps.clock, anywhere ? undefined : currentHousehold(), target) ? c.json({ removed: true }) : c.json({ error: 'Not found' }, 404);
     } catch (error) {
       if (error instanceof CannotRemoveError) return c.json({ error: error.message }, 400);
       throw error;

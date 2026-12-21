@@ -92,15 +92,27 @@ function inviteRow(done) {
   return checkRow(done, 'Invite the rest of your Household', note('The link is text to copy; it works once, for 7 days.'), button, box, status);
 }
 
+// The invitation row keeps its box and status while the rest of the card refreshes: it is rebuilt only when it ticks.
+let inviteRowEl;
+let inviteRowDone;
+let lastShown = '';
+
 function show(data) {
+  const shown = JSON.stringify(data);
+  if (shown === lastShown) return; // nothing changed: leave what is on the page alone
+  lastShown = shown;
   card.hidden = data.hidden;
   welcome.hidden = data.welcome === null;
   welcome.textContent = data.welcome ?? '';
   storesEl.replaceChildren(...data.stores.map(storeRow));
   const { list, invite, alerts, branches } = data.checklist;
+  if (!inviteRowEl || inviteRowDone !== invite) {
+    inviteRowEl = inviteRow(invite);
+    inviteRowDone = invite;
+  }
   checklistEl.replaceChildren(
     checkRow(list, 'Add what you buy', note('Search above. Products appear for each Store once its prices are in; Jumbo’s as you search.')),
-    inviteRow(invite),
+    inviteRowEl,
     checkRow(
       alerts.done,
       'Offer alerts through ntfy',
@@ -118,7 +130,6 @@ async function load() {
   const res = await fetch('/api/getting-started').catch(() => undefined);
   if (!res?.ok) return;
   const data = await res.json();
-  // The invitation box and its status stay while the card is only refreshed: rebuild only when nothing is being read.
   show(data);
   if (!data.hidden && data.stores.some((row) => row.state === 'filling' || row.state === 'no answer')) timer = setTimeout(load, REFRESH_MS);
 }
