@@ -77,11 +77,10 @@ describe('the checklist', () => {
     expect((await card(api)).checklist.invite).toBe(true);
   });
 
-  it('ticks alerts once ntfy is set, and names the topic as soon as there is one', async () => {
+  it('ticks alerts once the Household has a topic (the server is the Installation\'s)', async () => {
     const api = createTestApp({ connectors: [new FakeConnector('ah')] });
+    expect((await card(api)).checklist.alerts).toEqual({ done: false, topic: null });
     await api.patch('/api/settings', { ntfyTopic: 'thuis-aanbiedingen' });
-    expect((await card(api)).checklist.alerts).toEqual({ done: false, topic: 'thuis-aanbiedingen' });
-    await api.patch('/api/settings', { ntfyServerUrl: 'https://ntfy.sh' });
     expect((await card(api)).checklist.alerts).toEqual({ done: true, topic: 'thuis-aanbiedingen' });
   });
 

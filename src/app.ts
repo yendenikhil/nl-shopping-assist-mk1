@@ -6,6 +6,7 @@ import { activityRoutes } from './features/activity/routes.ts';
 import { aboutRoutes } from './features/about/routes.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { connectorStatusRoutes } from './features/connector-status/routes.ts';
+import { hideStoreFailuresFromMembers } from './features/connector-status/store-failure-details.ts';
 import { gettingStartedRoutes } from './features/getting-started/routes.ts';
 import { healthRoutes } from './features/health/routes.ts';
 import { householdRoutes } from './features/households/routes.ts';
@@ -36,6 +37,7 @@ export function createApp(deps: AppDeps): Hono {
   });
   app.use('/api/*', checkOrigin);
   app.use('/api/*', requireSignIn(deps));
+  app.use('/api/*', hideStoreFailuresFromMembers(deps));
   app.use('/api/*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) }));
 
   app.route('/api', aboutRoutes(deps));

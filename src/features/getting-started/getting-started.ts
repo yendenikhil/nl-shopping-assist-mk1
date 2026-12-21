@@ -77,7 +77,7 @@ export function gettingStarted(db: Database, household: number, member: number, 
     checklist: {
       list: listItems(db, household).length > 0,
       invite: householdHasInvited(db, household),
-      alerts: { done: settings.ntfyServerUrl !== '' && settings.ntfyTopic !== '', topic: settings.ntfyTopic || null },
+      alerts: { done: settings.ntfyTopic !== '', topic: settings.ntfyTopic || null },
       branches: Object.keys(settings.homeBranches).length > 0,
     },
   };

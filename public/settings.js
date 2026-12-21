@@ -39,7 +39,8 @@ form.addEventListener('submit', async (event) => {
         moveThresholdCents: Math.round(Number(moveThreshold.value) * 100),
         storeCap: Number(storeCap.value),
         homeBranches: Object.fromEntries(homeBranches.map((input) => [input.dataset.homeBranch, input.value])),
-        ntfyServerUrl: ntfyServerUrl.value,
+        // The ntfy server is the Installation's: only an Owner sends it.
+        ...(youAreOwner ? { ntfyServerUrl: ntfyServerUrl.value } : {}),
         ntfyTopic: ntfyTopic.value,
       }),
     );
@@ -200,6 +201,10 @@ async function loadMembers() {
   youAreOwner = data.youAreOwner;
   showMembers(data);
   document.querySelector('#owner-section').hidden = !youAreOwner;
+  ntfyServerUrl.readOnly = !youAreOwner;
+  document.querySelector('#ntfy-server-hint').textContent = youAreOwner
+    ? 'For the whole Installation, e.g. https://ntfy.sh (the default) or your own. Leave blank for the default.'
+    : 'Chosen by an Owner for the whole Installation.';
   document.querySelector('#allowed-hint').textContent = youAreOwner
     ? 'The Stores this Installation may ask for prices.'
     : 'The Stores this Installation may ask for prices. Only an Owner changes them.';
