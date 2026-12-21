@@ -28,3 +28,33 @@ export function createMember(
     throw error;
   }
 }
+
+export class CannotRemoveError extends Error {}
+
+export interface HouseholdMember {
+  id: number;
+  name: string;
+  owner: boolean;
+}
+
+/** The Household's Members, first joined first. */
+export function householdMembers(db: Database, household: number): HouseholdMember[] {
+  return db
+    .prepare('SELECT id, name, is_owner FROM members WHERE household_id = ? ORDER BY id')
+    .all(household)
+    .map((row) => ({ id: Number(row.id), name: String(row.name), owner: Number(row.is_owner) === 1 }));
+}
+
+/**
+ * Removes a Member of the Household: their sign-ins end with them and the Household's data stays.
+ * Returns false when the Household has no such Member; the last Owner of the Installation cannot be removed.
+ */
+export function removeMember(db: Database, household: number, member: number): boolean {
+  const row = db.prepare('SELECT is_owner FROM members WHERE id = ? AND household_id = ?').get(member, household);
+  if (!row) return false;
+  if (Number(row.is_owner) === 1 && Number(db.prepare('SELECT COUNT(*) AS n FROM members WHERE is_owner = 1').get()?.n) <= 1) {
+    throw new CannotRemoveError('The last Owner cannot be removed');
+  }
+  db.prepare('DELETE FROM members WHERE id = ?').run(member);
+  return true;
+}

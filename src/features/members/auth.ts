@@ -16,11 +16,15 @@ const isOpen = (path: string): boolean =>
 /** Every request that changes something must come from the app's own page (by `Origin` and `Sec-Fetch-Site`). */
 export const checkOrigin: MiddlewareHandler = csrf();
 
-export function requireSignIn(deps: AppDeps): MiddlewareHandler {
+/** What the sign-in check states for the routes after it. */
+export type SignInVariables = { Variables: { member: number } };
+
+export function requireSignIn(deps: AppDeps): MiddlewareHandler<SignInVariables> {
   return async (c, next) => {
     if (isOpen(c.req.path)) return next();
     const signedIn = signedInMember(deps.db, c, deps.clock.now());
     if (!signedIn) return c.json({ error: 'Sign in first' }, 401);
+    c.set('member', signedIn.member);
     return forHousehold(signedIn.household, next, signedIn.member);
   };
 }

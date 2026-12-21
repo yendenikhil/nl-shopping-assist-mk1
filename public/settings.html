@@ -24,6 +24,15 @@
     </header>
 
     <main>
+      <h2 class="section-title">Members</h2>
+      <ul id="members" class="size"></ul>
+      <p id="members-status" class="status" aria-live="polite"></p>
+      <button type="button" class="primary-button secondary" id="invite">Invite someone to this Household</button>
+      <div id="invitation" hidden>
+        <p class="size">Send this link to one person. It works once, for 7 days. Select it to copy it.</p>
+        <input id="invitation-link" type="text" readonly size="40" aria-label="Invitation link" />
+      </div>
+
       <h2 class="section-title">Allowed Stores</h2>
       <p class="size">The Stores this Installation may ask for prices.</p>
       <form id="allowed-form" class="settings-form"><div id="allowed-stores"></div></form>

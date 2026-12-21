@@ -1,20 +1,27 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { currentHousehold } from '../households/households.ts';
+import type { SignInVariables } from './auth.ts';
 import type { AppDeps } from '../../deps.ts';
 import { InvalidStoresError } from '../stores/chosen-stores.ts';
 import { INSTALLER_TEXT, INSTALLER_TEXT_LINK } from './installer-text.ts';
-import { NameTakenError } from './members.ts';
+import { createInvitation, InvalidInvitationError, invitationPage, joinWithInvitation } from './invitations.ts';
+import { CannotRemoveError, householdMembers, NameTakenError, removeMember } from './members.ts';
 import { hashPassword, isAllowedPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.ts';
+import { GuessingLimits } from './guessing.ts';
 import { codeMatches } from './setup-code.ts';
 import { completeSetup, InvalidSetupError, setupState } from './setup.ts';
-import { endSignIn, setSessionCookie, startSignIn } from './sign-ins.ts';
+import { endOtherSignIns, endSignIn, signedInMember, setSessionCookie, startSignIn } from './sign-ins.ts';
 import { verifyPassword } from './passwords.ts';
+import { makeResetLinkFor, resetLinkMember, useResetLink } from './resets.ts';
 
 const NAME_MAX = 100;
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' && value.trim() !== '' && value.trim().length <= max ? value.trim() : undefined;
 
-export function memberRoutes(deps: AppDeps): Hono {
-  const routes = new Hono();
+export function memberRoutes(deps: AppDeps): Hono<SignInVariables> {
+  const routes = new Hono<SignInVariables>();
+  const guessing = new GuessingLimits();
+  const slowDown = (c: Context) => c.json({ error: 'Too many tries. Wait a minute and try again' }, 429);
 
   /** What the setup page shows; 404 once an Owner exists, so the page is gone. */
   routes.get('/setup', (c) => {
@@ -29,10 +36,14 @@ export function memberRoutes(deps: AppDeps): Hono {
    */
   routes.post('/setup', async (c) => {
     if (!setupState(deps.db)) return c.json({ error: 'Not found' }, 404);
+    if (guessing.paused(deps.clock.now())) return slowDown(c);
     const body: unknown = await c.req.json().catch(() => undefined);
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return c.json({ error: 'Body must be an object' }, 400);
     const input = body as Record<string, unknown>;
-    if (!codeMatches(input.code, deps.setupCode)) return c.json({ error: 'That is not the setup code. Read it from the container log.' }, 403);
+    if (!codeMatches(input.code, deps.setupCode)) {
+      guessing.failed(undefined, deps.clock.now());
+      return c.json({ error: 'That is not the setup code. Read it from the container log.' }, 403);
+    }
     const household = text(input.household, NAME_MAX);
     const name = text(input.name, NAME_MAX);
     if (!household) return c.json({ error: 'Name your Household' }, 400);
@@ -64,12 +75,129 @@ export function memberRoutes(deps: AppDeps): Hono {
     const input = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     const password = typeof input.password === 'string' ? input.password : '';
+    if (!guessing.allows(name, deps.clock.now())) return slowDown(c);
     const member = memberNamed(deps, name);
     const stored = member?.passwordHash ?? (await standInHash());
     const right = await verifyPassword(password, stored);
-    if (!member || !right) return c.json({ error: 'Wrong name or password' }, 401);
+    if (!member || !right) {
+      guessing.failed(name, deps.clock.now());
+      return c.json({ error: 'Wrong name or password' }, 401);
+    }
+    guessing.succeeded(name);
     setSessionCookie(c, startSignIn(deps.db, member.id, deps.clock.now()));
     return c.json({ name: member.name, household: member.household });
+  });
+
+  /** Makes an Invitation to the signed-in Member's own Household -> { token, expiresAt }. */
+  routes.post('/invitations', (c) => c.json(createInvitation(deps.db, c.get('member'), deps.clock.now()), 201));
+
+  /** What the join page shows; 404 for an Invitation that is unknown, used or expired. */
+  routes.get('/invitations/:token', (c) => {
+    const page = invitationPage(deps.db, c.req.param('token'), deps.clock.now());
+    return page ? c.json(page) : c.json({ error: 'Not found' }, 404);
+  });
+
+  /** { name, password }: joins the Household as a new Member and signs them in. 404 for a bad Invitation, 400 for the rest. */
+  routes.post('/invitations/:token', async (c) => {
+    const token = c.req.param('token');
+    if (!invitationPage(deps.db, token, deps.clock.now())) return c.json({ error: 'Not found' }, 404);
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const input = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    const name = text(input.name, NAME_MAX);
+    if (!name) return c.json({ error: 'Enter your name' }, 400);
+    if (!isAllowedPassword(input.password)) {
+      return c.json({ error: `A password has ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters` }, 400);
+    }
+    const passwordHash = await hashPassword(input.password);
+    try {
+      const joined = joinWithInvitation(deps.db, token, { name, passwordHash, now: deps.clock.now() });
+      setSessionCookie(c, joined.signIn);
+      return c.json({ name, household: joined.household }, 201);
+    } catch (error) {
+      if (error instanceof InvalidInvitationError) return c.json({ error: 'Not found' }, 404);
+      if (error instanceof NameTakenError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
+  });
+
+  /** The Members of the signed-in Member's Household -> { members: [{ id, name, owner, you }] }. */
+  routes.get('/members', (c) => {
+    const me = c.get('member');
+    return c.json({ members: householdMembers(deps.db, currentHousehold()).map((member) => ({ ...member, you: member.id === me })) });
+  });
+
+  /** Removes a Member of the same Household: their sign-ins end at once. 404 for anyone else, 400 for the last Owner. */
+  routes.delete('/members/:id', (c) => {
+    try {
+      return removeMember(deps.db, currentHousehold(), Number(c.req.param('id'))) ? c.json({ removed: true }) : c.json({ error: 'Not found' }, 404);
+    } catch (error) {
+      if (error instanceof CannotRemoveError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
+  });
+
+  /**
+   * { current, password }: the signed-in Member changes their password after giving the current
+   * one. 403 for a wrong current password (counted like a wrong sign-in), 400 for a new one of a
+   * disallowed length. Their other sign-ins end; this one stays.
+   */
+  routes.post('/password', async (c) => {
+    const signedIn = signedInMember(deps.db, c, deps.clock.now());
+    if (!signedIn) return c.json({ error: 'Sign in first' }, 401);
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const input = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    const member = memberById(deps, signedIn.member);
+    if (!member) return c.json({ error: 'Sign in first' }, 401);
+    if (!guessing.allows(member.name, deps.clock.now())) return slowDown(c);
+    const right = typeof input.current === 'string' && (await verifyPassword(input.current, member.passwordHash));
+    if (!right) {
+      guessing.failed(member.name, deps.clock.now());
+      return c.json({ error: 'That is not your current password' }, 403);
+    }
+    if (!isAllowedPassword(input.password)) {
+      return c.json({ error: `A password has ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters` }, 400);
+    }
+    guessing.succeeded(member.name);
+    deps.db.prepare('UPDATE members SET password_hash = ? WHERE id = ?').run(await hashPassword(input.password), member.id);
+    endOtherSignIns(deps.db, c, member.id);
+    return c.json({ changed: true });
+  });
+
+  /** Ends all of the signed-in Member's sign-ins, this one too. There is no list of devices. */
+  routes.post('/sign-out-everywhere', (c) => {
+    const signedIn = signedInMember(deps.db, c, deps.clock.now());
+    if (!signedIn) return c.json({ error: 'Sign in first' }, 401);
+    deps.db.prepare('DELETE FROM sign_ins WHERE member_id = ?').run(signedIn.member);
+    endSignIn(deps.db, c);
+    return c.json({ signedOut: true });
+  });
+
+  /** An Owner makes a reset link for any Member (#136). 403 for a Member who is not an Owner. */
+  routes.post('/members/:id/reset', (c) => {
+    const signedIn = signedInMember(deps.db, c, deps.clock.now());
+    const maker = signedIn && deps.db.prepare('SELECT is_owner FROM members WHERE id = ?').get(signedIn.member);
+    if (!maker || maker.is_owner !== 1) return c.json({ error: 'Only an Owner can do that' }, 403);
+    const link = makeResetLinkFor(deps.db, Number(c.req.param('id')), deps.clock.now());
+    return link ? c.json(link, 201) : c.json({ error: 'No such Member' }, 404);
+  });
+
+  /** Whose password a reset link replaces; 404 for an unknown, used or expired link. */
+  routes.get('/resets/:token', (c) => {
+    const member = resetLinkMember(deps.db, c.req.param('token'), deps.clock.now());
+    return member ? c.json({ name: member.name }) : c.json({ error: 'This link is used up or has expired' }, 404);
+  });
+
+  /** { password }: sets the new password through the link and ends the Member's other sign-ins. */
+  routes.post('/resets/:token', async (c) => {
+    const token = c.req.param('token');
+    if (!resetLinkMember(deps.db, token, deps.clock.now())) return c.json({ error: 'This link is used up or has expired' }, 404);
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const password = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).password : undefined;
+    if (!isAllowedPassword(password)) return c.json({ error: `A password has ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters` }, 400);
+    if (!useResetLink(deps.db, token, await hashPassword(password), deps.clock.now())) {
+      return c.json({ error: 'This link is used up or has expired' }, 404);
+    }
+    return c.json({ reset: true });
   });
 
   /** Signs this browser out. */
@@ -89,4 +217,9 @@ function memberNamed(deps: AppDeps, name: string) {
     .prepare('SELECT m.id, m.name, m.password_hash, h.name AS household FROM members m JOIN households h ON h.id = m.household_id WHERE m.name = ?')
     .get(name);
   return row ? { id: Number(row.id), name: String(row.name), passwordHash: String(row.password_hash), household: String(row.household) } : undefined;
+}
+
+function memberById(deps: AppDeps, id: number) {
+  const row = deps.db.prepare('SELECT id, name, password_hash FROM members WHERE id = ?').get(id);
+  return row ? { id: Number(row.id), name: String(row.name), passwordHash: String(row.password_hash) } : undefined;
 }

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node --watch src/server.ts",
     "start": "node src/server.ts",
+    "reset:link": "node src/cli/reset-link.ts",
     "refresh:catalogue": "node src/cli/refresh-catalogue.ts",
     "fetch:offers": "node src/cli/fetch-offers.ts",
     "check:connectors": "node src/cli/check-connectors.ts",

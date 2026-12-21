@@ -26,6 +26,10 @@
         <button type="submit" class="primary-button" id="sign-in">Sign in</button>
       </form>
       <p id="status" class="status" aria-live="polite"></p>
+      <p class="hint">
+        Forgot your password? Ask an Owner for a reset link. An Owner who forgot theirs runs
+        <code>docker compose exec app npm run reset:link -- "Your name"</code> on the machine that runs the app.
+      </p>
     </main>
     <script type="module" src="/login.js"></script>
   </body>

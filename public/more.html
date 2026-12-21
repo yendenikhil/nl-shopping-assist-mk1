@@ -32,7 +32,15 @@
         <li><a class="result more-link" href="/activity.html"><span class="name">Activity<span class="note">Who changed what, and undo</span></span></a></li>
         <li><a class="result more-link" id="source-link" href="https://github.com/yendenikhil/nl-shopping-assist-mk1"><span class="name">Source code and licence<span class="note">AGPL-3.0-or-later</span></span></a></li>
         <li><button type="button" class="result more-link" id="sign-out"><span class="name">Sign out<span class="note">This phone or computer only</span></span></button></li>
+        <li><button type="button" class="result more-link" id="sign-out-everywhere"><span class="name">Sign out everywhere<span class="note">Every phone and computer you are signed in on</span></span></button></li>
       </ul>
+      <h2 class="section-title">Change password</h2>
+      <form id="password-form" class="settings-form">
+        <label>Current password <input type="password" id="current-password" autocomplete="current-password" required /></label>
+        <label>New password (15 to 256 characters) <input type="password" id="new-password" autocomplete="new-password" minlength="15" maxlength="256" required /></label>
+        <button type="submit">Change password</button>
+        <p id="password-status" class="status" aria-live="polite">Your other sign-ins end when you change it.</p>
+      </form>
     </main>
 
     <script type="module" src="/banner.js"></script>

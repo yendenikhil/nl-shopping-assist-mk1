@@ -77,3 +77,9 @@ export function endSignIn(db: Database, c: Context): void {
   if (token) db.prepare('DELETE FROM sign_ins WHERE token_hash = ?').run(hashToken(token));
   deleteCookie(c, SESSION_COOKIE, { path: '/' });
 }
+
+/** Ends every sign-in of the Member but the request's own (after a password change or reset). */
+export function endOtherSignIns(db: Database, c: Context, member: number): void {
+  const token = getCookie(c, SESSION_COOKIE);
+  db.prepare('DELETE FROM sign_ins WHERE member_id = ? AND token_hash IS NOT ?').run(member, token ? hashToken(token) : null);
+}
