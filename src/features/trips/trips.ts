@@ -399,7 +399,7 @@ export function getTrip(db: Database, tripId: number, now: Date): TripView {
   if (!trip) throw new UnknownTripError(`No Trip ${tripId}`);
   const rows = tripItemRows(db, tripId);
   const choices = tripChoices(db, tripId);
-  const assignments = trip.status === 'draft' ? planDraft(db, rows, choices, now) : frozenAssignments(db, rows);
+  const assignments = trip.status === 'draft' ? planDraft(db, trip.household_id, rows, choices, now) : frozenAssignments(db, rows);
   const broken = brokenConnectors(db);
   const priceFrom = trip.status === 'draft' ? lastKnownPriceDays(broken) : frozenPriceDays(rows);
   return {
@@ -502,6 +502,7 @@ function tripChoices(db: Database, tripId: number): TripChoices {
  */
 function planDraft(
   db: Database,
+  household: number,
   rows: readonly TripItemRow[],
   choices: TripChoices,
   now: Date,
@@ -512,7 +513,7 @@ function planDraft(
     ...withSuggestionInputs(db, toEngineItem(db, itemOf(db, row.item_id), row.quantity), choices.accepted.get(row.item_id) ?? []),
     rejectedListingIds: rejectedOptions.filter((r) => r.itemId === row.item_id).map((r) => r.listingId),
   }));
-  const { moveThresholdCents, storeCap } = getSettings(db);
+  const { moveThresholdCents, storeCap } = getSettings(db, household);
   return planTrip({
     items,
     rules: { moveThresholdCents, storeCap },
@@ -765,7 +766,7 @@ export function oneItemPlanner(db: Database, household: number, now: Date): (ite
   const open = openId === undefined ? undefined : tripRow(db, openId);
   const excludedStores = open ? tripChoices(db, open.id).view.excludedStores.map((s) => s.code) : [];
   const established = open?.status === 'confirmed' ? establishedTrip(tripItemRows(db, open.id)) : undefined;
-  const { moveThresholdCents, storeCap } = getSettings(db);
+  const { moveThresholdCents, storeCap } = getSettings(db, household);
   const offers = runningOffersByListing(db, now);
   return (item) =>
     planTrip({
@@ -884,7 +885,7 @@ export function planAndFreeze(db: Database, tripId: number, ids: ReadonlySet<num
   const planned = rows.filter((row) => ids.has(row.item_id));
   const established = establishedTrip(rows.filter((row) => !ids.has(row.item_id)));
   const choices = tripChoices(db, tripId);
-  const assignments = planDraft(db, planned, choices, now, established);
+  const assignments = planDraft(db, tripRow(db, tripId).household_id, planned, choices, now, established);
   const asDraft: TripRow = { ...tripRow(db, tripId), status: 'draft', confirmed_at: null };
   const priceFrom = lastKnownPriceDays(brokenConnectors(db));
   const view = toTripView(db, asDraft, planned, assignments, choices.accepted, now, priceFrom);

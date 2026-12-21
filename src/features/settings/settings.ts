@@ -1,5 +1,5 @@
 /**
- * Settings (spec: Persistence, "Settings"): the household's preferences, edited on the settings
+ * Settings (spec: Persistence, "Settings"): a Household's preferences (ADR-0011), edited on the settings
  * page. Each setting is declared once in `SETTING_DEFINITIONS` with its default and how to parse
  * a new value; the `settings` table only holds values that were changed. To add a setting,
  * add one entry there: no migration, no new route.
@@ -96,9 +96,9 @@ export type Settings = { [K in SettingKey]: Definitions[K]['default'] };
 export class InvalidSettingsError extends Error {}
 
 /** Every setting's current value: the stored one, or its default. */
-export function getSettings(db: Database): Settings {
+export function getSettings(db: Database, household: number): Settings {
   const stored = new Map(
-    (db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>).map((row) => [
+    (db.prepare('SELECT key, value FROM settings WHERE household_id = ?').all(household) as Array<{ key: string; value: string }>).map((row) => [
       row.key,
       JSON.parse(row.value) as unknown,
     ]),
@@ -115,7 +115,7 @@ export function getSettings(db: Database): Settings {
  * Changes the settings named in `changes`; the others keep their value. All or nothing: an unknown
  * setting or an unacceptable value rejects the whole change.
  */
-export function updateSettings(db: Database, changes: Record<string, unknown>): Settings {
+export function updateSettings(db: Database, household: number, changes: Record<string, unknown>): Settings {
   const entries = Object.entries(changes);
   if (entries.length === 0) throw new InvalidSettingsError('Nothing to change');
   const parsed = entries.map(([key, value]) => {
@@ -126,11 +126,11 @@ export function updateSettings(db: Database, changes: Record<string, unknown>): 
   });
   transaction(db, () => {
     const save = db.prepare(
-      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+      'INSERT INTO settings (household_id, key, value) VALUES (?, ?, ?) ON CONFLICT (household_id, key) DO UPDATE SET value = excluded.value',
     );
-    for (const [key, value] of parsed) save.run(key, JSON.stringify(value));
+    for (const [key, value] of parsed) save.run(household, key, JSON.stringify(value));
   });
-  return getSettings(db);
+  return getSettings(db, household);
 }
 
 function isSettingKey(key: string): key is SettingKey {
