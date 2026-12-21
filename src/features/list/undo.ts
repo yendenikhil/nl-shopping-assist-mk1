@@ -9,7 +9,7 @@ import { findEntry, markUndone, recordActivity, subjectsOfEntry } from '../activ
 import { ConflictError } from '../activity/conflict.ts';
 import { type DecisionChange, isDecisionChange, reverseDecision, undoDecision } from '../activity/decision-changes.ts';
 import { syncQuantityToOpenTrip } from '../trips/trips.ts';
-import { type Change, reverse, undoChange } from './list-changes.ts';
+import { type Change, canBeUndoneAgain, reverse, undoChange } from './list-changes.ts';
 
 export class UnknownEntryError extends Error {}
 export class NotUndoableError extends Error {}
@@ -29,7 +29,7 @@ export async function undoEntry(deps: AppDeps, id: number): Promise<number> {
     for (const change of [...changes].reverse()) (isDecisionChange(change) ? undoDecision : undoChange)(db, clock, household, change as never);
     const back = changes.map((c) => (isDecisionChange(c) ? reverseDecision(c) : reverse(c)));
     // Taking a Suggestion cannot be put back on the Trip, so its undo cannot be undone.
-    const undoable = !back.some((c) => c.type === 'on-trip');
+    const undoable = canBeUndoneAgain(back);
     const undoId = recordActivity(db, clock, {
       kind: 'undo',
       what: `undid "${entry.text}"`,
