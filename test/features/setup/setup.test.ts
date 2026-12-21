@@ -150,12 +150,15 @@ describe('the setup page on an upgrade', () => {
   async function upgraded() {
     const api = createTestApp({
       setupCode: CODE,
+      signedIn: true,
       connectors: [new FakeConnector('ah'), new FakeConnector('dirk')],
       listings: [aListing({ store: 'ah', name: 'Campina Halfvolle melk', priceCents: 149, sizeText: '1 l' }), aListing({ store: 'dirk', name: 'Campina Halfvolle melk', priceCents: 139, sizeText: '1 l' })],
     });
     await api.refreshCatalogue();
     const [found] = (await api.get('/api/search?q=melk')).body.results as Array<{ id: number }>;
     await api.post('/api/list/items', { listingId: found!.id });
+    // The database as it was before anyone signed in: the List is there, no Member is.
+    api.deps.db.exec('DELETE FROM members');
     return api;
   }
 

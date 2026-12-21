@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { HTTPException } from 'hono/http-exception';
 import type { AppDeps } from './deps.ts';
 import { aboutRoutes } from './features/about/routes.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { connectorStatusRoutes } from './features/connector-status/routes.ts';
 import { healthRoutes } from './features/health/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
+import { checkOrigin, requireSignIn } from './features/members/auth.ts';
 import { memberRoutes } from './features/members/routes.ts';
 import { matchingRoutes } from './features/matching/routes.ts';
 import { offerRoutes } from './features/offers/routes.ts';
@@ -29,6 +31,8 @@ export function createApp(deps: AppDeps): Hono {
     c.header('Referrer-Policy', 'same-origin');
     c.header('Strict-Transport-Security', 'max-age=31536000');
   });
+  app.use('/api/*', checkOrigin);
+  app.use('/api/*', requireSignIn(deps));
   app.use('/api/*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'Request too large' }, 413) }));
 
   app.route('/api', aboutRoutes(deps));
@@ -44,6 +48,8 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/api', connectorStatusRoutes(deps));
 
   app.onError((error, c) => {
+    // A refusal by a middleware (the origin check's 403) is the answer it chose.
+    if (error instanceof HTTPException) return error.getResponse();
     console.error(error);
     return c.json({ error: 'Something went wrong' }, 500);
   });

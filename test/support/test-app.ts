@@ -12,6 +12,8 @@ import {
   refreshCatalogue as refreshStore,
   RefreshRunningError,
 } from '../../src/features/catalogue/catalogue-refresh.ts';
+import { createMember } from '../../src/features/members/members.ts';
+import { startSignIn } from '../../src/features/members/sign-ins.ts';
 import { upsertListing } from '../../src/features/catalogue/listings.ts';
 import { checkConnectorHealth } from '../../src/features/connector-status/health-check.ts';
 import { fetchOffersDaily } from '../../src/features/offers/offer-fetch.ts';
@@ -33,8 +35,10 @@ export interface TestAppOptions {
   setupCode?: string;
   /** Store Connectors, e.g. `new FakeConnector('ah', …)`. None by default. */
   connectors?: Connector[];
-  /** The Household this app serves (default: Household 1). Two apps over one `db` are two Households. */
+  /** The Household of the Member this app is signed in as (default: Household 1). Two apps over one `db` are two Households. */
   householdId?: number;
+  /** Whether the app starts signed in as a Member of that Household (default: yes, unless `setupCode` is given: a fresh install has no Member). */
+  signedIn?: boolean;
   /** Start time of the injected clock (ISO 8601). */
   now?: string;
   /** Shortens how long Validation waits for a Connector, to test one that hangs. */
@@ -61,13 +65,34 @@ export function createTestApp(options: TestAppOptions = {}) {
     db,
     clock,
     priceSources,
-    householdId: options.householdId,
     setupCode: options.setupCode,
     priceCheckTimeoutMs: options.priceCheckTimeoutMs,
     // Waiting moves the injected clock instead of taking real time.
     sleep: options.sleep ?? (async (ms) => clock.set(new Date(clock.now().getTime() + ms))),
   };
-  const app = createApp(deps);
+  const rawApp = createApp(deps);
+
+  // The browser's cookie jar: starts with a sign-in as a Member of the Household, and keeps
+  // whatever sign-in the app sets. Requests carry what a browser sends from the app's own page.
+  let cookie: string | undefined;
+  if (options.signedIn ?? options.setupCode === undefined) {
+    const household = options.householdId ?? 1;
+    const name = `Member of Household ${household}`;
+    const existing = db.prepare('SELECT id FROM members WHERE name = ?').get(name);
+    const member = existing ? Number(existing.id) : createMember(db, { household, name, passwordHash: 'not a password', owner: household === 1, now: clock.now() });
+    cookie = `nlsa_session=${startSignIn(db, member, clock.now())}`;
+  }
+  const app = {
+    async request(path: string, init: RequestInit = {}): Promise<Response> {
+      const headers = new Headers(init.headers);
+      if (cookie && !headers.has('cookie')) headers.set('cookie', cookie);
+      if (!headers.has('sec-fetch-site')) headers.set('sec-fetch-site', 'same-origin');
+      const res = await rawApp.request(path, { ...init, headers });
+      const set = /nlsa_session=([^;]*)/.exec(res.headers.get('set-cookie') ?? '');
+      if (set) cookie = set[1] ? `nlsa_session=${set[1]}` : undefined;
+      return res;
+    },
+  };
 
   async function request(method: string, path: string, body?: unknown) {
     const init: RequestInit = { method };

@@ -1,3 +1,11 @@
+// A page that gets a 401 goes to the login page (ADR-0013). This runs first on every page that has the app's nav.
+const pageFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const res = await pageFetch(...args);
+  if (res.status === 401) location.replace('/login.html');
+  return res;
+};
+
 // Nav badges on every page (#44): Items on the List, the open Trip's state, Matches to review (on Review and More).
 async function navBadges() {
   const nav = (href) => document.querySelector(`.topbar nav a[href="${href}"]`);

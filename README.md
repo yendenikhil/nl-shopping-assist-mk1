@@ -48,7 +48,7 @@ docker compose pull && docker compose up -d   # every update
 
 `compose.yaml` has one service (`app`), one port and one volume (`shopping-assist-nl_data`, the database, which survives every update). The image is the published `ghcr.io/yendenikhil/shopping-assist-nl:1`; for a local build run `docker build -t ghcr.io/yendenikhil/shopping-assist-nl:1 .` (`Dockerfile`, `node:24-slim`). The app starts its own scheduler (see Scheduled jobs), so there is no second service. Back up the database before an update (see Backups). An update refreshes no Catalogue: Stores keep their prices until the next Friday run, except a chosen Store with no Listings, which is filled at once.
 
-Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). The app has no login (ADR-0003), and Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. The container's health check is `GET /api/health`, which answers `200 ok`. Logs: `docker compose logs -f app`. A job by hand: `docker compose exec app node src/cli/fetch-offers.ts`.
+Settings: a `.env` file next to `compose.yaml`, read by Compose: `HOST_PORT` (3000) and `BIND_ADDRESS` (`0.0.0.0`). Everyone signs in with a name and a password, and login cannot be turned off (ADR-0012). Docker's published ports bypass `ufw`, so set `BIND_ADDRESS` to the machine's Tailscale IP to keep it on the tailnet. The container's health check is `GET /api/health`, which answers `200 ok`. Logs: `docker compose logs -f app`. A job by hand: `docker compose exec app node src/cli/fetch-offers.ts`.
 
 ### Backups
 

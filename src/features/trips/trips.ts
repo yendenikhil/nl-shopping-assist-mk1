@@ -192,7 +192,7 @@ export function pickedItems(db: Database, household: number): Item[] {
  * while ticks and assignments stay as they are. Nothing is asked.
  */
 export async function validateList(deps: AppDeps): Promise<TripView> {
-  const household = currentHousehold(deps);
+  const household = currentHousehold();
   const items = pickedItems(deps.db, household);
   const open = openTrip(deps.db, household);
   if (open?.status === 'confirmed') return extendTrip(deps, open.id, { add: items });
@@ -947,7 +947,7 @@ export async function checkTripPrices(deps: AppDeps, tripId: number): Promise<Tr
  */
 export async function syncQuantityToOpenTrip(deps: AppDeps, itemId: number): Promise<void> {
   const { db } = deps;
-  const tripId = openTripId(db, currentHousehold(deps));
+  const tripId = openTripId(db, currentHousehold());
   if (tripId === undefined) return;
   const row = tripItemRows(db, tripId).find((r) => r.item_id === itemId);
   const item = findItem(db, itemId);

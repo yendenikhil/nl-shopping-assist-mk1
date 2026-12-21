@@ -31,7 +31,6 @@ interface Asked {
  */
 export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate[]> {
   const { db, clock, priceSources } = deps;
-  const household = currentHousehold(deps);
   const recent = new Map<string, Asked>();
 
   /** Asks Jumbo and stores the answer. A failing Jumbo answers nothing: the local Candidates stand. */
@@ -62,6 +61,7 @@ export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate
   return async (query) => {
     const connector = priceSources.connectors.find((c) => c.store === 'jumbo');
     const text = query.trim().toLowerCase().replace(/\s+/g, ' ');
+    const household = currentHousehold();
     // Jumbo is asked only while this Household uses it (ADR-0014), and while it has not refused us.
     if (!connector || text.length < MIN_QUERY_LENGTH || isBlocked(db, connector.store) || !storesInUse(db, household).includes('jumbo')) return [];
     // What the page already shows: read before Jumbo's answer is stored.

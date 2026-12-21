@@ -18,7 +18,7 @@ export function catalogueRoutes(deps: AppDeps): Hono {
   routes.get('/catalogue/refreshes', (c) => c.json({ refreshes: refreshStatuses(deps.db) }));
 
   /** The Stores whose prices may be old: not refreshed for more than 8 days, or never. */
-  routes.get('/catalogue/status', (c) => c.json(catalogueStatus(deps.db, deps.clock.now(), storesInUse(deps.db, currentHousehold(deps)))));
+  routes.get('/catalogue/status', (c) => c.json(catalogueStatus(deps.db, deps.clock.now(), storesInUse(deps.db, currentHousehold()))));
 
   /**
    * Search Listings at every Store: GET /api/search?q=campina boter
@@ -29,15 +29,15 @@ export function catalogueRoutes(deps: AppDeps): Hono {
    */
   routes.get('/search', (c) => {
     const query = c.req.query('q') ?? '';
-    const results = searchListings(deps.db, query, undefined, storesInUse(deps.db, currentHousehold(deps)));
-    const products = groupByProduct(deps.db, currentHousehold(deps), results);
+    const results = searchListings(deps.db, query, undefined, storesInUse(deps.db, currentHousehold()));
+    const products = groupByProduct(deps.db, currentHousehold(), results);
     const shown = products.flatMap((product) => product.listings.map((listing) => listing.id));
     const offerOf = listingOfferLookup(deps.db, deps.clock.now());
     const withOffer = <T extends Listing>(listing: T) => ({ ...listing, offer: offerOf(listing) });
     return c.json({
       results: results.map(withOffer),
       products: products.map((product) => ({ ...product, listings: product.listings.map(withOffer) })),
-      matches: pendingMatchesFor(deps.db, currentHousehold(deps), shown),
+      matches: pendingMatchesFor(deps.db, currentHousehold(), shown),
     });
   });
 

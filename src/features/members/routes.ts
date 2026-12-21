@@ -6,7 +6,8 @@ import { NameTakenError } from './members.ts';
 import { hashPassword, isAllowedPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.ts';
 import { codeMatches } from './setup-code.ts';
 import { completeSetup, InvalidSetupError, setupState } from './setup.ts';
-import { setSessionCookie } from './sign-ins.ts';
+import { endSignIn, setSessionCookie, startSignIn } from './sign-ins.ts';
+import { verifyPassword } from './passwords.ts';
 
 const NAME_MAX = 100;
 const text = (value: unknown, max: number): string | undefined =>
@@ -54,5 +55,38 @@ export function memberRoutes(deps: AppDeps): Hono {
     }
   });
 
+  /**
+   * { name, password }: signs in. A wrong password and an unknown name answer alike, in the same
+   * time (the unknown name is checked against a stand-in hash).
+   */
+  routes.post('/login', async (c) => {
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const input = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    const password = typeof input.password === 'string' ? input.password : '';
+    const member = memberNamed(deps, name);
+    const stored = member?.passwordHash ?? (await standInHash());
+    const right = await verifyPassword(password, stored);
+    if (!member || !right) return c.json({ error: 'Wrong name or password' }, 401);
+    setSessionCookie(c, startSignIn(deps.db, member.id, deps.clock.now()));
+    return c.json({ name: member.name, household: member.household });
+  });
+
+  /** Signs this browser out. */
+  routes.post('/logout', (c) => {
+    endSignIn(deps.db, c);
+    return c.json({ signedOut: true });
+  });
+
   return routes;
+}
+
+let standIn: Promise<string> | undefined;
+const standInHash = () => (standIn ??= hashPassword('a password nobody has'));
+
+function memberNamed(deps: AppDeps, name: string) {
+  const row = deps.db
+    .prepare('SELECT m.id, m.name, m.password_hash, h.name AS household FROM members m JOIN households h ON h.id = m.household_id WHERE m.name = ?')
+    .get(name);
+  return row ? { id: Number(row.id), name: String(row.name), passwordHash: String(row.password_hash), household: String(row.household) } : undefined;
 }

@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createApp } from '../../../src/app.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
 afterEach(() => {
@@ -17,9 +16,7 @@ it('gives the address of the source code, the project\'s own by default', async 
 
 it('gives the address of a changed copy when SOURCE_URL is set', async () => {
   vi.stubEnv('SOURCE_URL', 'https://example.org/my-fork');
-  const { deps } = createTestApp();
+  const res = await createTestApp().get('/api/about');
 
-  const res = await createApp(deps).request('/api/about');
-
-  expect(await res.json()).toEqual({ sourceUrl: 'https://example.org/my-fork' });
+  expect(res.body).toEqual({ sourceUrl: 'https://example.org/my-fork' });
 });

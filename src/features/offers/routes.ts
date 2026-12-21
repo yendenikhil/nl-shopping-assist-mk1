@@ -14,7 +14,7 @@ export function offerRoutes(deps: AppDeps): Hono {
 
   /** Offers running today, with their Listing. */
   routes.get('/offers', (c) => {
-    const inUse = storesInUse(deps.db, currentHousehold(deps));
+    const inUse = storesInUse(deps.db, currentHousehold());
     const offers = runningOffers(deps.db, deps.clock.now()).flatMap((offer) => {
       const listing = findListingById(deps.db, offer.listingId);
       if (!listing || !inUse.includes(listing.store.code)) return [];
@@ -37,7 +37,7 @@ export function offerRoutes(deps: AppDeps): Hono {
     const words = normaliseForSearch(c.req.query('q') ?? '').split(' ').filter(Boolean);
     const running = runningFolder(deps.db, deps.clock.now());
     const sold = soldNowCheck(deps.db);
-    const inUse = storesInUse(deps.db, currentHousehold(deps));
+    const inUse = storesInUse(deps.db, currentHousehold());
     const stores = allStores(deps.db).flatMap((store) => {
       if (!inUse.includes(store.code)) return [];
       const offers = running

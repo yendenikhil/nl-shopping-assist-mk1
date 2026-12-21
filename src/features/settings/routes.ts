@@ -8,7 +8,7 @@ export function settingsRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /** Every setting's current value (defaults included). */
-  routes.get('/settings', (c) => c.json(getSettings(deps.db, currentHousehold(deps))));
+  routes.get('/settings', (c) => c.json(getSettings(deps.db, currentHousehold())));
 
   /** Change some settings: { moveThresholdCents?, storeCap?, ... }. All or nothing; 400 if invalid. */
   routes.patch('/settings', async (c) => {
@@ -22,7 +22,7 @@ export function settingsRoutes(deps: AppDeps): Hono {
       return c.json({ error: 'Body must be an object of settings' }, 400);
     }
     try {
-      return c.json(updateSettings(deps.db, currentHousehold(deps), body as Record<string, unknown>));
+      return c.json(updateSettings(deps.db, currentHousehold(), body as Record<string, unknown>));
     } catch (error) {
       if (error instanceof InvalidSettingsError) return c.json({ error: error.message }, 400);
       throw error;
@@ -34,13 +34,13 @@ export function settingsRoutes(deps: AppDeps): Hono {
    * `notices`: Stores the Household chose that the Owner no longer allows, not told yet (ADR-0014).
    */
   routes.get('/settings/stores', (c) => {
-    const household = currentHousehold(deps);
+    const household = currentHousehold();
     return c.json({ stores: storeChoices(deps.db, household), notices: pendingNotices(deps.db, household) });
   });
 
   /** The Household has been shown its notices: they are not shown again. */
   routes.post('/settings/stores/notices/told', (c) => {
-    markNoticesTold(deps.db, currentHousehold(deps));
+    markNoticesTold(deps.db, currentHousehold());
     return c.json({ notices: [] });
   });
 
@@ -49,7 +49,7 @@ export function settingsRoutes(deps: AppDeps): Hono {
     const body: unknown = await c.req.json().catch(() => undefined);
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return c.json({ error: 'Body must be an object' }, 400);
     try {
-      const household = currentHousehold(deps);
+      const household = currentHousehold();
       return c.json({ stores: updateStores(deps.db, household, body), notices: pendingNotices(deps.db, household) });
     } catch (error) {
       if (error instanceof InvalidStoresError) return c.json({ error: error.message }, 400);
