@@ -12,6 +12,7 @@ import {
   RETIRED_ID_PREFIX,
   setListingProduct,
 } from '../catalogue/listings.ts';
+import { householdIds } from '../households/households.ts';
 import { listItems } from '../list/running-list.ts';
 import { listingIdsTickedOnOpenTrip } from '../trips/open-trip.ts';
 import { listPurchases } from '../trips/purchases.ts';
@@ -233,7 +234,12 @@ interface MatchRow {
 
 /** The Products the shopper uses: on the List, or bought (a purchase of a closed Trip, or ticked on the open Trip). */
 function productIdsInUse(db: Database): number[] {
-  const boughtListingIds = new Set([...listPurchases(db).map((p) => p.listingId), ...listingIdsTickedOnOpenTrip(db)]);
+  const boughtListingIds = new Set(
+    householdIds(db).flatMap((household) => [
+      ...listPurchases(db, household).map((p) => p.listingId),
+      ...listingIdsTickedOnOpenTrip(db, household),
+    ]),
+  );
   const bought = [...boughtListingIds].flatMap((listingId) => {
     const productId = findListingById(db, listingId)?.productId;
     return productId === null || productId === undefined ? [] : [productId];
@@ -243,7 +249,7 @@ function productIdsInUse(db: Database): number[] {
 
 /** Products of the Items on the List, chosen and fallback. */
 export function productIdsOnList(db: Database): number[] {
-  const listingIds = listItems(db).flatMap((item) =>
+  const listingIds = householdIds(db).flatMap((household) => listItems(db, household)).flatMap((item) =>
     item.kind === 'product' ? [item.product.listingId, ...(item.fallback ? [item.fallback.listingId] : [])] : [],
   );
   const ids = listingIds.flatMap((id) => {

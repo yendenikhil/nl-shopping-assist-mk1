@@ -6,6 +6,7 @@
 import type { Clock } from '../../clock.ts';
 import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { currentHousehold } from '../households/households.ts';
 import type { StoreRef } from '../../stores.ts';
 import { usualPriceCents } from '../catalogue/price-history.ts';
 import { brokenConnectors } from '../connector-status/connector-status.ts';
@@ -54,13 +55,13 @@ export interface ListComparisonView {
  * (its excluded Stores, and on a confirmed Trip its Stores and main Store). Store brand items, Items
  * on the Trip and Items no Store sells have none.
  */
-export function listComparisons(db: Database, now: Date): Map<number, ListComparisonView> {
-  const plan = oneItemPlanner(db, now);
-  const confirmedTripOpen = openTrip(db)?.status === 'confirmed';
+export function listComparisons(db: Database, household: number, now: Date): Map<number, ListComparisonView> {
+  const plan = oneItemPlanner(db, household, now);
+  const confirmedTripOpen = openTrip(db, household)?.status === 'confirmed';
   const usualPriceOf: UsualPriceOf = (listing) => usualPriceCents(db, listing.id, now) ?? listing.priceCents;
   const priceFrom = lastKnownPriceDays(brokenConnectors(db));
   const comparisons = new Map<number, ListComparisonView>();
-  for (const item of listItems(db)) {
+  for (const item of listItems(db, household)) {
     if (item.onTrip || item.kind !== 'product') continue;
     const assignment = plan(item);
     if (assignment.status !== 'assigned') continue;
@@ -108,15 +109,16 @@ export interface TakenSuggestionView {
  */
 export async function takeSuggestion(deps: AppDeps, itemId: number, suggestionId: string): Promise<TakenSuggestionView> {
   const { db, clock } = deps;
-  const item = listItemToCompare(db, itemId);
+  const household = currentHousehold(deps);
+  const item = listItemToCompare(db, household, itemId);
   await checkPrices(deps, listingRefsOf(db, [item]));
-  listSuggestion(db, itemId, suggestionId, clock.now());
+  listSuggestion(db, household, itemId, suggestionId, clock.now());
 
-  const open = openTrip(db);
+  const open = openTrip(db, household);
   const confirmed = open?.status === 'confirmed';
   const storesBefore = new Set(open && confirmed ? getTrip(db, open.id, clock.now()).storeLists.map((list) => list.store.code) : []);
   const { tripId, store } = transaction(db, () => {
-    const id = putOnTrip(db, clock.now(), open?.id, [item]);
+    const id = putOnTrip(db, household, clock.now(), open?.id, [item]);
     const taken = acceptOnTrip(db, id, confirmed, itemId, suggestionId, clock.now());
     if (!taken) throw new SuggestionNoLongerHoldsError(`The suggestion ${suggestionId} no longer holds on the Trip`);
     return { tripId: id, store: taken.store };
@@ -149,23 +151,23 @@ function acceptOnTrip(
 }
 
 /** "No thanks" on the List: the Trip's lasting rejection of a Suggestion the List makes for the Item. */
-export function rejectListSuggestion(db: Database, clock: Clock, itemId: number, suggestionId: string): void {
-  listItemToCompare(db, itemId);
-  listSuggestion(db, itemId, suggestionId, clock.now());
+export function rejectListSuggestion(db: Database, household: number, clock: Clock, itemId: number, suggestionId: string): void {
+  listItemToCompare(db, household, itemId);
+  listSuggestion(db, household, itemId, suggestionId, clock.now());
   rememberRejectedSuggestion(db, clock, itemId, suggestionId);
 }
 
 /** An Item on the List and not on the Trip: the List compares it. */
-function listItemToCompare(db: Database, itemId: number): Item {
-  const item = listItems(db).find((i) => i.id === itemId);
+function listItemToCompare(db: Database, household: number, itemId: number): Item {
+  const item = listItems(db, household).find((i) => i.id === itemId);
   if (!item) throw new UnknownItemError(`No Item ${itemId} on the List`);
   if (item.onTrip) throw new ItemOnTripError(`Item ${itemId} is on the Trip: take its Suggestions there`);
   return item;
 }
 
 /** The List's Suggestion for the Item, or a refusal when the List is not making it now. */
-function listSuggestion(db: Database, itemId: number, suggestionId: string, now: Date): SuggestionView {
-  const suggestion = listComparisons(db, now).get(itemId)?.suggestions.find((s) => s.id === suggestionId);
+function listSuggestion(db: Database, household: number, itemId: number, suggestionId: string, now: Date): SuggestionView {
+  const suggestion = listComparisons(db, household, now).get(itemId)?.suggestions.find((s) => s.id === suggestionId);
   if (!suggestion) throw new SuggestionNoLongerHoldsError(`The suggestion ${suggestionId} no longer holds for Item ${itemId}`);
   return suggestion;
 }
@@ -188,10 +190,11 @@ export interface ListPriceCheckView {
  */
 export async function checkListPrices(deps: AppDeps): Promise<ListPriceCheckView> {
   const { db, clock } = deps;
-  const items = listItems(db);
+  const household = currentHousehold(deps);
+  const items = listItems(db, household);
   const first = items.filter((item) => item.picked || item.onTrip);
   const rest = items.filter((item) => !item.picked && !item.onTrip);
-  const open = openTrip(db);
+  const open = openTrip(db, household);
   const before = open && getTrip(db, open.id, clock.now());
   const stores = await checkPrices(deps, listingRefsOf(db, first, rest), { budget: listPriceCheckBudget });
 

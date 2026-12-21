@@ -5,6 +5,7 @@
  */
 import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { currentHousehold } from '../households/households.ts';
 import { type Connector, type SourceListing, StoreBlockedError } from '../../price-sources/price-source.ts';
 import { findListingById } from '../catalogue/listings.ts';
 import { keepStoreAnswer } from '../catalogue/store-answer.ts';
@@ -28,7 +29,9 @@ interface Asked {
  * The live search of one app, which remembers what it was asked: what Jumbo's answer to `query`
  * adds to the local Candidates.
  */
-export function jumboSearch({ db, clock, priceSources }: AppDeps): (query: string) => Promise<Candidate[]> {
+export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate[]> {
+  const { db, clock, priceSources } = deps;
+  const household = currentHousehold(deps);
   const recent = new Map<string, Asked>();
   let pausedUntil = 0;
 
@@ -62,9 +65,9 @@ export function jumboSearch({ db, clock, priceSources }: AppDeps): (query: strin
     const text = query.trim().toLowerCase().replace(/\s+/g, ' ');
     if (!connector || text.length < MIN_QUERY_LENGTH) return [];
     // What the page already shows: read before Jumbo's answer is stored.
-    const shown = autocomplete(db, query);
+    const shown = autocomplete(db, household, query);
     const ids = await ask(connector, text);
-    return candidatesBeyond(db, shown, ids.flatMap((id) => findListingById(db, id) ?? []));
+    return candidatesBeyond(db, household, shown, ids.flatMap((id) => findListingById(db, id) ?? []));
   };
 }
 

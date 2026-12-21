@@ -42,17 +42,17 @@ interface PurchaseRow {
   closed_at: string;
 }
 
-/** Purchases, newest first. */
-export function listPurchases(db: Database, query: PurchaseQuery = {}): Purchase[] {
+/** The Household's purchases, newest first. */
+export function listPurchases(db: Database, household: number, query: PurchaseQuery = {}): Purchase[] {
   const rows = db
     .prepare(
       `SELECT ti.trip_id, ti.item_id, ti.listing_id, ti.product, ti.quantity, ti.price_cents,
               ti.effective_price_cents, ti.ticked_at, t.closed_at
        FROM trip_items ti JOIN trips t ON t.id = ti.trip_id
-       WHERE t.status = 'closed' AND ti.ticked_at IS NOT NULL AND ti.ticked_at >= ?
+       WHERE t.household_id = ? AND t.status = 'closed' AND ti.ticked_at IS NOT NULL AND ti.ticked_at >= ?
        ORDER BY ti.ticked_at DESC, ti.id DESC`,
     )
-    .all(query.since ?? '') as unknown as PurchaseRow[];
+    .all(household, query.since ?? '') as unknown as PurchaseRow[];
   return rows.map((row) => {
     const listing = findListingById(db, row.listing_id);
     if (!listing) throw new Error(`A purchase refers to missing Listing ${row.listing_id}`);

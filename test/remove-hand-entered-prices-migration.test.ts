@@ -59,7 +59,10 @@ function databaseWithHandEnteredPrices(): DatabaseSync {
     (2, 1, 2, 2, 2, 'vomar', 'chosen', 'cheapest', 319, 638, NULL)`);
   db.exec(`INSERT INTO trip_rejected_options (trip_id, item_id, listing_id) VALUES (2, 1, 2)`);
 
+  // With foreign keys off while they run, as the migration runner does, so a migration may rebuild a table others point to.
+  db.exec('PRAGMA foreign_keys = OFF');
   files.filter((f) => f >= REMOVE).forEach(run);
+  db.exec('PRAGMA foreign_keys = ON');
   return db;
 }
 

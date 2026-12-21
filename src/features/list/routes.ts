@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { currentHousehold } from '../households/households.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
 import { checkListPrices, listComparisons, rejectListSuggestion, SuggestionNoLongerHoldsError, takeSuggestion } from '../trips/list-side.ts';
@@ -17,6 +18,7 @@ import {
   MAX_QUANTITY,
   type ProductRef,
   removeItem,
+  requireItemOf,
   setAllPicked,
   setFallback,
   setPicked,
@@ -28,6 +30,13 @@ import {
 
 export function listRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
+  const household = currentHousehold(deps);
+  /** The id in the path, of an Item of this Household. */
+  const ownItemId = (param: string): number => {
+    const id = itemId(param);
+    requireItemOf(deps.db, household, id);
+    return id;
+  };
 
   /** The shared List: GET /api/list -> { items }, oldest first. */
   routes.get('/list', (c) => c.json({ items: listView(deps) }));
@@ -36,7 +45,7 @@ export function listRoutes(deps: AppDeps): Hono {
    * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { candidates }.
    * Products added before come first (`previouslyAdded: true`).
    */
-  routes.get('/list/autocomplete', (c) => c.json({ candidates: withOffers(deps, autocomplete(deps.db, c.req.query('q') ?? '')) }));
+  routes.get('/list/autocomplete', (c) => c.json({ candidates: withOffers(deps, autocomplete(deps.db, household, c.req.query('q') ?? '')) }));
 
   /**
    * What Jumbo's own search adds to those (#82): GET /api/list/autocomplete/jumbo?q=... -> { candidates }.
@@ -51,7 +60,7 @@ export function listRoutes(deps: AppDeps): Hono {
    */
   routes.get('/list/items/:id/same-item-candidates', (c) => {
     try {
-      return c.json({ candidates: sameItemCandidates(deps.db, itemId(c.req.param('id')), c.req.query('q') ?? '') });
+      return c.json({ candidates: sameItemCandidates(deps.db, ownItemId(c.req.param('id')), c.req.query('q') ?? '') });
     } catch (error) {
       return errorResponse(error);
     }
@@ -66,7 +75,7 @@ export function listRoutes(deps: AppDeps): Hono {
       const body = await jsonBody(c.req.raw);
       if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
       const quantity = body.quantity === undefined ? 1 : parseQuantity(body.quantity);
-      const item = addItem(deps.db, deps.clock, body.listingId as number, quantity, parseKind(body.kind));
+      const item = addItem(deps.db, household, deps.clock, body.listingId as number, quantity, parseKind(body.kind));
       // Added again while on the open Trip: the Trip takes the new quantity, as for a PATCH.
       if (item.onTrip) await syncQuantityToOpenTrip(deps, item.id);
       return c.json(findItemOnList(deps.db, item.id), 201);
@@ -82,7 +91,7 @@ export function listRoutes(deps: AppDeps): Hono {
   routes.patch('/list/items/:id', async (c) => {
     try {
       const body = await jsonBody(c.req.raw);
-      const id = itemId(c.req.param('id'));
+      const id = ownItemId(c.req.param('id'));
       const hasQuantity = body.quantity !== undefined;
       const hasFallback = body.fallbackListingId !== undefined;
       const hasPicked = body.picked !== undefined;
@@ -110,8 +119,8 @@ export function listRoutes(deps: AppDeps): Hono {
     try {
       const body = await jsonBody(c.req.raw);
       if (typeof body.picked !== 'boolean') throw new BadRequestError('picked must be true or false');
-      setAllPicked(deps.db, body.picked);
-      return c.json({ items: listItems(deps.db) });
+      setAllPicked(deps.db, household, body.picked);
+      return c.json({ items: listItems(deps.db, household) });
     } catch (error) {
       return errorResponse(error);
     }
@@ -122,7 +131,7 @@ export function listRoutes(deps: AppDeps): Hono {
     try {
       const body = await jsonBody(c.req.raw);
       if (!Number.isInteger(body.listingId)) throw new BadRequestError('listingId must be an integer');
-      return c.json(swapProduct(deps.db, deps.clock, itemId(c.req.param('id')), body.listingId as number));
+      return c.json(swapProduct(deps.db, deps.clock, ownItemId(c.req.param('id')), body.listingId as number));
     } catch (error) {
       return errorResponse(error);
     }
@@ -135,7 +144,7 @@ export function listRoutes(deps: AppDeps): Hono {
    */
   routes.post('/list/items/:id/suggestions/:suggestionId/take', async (c) => {
     try {
-      const taken = await takeSuggestion(deps, itemId(c.req.param('id')), c.req.param('suggestionId'));
+      const taken = await takeSuggestion(deps, ownItemId(c.req.param('id')), c.req.param('suggestionId'));
       return c.json(taken, taken.startedTrip ? 201 : 200);
     } catch (error) {
       return errorResponse(error);
@@ -151,8 +160,8 @@ export function listRoutes(deps: AppDeps): Hono {
   /** "No thanks" on a List Suggestion: rejected for good, as on the Trip -> the Item as the List shows it. */
   routes.post('/list/items/:id/suggestions/:suggestionId/reject', (c) => {
     try {
-      const id = itemId(c.req.param('id'));
-      rejectListSuggestion(deps.db, deps.clock, id, c.req.param('suggestionId'));
+      const id = ownItemId(c.req.param('id'));
+      rejectListSuggestion(deps.db, household, deps.clock, id, c.req.param('suggestionId'));
       return c.json(listView(deps).find((item) => item.id === id));
     } catch (error) {
       return errorResponse(error);
@@ -162,7 +171,7 @@ export function listRoutes(deps: AppDeps): Hono {
   /** Item settings: forget the suggestions rejected for this Item, so they can be made again. */
   routes.delete('/list/items/:id/rejected-suggestions', (c) => {
     try {
-      const id = itemId(c.req.param('id'));
+      const id = ownItemId(c.req.param('id'));
       return c.json(
         transaction(deps.db, () => {
           findItemOnList(deps.db, id);
@@ -177,18 +186,18 @@ export function listRoutes(deps: AppDeps): Hono {
 
   /** Clear all, step 1 (the confirm): how many Items are on the List and how many would leave the open Trip. */
   routes.get('/list/clear-all', (c) => {
-    const ids = listItems(deps.db).map((item) => item.id);
-    return c.json({ itemsOnList: ids.length, itemsLeavingTrip: countLeavingOpenTrip(deps.db, ids) });
+    const ids = listItems(deps.db, household).map((item) => item.id);
+    return c.json({ itemsOnList: ids.length, itemsLeavingTrip: countLeavingOpenTrip(deps.db, household, ids) });
   });
 
   /** Clear all: removes every Item; the unticked ones also leave the open Trip, the ticked ones stay on it. */
   routes.delete('/list', (c) => {
     const result = transaction(deps.db, () => {
-      const ids = listItems(deps.db).map((item) => item.id);
-      const takenOffTrip = countLeavingOpenTrip(deps.db, ids);
+      const ids = listItems(deps.db, household).map((item) => item.id);
+      const takenOffTrip = countLeavingOpenTrip(deps.db, household, ids);
       for (const id of ids) {
         removeItem(deps.db, deps.clock, id);
-        dropFromOpenTrip(deps.db, id);
+        dropFromOpenTrip(deps.db, household, id);
       }
       return { removed: ids.length, takenOffTrip };
     });
@@ -198,10 +207,10 @@ export function listRoutes(deps: AppDeps): Hono {
   /** Take an Item off the List. */
   routes.delete('/list/items/:id', (c) => {
     try {
-      const id = itemId(c.req.param('id'));
+      const id = ownItemId(c.req.param('id'));
       transaction(deps.db, () => {
         removeItem(deps.db, deps.clock, id);
-        dropFromOpenTrip(deps.db, id);
+        dropFromOpenTrip(deps.db, household, id);
       });
       return c.body(null, 204);
     } catch (error) {
@@ -231,8 +240,9 @@ function listView(deps: AppDeps) {
   // Each Product an Item names carries its Listing's best running Offer for the Item's quantity.
   const withOffer = (ref: ProductRef, quantity: number) => ({ ...ref, offer: offerOf({ id: ref.listingId, priceCents: ref.priceCents }, quantity) });
   // An Item not on the Trip also carries its best option and Suggestions, as Validation would make them.
-  const comparisons = listComparisons(deps.db, deps.clock.now());
-  return listItems(deps.db).map((item) => {
+  const household = currentHousehold(deps);
+  const comparisons = listComparisons(deps.db, household, deps.clock.now());
+  return listItems(deps.db, household).map((item) => {
     const comparison = comparisons.get(item.id) ?? null;
     return item.kind === 'store_brand'
       ? { ...item, listing: withOffer(item.listing, item.quantity), comparison }

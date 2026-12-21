@@ -25,15 +25,15 @@ export const CANDIDATE_LIMIT = 8;
  * the List), plus all the Product's Listings, cheapest first.
  */
 export interface Candidate extends Listing {
-  /** True when this Product was on the List before (now or in the past), through any of its Listings. */
+  /** True when this Product was on the Household's List before (now or in the past), through any of its Listings. */
   previouslyAdded: boolean;
   listings: Listing[];
 }
 
-export function autocomplete(db: Database, query: string, limit = CANDIDATE_LIMIT): Candidate[] {
+export function autocomplete(db: Database, household: number, query: string, limit = CANDIDATE_LIMIT): Candidate[] {
   const matches = searchListings(db, query, Number.POSITIVE_INFINITY);
   if (matches.length === 0) return [];
-  const candidates = toCandidates(db, groupByProduct(db, matches));
+  const candidates = toCandidates(db, household, groupByProduct(db, matches));
   return [...candidates.filter((c) => c.previouslyAdded), ...candidates.filter((c) => !c.previouslyAdded)].slice(0, limit);
 }
 
@@ -42,7 +42,7 @@ export function autocomplete(db: Database, query: string, limit = CANDIDATE_LIMI
  * live Jumbo search, #82). A Listing whose Product is shown already gets a Candidate of its own: a
  * shown row is never changed.
  */
-export function candidatesBeyond(db: Database, shown: readonly Candidate[], found: readonly Listing[], limit = CANDIDATE_LIMIT): Candidate[] {
+export function candidatesBeyond(db: Database, household: number, shown: readonly Candidate[], found: readonly Listing[], limit = CANDIDATE_LIMIT): Candidate[] {
   const onShow = new Set(shown.flatMap((candidate) => candidate.listings.map((listing) => listing.id)));
   const unshown = found.filter((listing) => !onShow.has(listing.id));
   if (unshown.length === 0) return [];
@@ -51,11 +51,11 @@ export function candidatesBeyond(db: Database, shown: readonly Candidate[], foun
       ? { ...group, listings: group.listings.filter((listing) => unshown.some((u) => u.id === listing.id)) }
       : group,
   );
-  return toCandidates(db, groups).slice(0, limit);
+  return toCandidates(db, household, groups).slice(0, limit);
 }
 
-function toCandidates(db: Database, groups: readonly ProductGroup[]): Candidate[] {
-  const added = everAddedListingIds(db);
+function toCandidates(db: Database, household: number, groups: readonly ProductGroup[]): Candidate[] {
+  const added = everAddedListingIds(db, household);
   return groups.map((group): Candidate => ({
     ...group.listings[0]!,
     // Added as a Listing no search shows (one kept from Lidl) counts too.
