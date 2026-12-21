@@ -17,7 +17,7 @@ describe('the compose.yaml shown in the README', () => {
 })
 
 describe('the user guides', () => {
-  const guides = ['install.md', 'reach-it.md', 'update-and-restore.md']
+  const guides = ['install.md', 'reach-it.md', 'troubleshooting.md', 'update-and-restore.md', 'using.md']
 
   it('exist, and the README links each of them', () => {
     for (const guide of guides) {
