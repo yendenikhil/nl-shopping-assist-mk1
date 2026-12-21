@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { dailyJobs, type JobRuns, jobCommand, jobsDue as jobsDueWith, recordRun } from '../../src/scheduler/daily-jobs.ts';
+import { dailyJobs, updateCheckJob, type JobRuns, jobCommand, jobsDue as jobsDueWith, recordRun } from '../../src/scheduler/daily-jobs.ts';
 import type { Timetable } from '../../src/scheduler/timetable.ts';
 
 // The daily jobs (#49), at the installation's own times (#121): two jobs at Amsterdam times, a
 // missed run caught up, a failed Offer fetch retried every 20 minutes, 3 times.
 
-const timetable: Timetable = { healthCheckAt: '07:00', offersAt: '08:30', refreshWeekday: 5, refreshAt: '03:00' };
+const timetable: Timetable = { healthCheckAt: '07:00', offersAt: '08:30', updateCheckAt: '07:30', refreshWeekday: 5, refreshAt: '03:00' };
 const jobsDue = (runs: JobRuns, now: Date, own: Timetable = timetable) => jobsDueWith(runs, now, dailyJobs(own));
 const names = (jobs: readonly { name: string }[]) => jobs.map((job) => job.name);
 // 2026-12-09 is winter time: Amsterdam is UTC+1.
@@ -85,5 +85,16 @@ describe('A daily job that is run again', () => {
   it('is never a retry for a job that has no retry', () => {
     const health = dailyJobs(timetable).find((job) => job.name === 'health-check')!;
     expect(jobCommand(recordRun({}, 'health-check', at('07:00'), false), health, at('07:30'))).toEqual(['src/cli/check-connectors.ts']);
+  });
+});
+
+describe('The update check job (#140)', () => {
+  it('runs at the timetable\'s time, once a day, and is not retried when it fails', () => {
+    const job = updateCheckJob(timetable);
+    expect([job.name, job.at, job.script]).toEqual(['update-check', '07:30', 'src/cli/check-updates.ts']);
+    expect(names(jobsDueWith({}, at('07:29'), [job]))).toEqual([]);
+    expect(names(jobsDueWith({}, at('07:30'), [job]))).toEqual(['update-check']);
+    const failed = recordRun({}, 'update-check', at('07:30'), false);
+    expect(names(jobsDueWith(failed, at('08:59'), [job]))).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@ import type { Timetable } from '../../src/scheduler/timetable.ts';
 // The weekly Catalogue refresh (#76): one night of the week, at the installation's own time (#121); here Friday 03:00 Amsterdam time unless a test says otherwise. Times here are written with
 // Amsterdam's offset; 2026-12-11 is a Friday in winter time (UTC+1).
 
-const timetable: Timetable = { healthCheckAt: '07:00', offersAt: '08:30', refreshWeekday: 5, refreshAt: '03:00' };
+const timetable: Timetable = { healthCheckAt: '07:00', offersAt: '08:30', updateCheckAt: '07:30', refreshWeekday: 5, refreshAt: '03:00' };
 const refreshesDue = (stores: readonly StoreRefreshState[], runs: JobRuns, now: Date, own: Timetable = timetable) =>
   refreshesDueWith(stores, runs, now, own);
 

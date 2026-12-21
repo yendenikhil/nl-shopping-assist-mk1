@@ -45,6 +45,18 @@
         </div>
       </section>
 
+      <h2 class="section-title">Version</h2>
+      <p class="size" id="version">Shopping Assist NL</p>
+      <section id="updates-section" hidden>
+        <p class="size" id="newer" hidden></p>
+        <label class="setting setting-check">
+          <input id="update-check" type="checkbox" />
+          <span class="name">Check GitHub once a day for updates and notices</span>
+          <span class="size">Sends only this Installation's address to GitHub, with no account and no version. Turning it off also stops a withdrawal of a Store from reaching this Installation.</span>
+        </label>
+        <p id="updates-status" class="status" aria-live="polite"></p>
+      </section>
+
       <h2 class="section-title">Allowed Stores</h2>
       <p class="size" id="allowed-hint">The Stores this Installation may ask for prices.</p>
       <form id="allowed-form" class="settings-form"><div id="allowed-stores"></div></form>
