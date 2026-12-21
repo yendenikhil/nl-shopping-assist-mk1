@@ -2,6 +2,7 @@
 // (tick Items off, then close the Trip), or a closed Trip's record.
 // Shows /trip.html?id=N, or the latest Trip without an id.
 import { CARD } from '/loyalty-card.js';
+import { keepCurrent, reloadKeepingMessage } from '/catch-up.js';
 
 const title = document.querySelector('#trip-title');
 const status = document.querySelector('#trip-status');
@@ -34,7 +35,11 @@ async function api(method, path, body) {
   const res = await fetch(path, init);
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    // Another Member got there first ("Anna closed this Trip at 14:40"): the page shows why, and reloads.
+    if (res.status === 409) reloadKeepingMessage(status, load);
+    throw new Error(data?.error ?? `HTTP ${res.status}`);
+  }
   return data;
 }
 
@@ -355,6 +360,7 @@ function renderStoreList(list) {
 function renderStoreListItem(item) {
   const row = document.createElement(trip.status === 'confirmed' ? 'label' : 'div');
   row.className = `result store-list-item${item.ticked ? ' ticked' : ''}`;
+  row.dataset.itemId = item.itemId;
   if (trip.status === 'confirmed') {
     row.classList.add('tickable');
     const box = document.createElement('input');
@@ -445,3 +451,10 @@ function textEl(tag, className, text) {
 }
 
 load();
+// No push (ADR-0012): ask every 5 s while a Trip is being shopped, and reload on coming back into view.
+keepCurrent({
+  get: (path) => fetch(path).then((res) => res.json()),
+  reload: load,
+  everyMs: 5000,
+  active: () => trip?.status === 'confirmed',
+});

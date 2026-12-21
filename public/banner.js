@@ -46,6 +46,14 @@ window.fetch = async (...args) => {
   return res;
 };
 
+// Pages that show data and have nothing typed on them reload it when they come back into view (ADR-0016).
+// The List and the Trip do it themselves (catch-up.js); Settings, Search and the sign-in pages hold what is being typed.
+if (['/offers.html', '/review.html', '/linked.html', '/activity.html', '/more.html'].includes(location.pathname)) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') location.reload();
+  });
+}
+
 // Nav badges on every page (#44): Items on the List, the open Trip's state, Matches to review (on Review and More).
 async function navBadges() {
   const nav = (href) => document.querySelector(`.topbar nav a[href="${href}"]`);

@@ -829,6 +829,30 @@ a.name {
  * Wider screens (tablet, desktop): the navigation goes back into the top bar with every page, and
  * rows put everything on one line.
  */
+/* What another Member just changed (ADR-0016): "Anna ticked Melk", and its row, for a few seconds. */
+.catch-up-note {
+  background: var(--accent-soft, #e3f3ea);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.changed {
+  animation: changed 4s ease-out;
+}
+
+@keyframes changed {
+  from {
+    background: #fff3b0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .changed {
+    animation: none;
+    outline: 2px solid #c9a400;
+  }
+}
+
 @media (min-width: 40rem) {
   body {
     padding-bottom: env(safe-area-inset-bottom);
