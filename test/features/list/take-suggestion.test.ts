@@ -173,3 +173,30 @@ describe('No thanks', () => {
     expect((await api.post(`/api/list/items/${boterId}/suggestions/upsize-1/reject`)).status).toBe(409);
   });
 });
+
+describe('Activity of a Suggestion', () => {
+  const activity = async (api: Api) => (await api.get('/api/activity')).body.entries as Array<{ id: number; text: string; canUndo: boolean }>;
+
+  it('records taking it and undoing takes the Item off the Trip again', async () => {
+    const { api } = await aShopper();
+    const boterId = await add(api, boterDirk);
+    await take(api, boterId, 'multibuy-2');
+    const [entry] = await activity(api);
+    expect(entry!.text).toBe('Member of Household 1 took a suggestion for Campina Botergoud gezouten');
+
+    expect((await api.post(`/api/activity/${entry!.id}/undo`)).status).toBe(200);
+    expect(await listItem(api, boterId)).toMatchObject({ picked: true, onTrip: false });
+    expect((await activity(api))[0]!.canUndo).toBe(false); // the undo cannot put it back
+  });
+
+  it('records rejecting it, and undoing makes the Suggestion again', async () => {
+    const { api } = await aShopper();
+    const boterId = await add(api, boterDirk);
+    await api.post(`/api/list/items/${boterId}/suggestions/multibuy-2/reject`);
+    const [entry] = await activity(api);
+    expect(entry!.text).toContain('rejected a suggestion for Campina Botergoud gezouten');
+
+    await api.post(`/api/activity/${entry!.id}/undo`);
+    expect(await listItem(api, boterId)).toMatchObject({ rejectedSuggestions: 0 });
+  });
+});

@@ -49,8 +49,12 @@ export function openDatabase(path: string, options: Pick<MigrationOptions, 'migr
  * Runs `fn` in a transaction: all of its writes land, or none do. It takes the write lock at once:
  * a transaction that reads first and only then asks for it fails straight away when another process
  * is writing, instead of waiting out `busy_timeout`.
+ *
+ * Inside a transaction already (a change that writes its Activity entry around a function that has its
+ * own transaction), `fn` simply joins it: the outer one commits or rolls back all of it.
  */
 export function transaction<T>(db: Database, fn: () => T): T {
+  if (db.isTransaction) return fn();
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = fn();
