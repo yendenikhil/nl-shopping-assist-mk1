@@ -28,6 +28,10 @@ _Avoid_: Setup password, install key
 A link that lets one person become a **Member** of a given **Household**: one that already exists, or a new one an **Owner** has made. It is made by an Owner or by a Member of that Household.
 _Avoid_: Invite code, sign-up link
 
+**Reset link**:
+A link that lets one **Member** choose a new password, made by an **Owner** or, for an Owner, by a command in the container. It works once, for 24 hours, and using it ends the Member's other sign-ins.
+_Avoid_: Recovery code, forgot-password e-mail
+
 **Activity**:
 The **Household**'s record of every change its **Members** made to its data: who, what and when. The **Installation**'s own record, of what **Owners** did, is its **Installation activity**.
 _Avoid_: Log, audit trail, history
