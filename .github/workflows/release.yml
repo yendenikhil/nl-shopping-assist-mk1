@@ -1,5 +1,5 @@
 # Publishes the images when a version tag is pushed. Nothing else (a push to main included) publishes.
-#   vX.Y.Z       -> ghcr.io/yendenikhil/shopping-assist-nl:X.Y.Z, :X.Y, :X, :latest, and a GitHub Release
+#   vX.Y.Z       -> ghcr.io/yendenikhil/shopping-assist-nl:X.Y.Z, :X.Y, :X, :latest, and a GitHub Release with compose.yaml attached
 #   vX.Y.Z-rc.N  -> only :X.Y.Z-rc.N, and a release marked as a pre-release
 name: Release
 
@@ -103,4 +103,4 @@ jobs:
         run: |
           flags=--generate-notes
           if [ "$STABLE" != "true" ]; then flags="$flags --prerelease"; fi
-          gh release create "$GITHUB_REF_NAME" $flags --title "$GITHUB_REF_NAME" --verify-tag
+          gh release create "$GITHUB_REF_NAME" compose.yaml $flags --title "$GITHUB_REF_NAME" --verify-tag
