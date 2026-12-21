@@ -83,3 +83,8 @@ export function joinWithInvitation(
     return { signIn: startSignIn(db, member, input.now), household: String(row.household) };
   });
 }
+
+/** Whether a Member of the Household has made an Invitation, used or not. */
+export function householdHasInvited(db: Database, household: number): boolean {
+  return db.prepare('SELECT 1 FROM invitations WHERE household_id = ? LIMIT 1').get(household) !== undefined;
+}
