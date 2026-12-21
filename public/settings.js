@@ -122,3 +122,55 @@ api('GET', '/api/settings/stores')
   .catch((error) => {
     storesStatus.textContent = `Could not load the Stores: ${error.message}`;
   });
+
+// The Household's Members, and an Invitation for one more (#134). The link is shown as text to
+// select: the clipboard API does not work over plain HTTP.
+const membersEl = document.querySelector('#members');
+const membersStatus = document.querySelector('#members-status');
+const invitationBox = document.querySelector('#invitation');
+const invitationLink = document.querySelector('#invitation-link');
+
+function showMembers({ members }) {
+  membersEl.replaceChildren(
+    ...members.map((member) => {
+      const li = document.createElement('li');
+      li.append(`${member.name}${member.you ? ' (you)' : ''}${member.owner ? ' · Owner' : ''} `);
+      if (!member.you) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'primary-button secondary';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', async () => {
+          if (!confirm(`Remove ${member.name}? They are signed out at once. Your Household's data stays.`)) return;
+          try {
+            await api('DELETE', `/api/members/${member.id}`);
+            showMembers(await api('GET', '/api/members'));
+            membersStatus.textContent = `${member.name} was removed.`;
+          } catch (error) {
+            membersStatus.textContent = `Could not remove: ${error.message}`;
+          }
+        });
+        li.append(remove);
+      }
+      return li;
+    }),
+  );
+}
+
+document.querySelector('#invite').addEventListener('click', async () => {
+  try {
+    const { token } = await api('POST', '/api/invitations');
+    invitationLink.value = `${location.origin}/join.html#${token}`;
+    invitationBox.hidden = false;
+    invitationLink.select();
+  } catch (error) {
+    membersStatus.textContent = `Could not make an Invitation: ${error.message}`;
+  }
+});
+invitationLink.addEventListener('focus', () => invitationLink.select());
+
+api('GET', '/api/members')
+  .then(showMembers)
+  .catch((error) => {
+    membersStatus.textContent = `Could not load the Members: ${error.message}`;
+  });

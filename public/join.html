@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f7a4d" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Join · Shopping Assist NL</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Shopping Assist NL</h1>
+    </header>
+
+    <main>
+      <h2 id="heading">Join a Household</h2>
+      <div id="about" hidden>
+        <p id="members" class="size"></p>
+        <p id="owners" class="size"></p>
+        <p class="size">
+          Whoever runs this Installation sees the Household's name and its Members' names, never its List. They can read everything
+          stored on the machine they run it on.
+        </p>
+      </div>
+
+      <form id="join-form" class="settings-form" hidden>
+        <label class="setting">
+          <span class="name">Your name</span>
+          <span class="size">You sign in with it.</span>
+          <input id="name" name="name" type="text" required maxlength="100" autocomplete="username" autocapitalize="none" />
+        </label>
+        <label class="setting">
+          <span class="name">Password</span>
+          <span class="size">At least 15 characters, at most 256. A few words in a row is fine.</span>
+          <input id="password" name="password" type="password" required minlength="15" maxlength="256" autocomplete="new-password" />
+        </label>
+        <button type="submit" class="primary-button" id="join"></button>
+      </form>
+      <p id="status" class="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/join.js"></script>
+  </body>
+</html>
