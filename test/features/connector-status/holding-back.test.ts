@@ -94,17 +94,49 @@ describe('A lasting Block', () => {
   });
 
   it('lasts until the Owner allows the Store again', async () => {
-    const { api } = await aBlockedAh();
+    const { api, ah } = await aBlockedAh();
     for (let day = 0; day < 15; day++) {
       hours(api, 24);
       await api.checkHealth();
     }
+    ah.failWith = undefined;
 
     const { stores } = (await api.patch('/api/settings/stores', { allowed: ['ah'] })).body;
 
     expect(stores[0].allowed).toBe(true);
     expect(stores[0].stoppedBecause).toBeUndefined();
     expect((await api.fetchOffers()).body.connectors).toHaveLength(1);
+  });
+
+  it('sends one health check at once when the Owner allows the Store again; a pass resumes it', async () => {
+    const { api, ah } = await aBlockedAh();
+    for (let day = 0; day < 15; day++) {
+      hours(api, 24);
+      await api.checkHealth();
+    }
+    ah.failWith = undefined;
+
+    const res = await api.patch('/api/settings/stores', { allowed: ['ah'] });
+
+    expect(res.body.refused).toEqual([]);
+    expect(res.body.stores[0]).toEqual(expect.objectContaining({ code: 'ah', allowed: true }));
+    expect((await api.get('/api/connectors')).body.stopped).toEqual([]);
+  });
+
+  it('keeps the Store off, and tells the Owner at once, when that health check fails; no new 14 days of checks start', async () => {
+    const { api } = await aBlockedAh();
+    for (let day = 0; day < 15; day++) {
+      hours(api, 24);
+      await api.checkHealth();
+    }
+
+    const res = await api.patch('/api/settings/stores', { allowed: ['ah'] });
+
+    expect(res.body.refused).toEqual([{ store: 'ah', error: 'AH: HTTP 403' }]);
+    expect(res.body.stores[0]).toEqual(expect.objectContaining({ code: 'ah', allowed: false, stoppedBecause: expect.stringContaining('14 days') }));
+    hours(api, 24);
+    expect((await api.checkHealth()).body.connectors).toEqual([]);
+    expect(allowedCodes(await api.get('/api/settings/stores'))).toEqual([]);
   });
 
   it('is said on every page: the Stores the Installation stopped asking', async () => {

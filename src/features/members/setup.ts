@@ -55,7 +55,7 @@ export function completeSetup(db: Database, input: SetupInput): string {
     const existing = emptyHousehold(db);
     const household = existing?.id ?? createHousehold(db, input.household);
     if (existing) renameHousehold(db, household, input.household);
-    updateStores(db, household, { allowed: input.stores, used: input.stores }, { firstStart: true });
+    updateStores(db, household, { allowed: input.stores, used: input.stores }, { firstStart: true, now: input.now });
     const member = createMember(db, { household, name: input.name, passwordHash: input.passwordHash, owner: true, now: input.now });
     return startSignIn(db, member, input.now);
   });

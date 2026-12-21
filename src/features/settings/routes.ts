@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
-import { InvalidStoresError, markNoticesTold, pendingNotices, storeChoices, updateStores } from '../stores/chosen-stores.ts';
+import { InvalidStoresError, markNoticesTold, pendingNotices, storeChoices, updateStoresAndCheck } from '../stores/chosen-stores.ts';
 import { getSettings, InvalidSettingsError, updateSettings } from './settings.ts';
 
 export function settingsRoutes(deps: AppDeps): Hono {
@@ -44,13 +44,17 @@ export function settingsRoutes(deps: AppDeps): Hono {
     return c.json({ notices: [] });
   });
 
-  /** Change { allowed?: codes, used?: codes }; the Household may use only allowed Stores. 400 if invalid. */
+  /**
+   * Change { allowed?: codes, used?: codes }; the Household may use only allowed Stores. 400 if invalid.
+   * A Store allowed again after a lasting Block gets one health check at once: `refused` names those
+   * that failed it, which stay off.
+   */
   routes.patch('/settings/stores', async (c) => {
     const body: unknown = await c.req.json().catch(() => undefined);
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return c.json({ error: 'Body must be an object' }, 400);
     try {
       const household = currentHousehold();
-      return c.json({ stores: updateStores(deps.db, household, body), notices: pendingNotices(deps.db, household) });
+      return c.json({ ...(await updateStoresAndCheck(deps, household, body)), notices: pendingNotices(deps.db, household) });
     } catch (error) {
       if (error instanceof InvalidStoresError) return c.json({ error: error.message }, 400);
       throw error;
