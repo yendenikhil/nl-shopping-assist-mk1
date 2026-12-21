@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
+import { currentHousehold } from '../households/households.ts';
 import {
   CannotLinkError,
   confirmMatch,
@@ -43,7 +44,7 @@ export function matchingRoutes(deps: AppDeps): Hono {
       return c.json({ error: 'Send { listingId, otherListingId }' }, 400);
     }
     try {
-      return c.json(linkListings(deps.db, body!.listingId as number, body!.otherListingId as number, deps.clock.now()));
+      return c.json(linkListings(deps.db, currentHousehold(deps), body!.listingId as number, body!.otherListingId as number, deps.clock.now()));
     } catch (error) {
       if (error instanceof UnknownMatchError) return c.json({ error: error.message }, 404);
       if (error instanceof CannotLinkError) return c.json({ error: error.message }, 409);
@@ -59,7 +60,7 @@ export function matchingRoutes(deps: AppDeps): Hono {
     const body = (await c.req.json().catch(() => undefined)) as { listingId?: unknown } | undefined;
     if (!Number.isInteger(body?.listingId)) return c.json({ error: 'Send { listingId }' }, 400);
     try {
-      return c.json(unlinkListing(deps.db, body!.listingId as number, deps.clock.now()));
+      return c.json(unlinkListing(deps.db, currentHousehold(deps), body!.listingId as number, deps.clock.now()));
     } catch (error) {
       if (error instanceof UnknownMatchError) return c.json({ error: error.message }, 404);
       if (error instanceof CannotLinkError) return c.json({ error: error.message }, 409);
@@ -68,10 +69,10 @@ export function matchingRoutes(deps: AppDeps): Hono {
   });
 
   /** The Listing is the candidate Product: POST /api/matches/:id/confirm -> the decided Match. */
-  routes.post('/matches/:id/confirm', (c) => decision(() => confirmMatch(deps.db, matchId(c.req.param('id')), deps.clock.now())));
+  routes.post('/matches/:id/confirm', (c) => decision(() => confirmMatch(deps.db, currentHousehold(deps), matchId(c.req.param('id')), deps.clock.now())));
 
   /** The Listing is not the candidate Product; never asked again: POST /api/matches/:id/reject. */
-  routes.post('/matches/:id/reject', (c) => decision(() => rejectMatch(deps.db, matchId(c.req.param('id')), deps.clock.now())));
+  routes.post('/matches/:id/reject', (c) => decision(() => rejectMatch(deps.db, currentHousehold(deps), matchId(c.req.param('id')), deps.clock.now())));
 
   return routes;
 }
