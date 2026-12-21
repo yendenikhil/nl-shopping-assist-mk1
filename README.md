@@ -24,6 +24,18 @@ Jumbo starts empty either way: its Listings come in as you search (see Autocompl
 
 Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can connect), `DATABASE_PATH` (`data/shopping.db`, git-ignored).
 
+### First start
+
+Until an Owner exists, every start writes a setup code to the log (`docker compose logs app`). The app opens on a setup page that asks for it, makes the first Owner and their Household, and lets them tick the Stores to read. Nothing is asked of a Store before that. An installation that upgrades from before sign-in names its existing Household on the same page and keeps its List. After setup the page is gone and the code is no longer written (ADR-0012).
+
+### Before you choose Stores
+
+This app reads prices from the Stores' own websites and app services. No Store has approved it, and any of them may block it or change its service at any time.
+
+Jumbo's and Dirk's terms of use forbid automated reading of their sites. Whether those terms apply to someone without an account has not been settled for an app like this one; if you have an account with a Store, you may have agreed to its terms. You decide which Stores your installation reads, and you are responsible for that choice.
+
+The app names itself to each Store, asks slowly, and stops a Store's weekly refresh when that Store blocks it. If a Store asks you to stop, turn it off and open an issue. This is not legal advice.
+
 ### Install with Docker
 
 Docker is the only supported install. On a machine with Docker and Compose v2, from a checkout:

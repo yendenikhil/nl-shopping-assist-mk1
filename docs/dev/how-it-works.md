@@ -69,6 +69,12 @@ These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g
 - Never edit a migration after it has been merged. Add a new one instead.
 - Only depend on tables from migrations that are already merged, not on another in-flight ticket's migration.
 
+## Members and the first start
+
+`src/features/members/` holds the Members (`members`, `sign_ins` tables, ADR-0012). Passwords are Argon2id hashes with their parameters inside the hash string (`passwords.ts`, `node:crypto`'s `argon2`). A sign-in is a row holding the SHA-256 of a random token; the cookie `nlsa_session` carries the token (`sign-ins.ts`).
+
+Until an Owner exists, `src/server.ts` makes a setup code at every start and logs it (`setup-code.ts`, 128 bits in groups), keeps it in `AppDeps.setupCode`, and redirects every page to `/setup.html`. `GET /api/setup` says whether this is a fresh install (no Household with data: a new one is made, or the empty first Household reused) or an upgrade (Stores are allowed, so the existing Household is named); `POST /api/setup` checks the code, makes the Owner, allows and chooses the ticked Stores in one transaction and signs the Owner in. Both answer 404 once an Owner exists. Requiring a sign-in on the other routes comes in a later ticket. The text for installers is in the README and its first two sentences in `installer-text.ts`: keep them in step.
+
 ## The price source interface
 
 `src/price-sources/price-source.ts`. Every Store Connector implements `PriceSource`:
