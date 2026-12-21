@@ -111,7 +111,7 @@ If you ran the app from a checkout of the code (the Compose project `nl-shopping
 
 5. The app makes its automatic backup, migrates the data and prints a setup code in its log (`docker compose logs app`). Open the app: the setup page names your existing [Household](../../GLOSSARY.md) and makes its first [Owner](../../GLOSSARY.md). Then invite the rest of the Household.
 
-To check that nothing was lost, print the row counts of the main tables once the new app runs, and compare them with what you expect (your Items, Trips and Products). The command opens the database read-only: it writes, migrates and backs up nothing.
+To check that nothing was lost, print the row counts of the main tables once the new app runs, and compare them with what you expect (your [Items](../../GLOSSARY.md), [Trips](../../GLOSSARY.md) and [Products](../../GLOSSARY.md)). The command opens the database read-only: it writes, migrates and backs up nothing.
 
 ```sh
 docker compose exec app npm run counts
