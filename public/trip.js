@@ -169,17 +169,23 @@ function render(next) {
 function tripState() {
   const created = new Date(trip.createdAt).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   if (trip.status === 'draft') return textEl('span', 'trip-state draft', `Draft · validated ${created} · not confirmed yet`);
-  if (trip.status === 'closed') return textEl('span', 'trip-state closed', 'Closed');
+  if (trip.status === 'closed') return textEl('span', 'trip-state closed', trip.closedBy ? `Closed by ${trip.closedBy}, ${clock(trip.closedAt)}` : 'Closed');
   const items = trip.storeLists.flatMap((list) => list.items);
   const ticked = items.filter((item) => item.ticked).length;
-  return textEl('span', 'trip-state shopping', `Shopping · ${ticked} of ${items.length} ticked · ${trip.storeLists.length} Store${trip.storeLists.length === 1 ? '' : 's'}`);
+  const confirmed = trip.confirmedBy ? ` · Confirmed by ${trip.confirmedBy}, ${clock(trip.confirmedAt)}` : '';
+  return textEl('span', 'trip-state shopping', `Shopping · ${ticked} of ${items.length} ticked · ${trip.storeLists.length} Store${trip.storeLists.length === 1 ? '' : 's'}${confirmed}`);
+}
+
+/** The time of day, "14:02". */
+function clock(iso) {
+  return new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Takes an unticked Item off the Trip only; it stays on the List, unpicked (#42, #53). */
 function removeButton(item) {
   return linkButton('Remove', `Take ${item.name} off the Trip (it stays on the List)`, (event) => {
     event.preventDefault(); // inside a Store list row's label: do not tick
-    if (!confirm(`Take ${item.name} off the Trip? It stays on the List, unpicked.`)) return;
+    // No question: the Activity can undo it (ADR-0016).
     change('DELETE', `/api/trips/${trip.id}/items/${item.itemId}`);
   });
 }
@@ -368,6 +374,8 @@ function renderStoreListItem(item) {
   }
   const name = optionName(item.quantity, item.option);
   if (trip.status === 'confirmed' && !item.ticked) name.append(removeButton(item));
+  // Who ticked it, and when: "Nik · 14:02".
+  if (item.ticked && item.tickedBy) name.append(textEl('span', 'size', `${item.tickedBy} · ${clock(item.tickedAt)}`));
   row.append(name, optionPrice(item.option));
   return row;
 }

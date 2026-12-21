@@ -9,7 +9,7 @@ import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
 import { recordInstallation } from '../activity/installation-activity.ts';
 
-const requestHousehold = new AsyncLocalStorage<{ household: number; member: number | undefined }>();
+const requestHousehold = new AsyncLocalStorage<{ household: number; member: number | undefined; undoable?: number }>();
 
 /** Runs `work` for a request of a Member of this Household (`member`: who, for the Activity). */
 export function forHousehold<T>(household: number, work: () => T, member?: number): T {
@@ -26,6 +26,17 @@ export function currentMember(): number {
 /** The signed-in Member of the request being served, or undefined outside one (the commands). */
 export function requestedMember(): number | undefined {
   return requestHousehold.getStore()?.member;
+}
+
+/** Notes the entry of this request's latest change that can be undone, for the page's undo bar. */
+export function noteUndoableEntry(id: number): void {
+  const store = requestHousehold.getStore();
+  if (store) store.undoable = id;
+}
+
+/** The latest entry of this request that can be undone, or undefined. */
+export function undoableEntryOfRequest(): number | undefined {
+  return requestHousehold.getStore()?.undoable;
 }
 
 /** The Household of the request being served, or undefined outside one (the scheduler and the commands). */
