@@ -100,3 +100,12 @@ export function lastingBlocks(db: Database): LastingBlock[] {
 export function clearLastingBlock(db: Database, store: StoreCode): void {
   db.prepare('DELETE FROM store_blocks WHERE store = ? AND lasting_since IS NOT NULL').run(store);
 }
+
+/** The Store is still refused after the Owner allowed it again: it stays off, with its old reason and no new checks. */
+export function restoreLastingBlock(db: Database, block: LastingBlock): void {
+  db.prepare('DELETE FROM allowed_stores WHERE store = ?').run(block.store);
+  db.prepare(
+    `INSERT INTO store_blocks (store, lasting_since, lasting_reason) VALUES (?, ?, ?)
+     ON CONFLICT (store) DO UPDATE SET blocked_since = NULL, last_health_check_at = NULL, lasting_since = excluded.lasting_since, lasting_reason = excluded.lasting_reason`,
+  ).run(block.store, block.since, block.reason);
+}

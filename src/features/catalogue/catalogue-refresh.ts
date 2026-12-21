@@ -14,6 +14,8 @@ import { forgetFrozenPriceHistory } from './price-history.ts';
 import { lockStoreRefresh } from './refresh-lock.ts';
 import {
   attemptMark,
+  catchUpSince,
+  firstAttemptAt,
   lastSuccessfulRefresh,
   latestAttemptSince,
   type RefreshErrorKind,
@@ -217,6 +219,8 @@ export function refreshableStores(deps: Pick<AppDeps, 'db' | 'priceSources'>): A
   store: StoreCode;
   empty: boolean;
   lastAttempt: StoreRefreshStatus['lastAttempt'];
+  firstAttemptAt: string | null;
+  catchUpSince: string | null;
 }> {
   const { db } = deps;
   const statuses = refreshStatuses(db);
@@ -225,7 +229,7 @@ export function refreshableStores(deps: Pick<AppDeps, 'db' | 'priceSources'>): A
     const known = listingRefsOfStore(db, store).length;
     if (!fetchRange || nothingToRefresh(connector, known) || isBeingRefreshed(db, store)) return [];
     const lastAttempt = statuses.find((status) => status.store === store)?.lastAttempt ?? null;
-    return [{ store, empty: known === 0, lastAttempt }];
+    return [{ store, empty: known === 0, lastAttempt, firstAttemptAt: firstAttemptAt(db, store), catchUpSince: catchUpSince(db, store) }];
   });
 }
 
