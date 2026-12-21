@@ -86,17 +86,20 @@ async function fetchFolder({ db, clock }: AppDeps, connector: Connector, refresh
 function householdListingRefs({ db }: AppDeps): ListingRef[] {
   const seen = new Set<number>();
   const refs: ListingRef[] = [];
-  const listed = householdListingIds(db);
-  // Upsize suggestions compare with other Pack sizes of the same good, so those need today's Offers too.
-  const otherPacks = listed.flatMap((id) => {
-    const productId = findListingById(db, id)?.productId ?? null;
-    return productId === null ? [] : otherPackSizeListings(db, productId).map((listing) => listing.id);
-  });
-  for (const id of [...listed, ...otherPacks]) {
-    for (const listing of productListings(db, id)) {
-      if (seen.has(listing.id)) continue;
-      seen.add(listing.id);
-      refs.push({ store: listing.store.code, storeListingId: listing.storeListingId });
+  // Every Household's List, each with its own Matches.
+  for (const household of householdIds(db)) {
+    const listed = householdListingIds(db, household);
+    // Upsize suggestions compare with other Pack sizes of the same good, so those need today's Offers too.
+    const otherPacks = listed.flatMap((id) => {
+      const productId = findListingById(db, id)?.productId ?? null;
+      return productId === null ? [] : otherPackSizeListings(db, productId).map((listing) => listing.id);
+    });
+    for (const id of [...listed, ...otherPacks]) {
+      for (const listing of productListings(db, household, id)) {
+        if (seen.has(listing.id)) continue;
+        seen.add(listing.id);
+        refs.push({ store: listing.store.code, storeListingId: listing.storeListingId });
+      }
     }
   }
   return refs;

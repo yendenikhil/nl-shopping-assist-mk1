@@ -61,7 +61,10 @@ describe("A Catalogue refresh of Dirk's", () => {
       priceCents: 619,
       sizeText: '800 g',
     });
-    expect((await at('ah')).productId).toBe(linked.productId);
+    // The Household's link is still there: one Product at both Stores.
+    const { products } = (await api.get('/api/search?q=kattenvoer')).body;
+    expect(products).toHaveLength(1);
+    expect(products[0].listings.map((l: { store: { code: string } }) => l.store.code).sort()).toEqual(['ah', 'dirk']);
   });
 
   it('offers a known Listing no longer at Dirk only when Dirk does not sell it by id either', async () => {
