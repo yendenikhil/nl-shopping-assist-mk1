@@ -3,6 +3,7 @@ import type { AppDeps } from '../../deps.ts';
 import { currentHousehold, undoableEntryOfRequest } from '../households/households.ts';
 import { recordingRejections } from '../list/list-changes.ts';
 import { MAX_LISTINGS_PER_REFRESH, refreshListingsById } from './price-check.ts';
+import { onePriceCheckAtATime, PriceCheckRunningError } from './price-check-lock.ts';
 import { listPurchases } from './purchases.ts';
 import { openTripId } from './open-trip.ts';
 import { backToDraft, closeTrip, NotOnStoreListError, removeFromTrip, setTicked, TickedItemError } from './shopping.ts';
@@ -108,7 +109,7 @@ export function tripRoutes(deps: AppDeps): Hono {
   /** The Trip's Price check ("Check prices"), e.g. the morning you shop: unticked Items are planned again -> the Trip with { checkedAt, stores }. */
   routes.post('/trips/:id/price-check', async (c) => {
     try {
-      return c.json(await checkTripPrices(deps, ownTripId(c.req.param('id'))));
+      return c.json(await onePriceCheckAtATime(() => checkTripPrices(deps, ownTripId(c.req.param('id')))));
     } catch (error) {
       return errorResponse(error);
     }
@@ -233,7 +234,7 @@ function errorResponse(error: unknown): Response {
     return Response.json({ error: error.message }, { status: 404 });
   }
   if (error instanceof EmptyListError || error instanceof NothingPickedError || error instanceof TripNotDraftError || error instanceof TripNotConfirmedError ||
-    error instanceof TickedItemError) {
+    error instanceof TickedItemError || error instanceof PriceCheckRunningError) {
     return Response.json({ error: error.message }, { status: 409 });
   }
   throw error;
