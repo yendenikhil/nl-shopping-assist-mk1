@@ -21,3 +21,22 @@ export function currentHousehold(deps: AppDeps): number {
 export function householdIds(db: Database): number[] {
   return db.prepare('SELECT id FROM households ORDER BY id').all().map((row) => Number(row.id));
 }
+
+export interface HouseholdRow {
+  id: number;
+  name: string;
+}
+
+/** Every Household with its name, first made first. */
+export function listHouseholds(db: Database): HouseholdRow[] {
+  return db.prepare('SELECT id, name FROM households ORDER BY id').all().map((row) => ({ id: Number(row.id), name: String(row.name) }));
+}
+
+/** Makes a Household and returns its id. */
+export function createHousehold(db: Database, name: string): number {
+  return Number(db.prepare('INSERT INTO households (name) VALUES (?)').run(name).lastInsertRowid);
+}
+
+export function renameHousehold(db: Database, id: number, name: string): void {
+  db.prepare('UPDATE households SET name = ? WHERE id = ?').run(name, id);
+}
