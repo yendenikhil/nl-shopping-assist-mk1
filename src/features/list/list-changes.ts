@@ -9,6 +9,9 @@ import { currentHousehold } from '../households/households.ts';
 import { recordActivity } from '../activity/activity.ts';
 import { findListingById } from '../catalogue/listings.ts';
 import { dropFromOpenTrip, leaveTrip } from '../trips/trips.ts';
+import { isTripChange, tripItemSubject, tripSubjects, type TripChange, undoTripChange } from '../trips/trip-changes.ts';
+import { chosenListing, findItemOnList } from './running-list.ts';
+import { rejectedSuggestions } from './rejected-suggestions.ts';
 import { ConflictError } from '../activity/conflict.ts';
 
 /** Everything about an Item that a List change can alter. */
@@ -26,7 +29,35 @@ export type Change =
   /** The suggestions rejected for the Item (all its rows of the same chosen Listing). */
   | { type: 'rejections'; itemId: number; name: string; before: string[]; after: string[] }
   /** The Item is on (`after`) or off (before) the Trip; undoing a taken Suggestion takes it off, and cannot put it back. */
-  | { type: 'on-trip'; itemId: number; name: string; tripId: number; before: boolean; after: boolean };
+  | { type: 'on-trip'; itemId: number; name: string; tripId: number; before: boolean; after: boolean; restore?: TripItemBackup }
+  | TripChange;
+
+/**
+ * An Item taken off the Trip, as it was there (the Trip's row of it and what was decided for it),
+ * so undo can put it back. Without it, the Item cannot be put back.
+ */
+export interface TripItemBackup {
+  status: string;
+  row: Record<string, unknown>;
+  accepted: string[];
+  rejected: number[];
+}
+
+/** What a Trip's row of an Item holds now, to put back later. */
+export function backupTripItem(db: Database, tripId: number, itemId: number): TripItemBackup | undefined {
+  const row = db.prepare('SELECT * FROM trip_items WHERE trip_id = ? AND item_id = ?').get(tripId, itemId);
+  if (!row) return undefined;
+  const { status } = db.prepare('SELECT status FROM trips WHERE id = ?').get(tripId) as { status: string };
+  return {
+    status,
+    row: { ...row },
+    accepted: db.prepare('SELECT suggestion_id FROM trip_accepted_suggestions WHERE trip_id = ? AND item_id = ?').all(tripId, itemId).map((r) => String(r.suggestion_id)),
+    rejected: db.prepare('SELECT listing_id FROM trip_rejected_options WHERE trip_id = ? AND item_id = ?').all(tripId, itemId).map((r) => Number(r.listing_id)),
+  };
+}
+
+/** Whether undoing the changes' entry can itself be undone: putting an Item on the Trip again cannot be put back unless it was backed up. */
+export const canBeUndoneAgain = (back: readonly Change[]): boolean => !back.some((c) => c.type === 'on-trip' && c.before && !c.restore);
 
 export const itemSubject = (itemId: number): string => `item:${itemId}`;
 
@@ -73,13 +104,14 @@ export function itemChanges(before: Snapshot, after: Snapshot): Change[] {
 }
 
 /** How a List change is told in the Activity. */
-export type Intent = 'add' | 'remove' | 'clear' | 'pick-all' | 'swap' | 'take-suggestion' | 'edit';
+export type Intent = 'take-off' | 'add' | 'remove' | 'clear' | 'pick-all' | 'swap' | 'take-suggestion' | 'edit';
 
 /** The kind and wording (after the Member's name) of a change. */
 export function describe(intent: Intent, changes: readonly Change[], listingName: (id: number | null) => string): { kind: string; what: string } {
   const items = changes.filter((c) => c.type === 'item');
   const first = items[0] ?? changes[0]!;
-  const name = first.name;
+  const name = 'name' in first ? first.name : 'an Item';
+  if (intent === 'take-off') return { kind: 'item_taken_off_trip', what: `took ${name} off the Trip` };
   if (intent === 'add') return { kind: 'item_added', what: `added ${name}` };
   if (intent === 'remove') return { kind: 'item_removed', what: `removed ${name}` };
   if (intent === 'clear') return { kind: 'list_cleared', what: `cleared the List (${items.length} ${items.length === 1 ? 'Item' : 'Items'})` };
@@ -114,7 +146,14 @@ export function describe(intent: Intent, changes: readonly Change[], listingName
 }
 
 /** Everything other than the Item states that a change touches, for the entry's subjects. */
-const subjectsOf = (changes: readonly Change[]): string[] => [...new Set(changes.map((c) => itemSubject(c.itemId)))];
+export const subjectsOf = (changes: readonly Change[]): string[] => [
+  ...new Set(
+    changes.flatMap((c) => {
+      if (isTripChange(c)) return tripSubjects(c);
+      return c.type === 'on-trip' ? [itemSubject(c.itemId), tripItemSubject(c.tripId, c.itemId)] : [itemSubject(c.itemId)];
+    }),
+  ),
+];
 
 /**
  * Runs a List change in one transaction and writes its Activity entry in it: the Items of the
@@ -182,7 +221,47 @@ export function undoChange(db: Database, clock: Clock, household: number, change
       db.prepare("INSERT OR IGNORE INTO item_rejected_suggestions (household_id, item_id, suggestion_id, rejected_at) VALUES (?, ?, ?, ?)").run(household, change.itemId, suggestionId, clock.now().toISOString());
     }
   } else if (change.type === 'on-trip') {
-    if (change.before) throw new ConflictError('An Item cannot be put back on the Trip'); // not offered: the entry is not undoable
-    leaveTrip(db, change.tripId, change.itemId);
+    if (!change.before) return leaveTrip(db, change.tripId, change.itemId);
+    putBackOnTrip(db, change);
+  } else {
+    undoTripChange(db, change);
   }
+}
+
+/** Puts an Item back on the Trip it was taken off, as it was there. Only while the Trip is as it was. */
+function putBackOnTrip(db: Database, change: Extract<Change, { type: 'on-trip' }>): void {
+  const { restore } = change;
+  if (!restore) throw new ConflictError('An Item cannot be put back on the Trip'); // not offered: the entry is not undoable
+  const trip = db.prepare('SELECT status FROM trips WHERE id = ?').get(change.tripId) as { status: string } | undefined;
+  if (trip?.status !== restore.status) throw new ConflictError('The Trip has changed');
+  if (db.prepare('SELECT 1 FROM trip_items WHERE trip_id = ? AND item_id = ?').get(change.tripId, change.itemId)) {
+    throw new ConflictError(`${change.name} is on the Trip again`);
+  }
+  const columns = Object.keys(restore.row).filter((column) => column !== 'id');
+  db.prepare(`INSERT INTO trip_items (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`).run(...columns.map((c) => restore.row[c] as never));
+  for (const id of restore.accepted) db.prepare('INSERT OR IGNORE INTO trip_accepted_suggestions (trip_id, item_id, suggestion_id) VALUES (?, ?, ?)').run(change.tripId, change.itemId, id);
+  for (const listingId of restore.rejected) db.prepare('INSERT OR IGNORE INTO trip_rejected_options (trip_id, item_id, listing_id) VALUES (?, ?, ?)').run(change.tripId, change.itemId, listingId);
+}
+
+/**
+ * Runs a change of the suggestions rejected for an Item and writes its entry (a change of the
+ * Item's rejections is what differs afterwards; nothing differing records nothing).
+ */
+export function recordingRejections<T>(db: Database, clock: Clock, itemId: number, work: () => T): { result: T; entry: number | undefined } {
+  const rejections = () => [...rejectedSuggestions(db, itemId)].sort();
+  let before: string[] = [];
+  return recordingListChange(
+    db,
+    clock,
+    'edit',
+    () => {
+      before = rejections();
+      return work();
+    },
+    () => {
+      const after = rejections();
+      const name = chosenListing(findItemOnList(db, itemId)).name;
+      return after.join() === before.join() ? [] : [{ type: 'rejections', itemId, name, before, after }];
+    },
+  );
 }

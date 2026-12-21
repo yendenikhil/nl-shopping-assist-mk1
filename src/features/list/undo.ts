@@ -8,7 +8,7 @@ import { currentHousehold, currentMember } from '../households/households.ts';
 import { findEntry, markUndone, recordActivity } from '../activity/activity.ts';
 import { ConflictError } from '../activity/conflict.ts';
 import { syncQuantityToOpenTrip } from '../trips/trips.ts';
-import { type Change, reverse, undoChange } from './list-changes.ts';
+import { type Change, canBeUndoneAgain, reverse, subjectsOf, undoChange } from './list-changes.ts';
 
 export class UnknownEntryError extends Error {}
 export class NotUndoableError extends Error {}
@@ -28,16 +28,16 @@ export async function undoEntry(deps: AppDeps, id: number): Promise<number> {
     for (const change of [...changes].reverse()) undoChange(db, clock, household, change);
     const back = changes.map(reverse);
     // Taking a Suggestion cannot be put back on the Trip, so its undo cannot be undone.
-    const undoable = !back.some((c) => c.type === 'on-trip');
+    const undoable = canBeUndoneAgain(back);
     const undoId = recordActivity(db, clock, {
       kind: 'undo',
       what: `undid "${entry.text}"`,
       changes: back,
-      subjects: [...new Set(changes.map((c) => `item:${c.itemId}`))],
+      subjects: subjectsOf(changes),
       undoable,
     });
     markUndone(db, id, undoId);
-    return { undoId, quantities: changes.filter((c) => c.type === 'item' && c.before.quantity !== c.after.quantity).map((c) => c.itemId) };
+    return { undoId, quantities: changes.flatMap((c) => (c.type === 'item' && c.before.quantity !== c.after.quantity ? [c.itemId] : [])) };
   });
   // The List's quantity is the Trip's quantity (the open Trip plans the Item again).
   for (const itemId of done.quantities) await syncQuantityToOpenTrip(deps, itemId);

@@ -8,7 +8,7 @@ import { checkListPrices, itemsOnlyAtUnusedStore, listComparisons, rejectListSug
 import { autocomplete, type Candidate, sameItemCandidates } from './autocomplete.ts';
 import { jumboSearch } from './jumbo-search.ts';
 import { rejectedSuggestions, resetRejectedSuggestions } from './rejected-suggestions.ts';
-import { type Change, type Intent, recordingListChange } from './list-changes.ts';
+import { type Change, type Intent, recordingListChange, recordingRejections } from './list-changes.ts';
 import {
   addItem,
   InvalidItemError,
@@ -49,23 +49,11 @@ export function listRoutes(deps: AppDeps): Hono {
     return result;
   };
 
-  /** A change of the Suggestions rejected for an Item, as an Activity entry keeps it: `work` runs, and the change is what differs. */
+  /** A change of the Suggestions rejected for an Item, as an Activity entry keeps it. */
   const rejecting = <T>(c: Context, id: number, work: () => T): T => {
-    const rejections = () => [...rejectedSuggestions(deps.db, id)].sort();
-    let before: string[] = [];
-    return recorded(
-      c,
-      'edit',
-      () => {
-        before = rejections();
-        return work();
-      },
-      () => {
-        const after = rejections();
-        const name = chosenListing(findItemOnList(deps.db, id)).name;
-        return after.join() === before.join() ? [] : [{ type: 'rejections', itemId: id, name, before, after }];
-      },
-    );
+    const { result, entry } = recordingRejections(deps.db, deps.clock, id, work);
+    if (entry !== undefined) c.header('X-Activity-Entry', String(entry));
+    return result;
   };
 
   /**
