@@ -13,6 +13,8 @@ import { recordInstallation } from '../activity/installation-activity.ts';
 import { allStores } from '../catalogue/listings.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { blockedStores, clearLastingBlock, healthCheckDue, type LastingBlock, lastingBlocks, restoreLastingBlock } from '../connector-status/store-blocks.ts';
+import { currentNotices, withdrawnStores } from '../updates/update-check.ts';
+import type { BrokenNotice, WithdrawnNotice } from '../updates/notices.ts';
 import { fillState, type FillState, lastSuccessfulRefresh, recordFirstAsked } from '../catalogue/refresh-log.ts';
 
 export class InvalidStoresError extends Error {}
@@ -20,8 +22,11 @@ export class InvalidStoresError extends Error {}
 const codes = (db: Database, sql: string, ...params: number[]): StoreCode[] =>
   (db.prepare(sql).all(...params) as Array<{ store: StoreCode }>).map((row) => row.store);
 
-/** The Stores the Installation allows. */
-export const allowedStores = (db: Database): StoreCode[] => codes(db, 'SELECT store FROM allowed_stores');
+/** The Stores the Installation allows: never a Withdrawn one (ADR-0015), whatever the table holds. */
+export function allowedStores(db: Database): StoreCode[] {
+  const withdrawn = withdrawnStores(db);
+  return codes(db, 'SELECT store FROM allowed_stores').filter((store) => !withdrawn.includes(store));
+}
 
 /** The Stores this Household has chosen, allowed or not. */
 export const chosenStores = (db: Database, household: number): StoreCode[] =>
@@ -46,7 +51,8 @@ export function storesNotInUse(db: Database, household: number): StoreCode[] {
 
 /** The Stores to ask: allowed and chosen by at least one Household. */
 export function askedStores(db: Database): StoreCode[] {
-  return codes(db, 'SELECT DISTINCT a.store FROM allowed_stores a JOIN household_stores h ON h.store = a.store');
+  const allowed = new Set(allowedStores(db));
+  return codes(db, 'SELECT DISTINCT store FROM household_stores').filter((store) => allowed.has(store));
 }
 
 /** The Connectors of the Stores to ask: not one that has blocked us, which only gets its health check. */
@@ -73,12 +79,17 @@ export interface StoreChoice {
   used: boolean;
   /** Why the Installation stopped asking it, after a lasting Block; until the Owner allows it again. */
   stoppedBecause?: string;
+  /** A `withdrawn` notice (or a release without its Connector) stopped it; it cannot be allowed (ADR-0015). */
+  withdrawn?: WithdrawnNotice;
+  /** A `broken` notice, for a Household that chose the Store and for Owners (ADR-0015). */
+  broken?: BrokenNotice;
   /** For a Store being asked: how its first fill goes, for the Getting started card (ADR-0014). */
   fill?: FillState;
 }
 
 /** Every Store with whether it is allowed and whether this Household uses it. */
-export function storeChoices(db: Database, household: number): StoreChoice[] {
+export function storeChoices(db: Database, household: number, { owner = false }: { owner?: boolean } = {}): StoreChoice[] {
+  const notices = currentNotices(db);
   const allowed = new Set(allowedStores(db));
   const used = new Set(chosenStores(db, household));
   const asked = new Set(askedStores(db));
@@ -90,6 +101,8 @@ export function storeChoices(db: Database, household: number): StoreChoice[] {
       ...store,
       allowed: allowed.has(store.code),
       used: used.has(store.code),
+      ...(notices[store.code as StoreCode]?.withdrawn ? { withdrawn: notices[store.code as StoreCode]!.withdrawn } : {}),
+      ...(notices[store.code as StoreCode]?.broken && (owner || used.has(store.code)) ? { broken: notices[store.code as StoreCode]!.broken } : {}),
       ...(asked.has(store.code) ? { fill: fillState(db, store.code) } : {}),
       ...(stopped.has(store.code) && !allowed.has(store.code) ? { stoppedBecause: stopped.get(store.code) } : {}),
     }));
@@ -133,13 +146,15 @@ export function updateStores(
   db: Database,
   household: number,
   changes: { allowed?: unknown; used?: unknown },
-  { now, firstStart = false, record = false }: { now: Date; firstStart?: boolean; record?: boolean },
+  { now, firstStart = false, record = false, owner = false }: { now: Date; firstStart?: boolean; record?: boolean; owner?: boolean },
 ): StoreChoice[] {
   if (changes.allowed === undefined && changes.used === undefined) throw new InvalidStoresError('Nothing to change');
   const allowed = changes.allowed === undefined ? allowedStores(db) : storeList(changes.allowed, 'allowed');
   const used = changes.used === undefined ? undefined : storeList(changes.used, 'used');
   if (used?.some((store) => !allowed.includes(store))) throw new InvalidStoresError('used may only name allowed Stores');
   if (used?.length === 0 && !firstStart) throw new InvalidStoresError('A Household keeps at least one Store');
+  const withdrawn = withdrawnStores(db);
+  if (allowed.some((store) => withdrawn.includes(store))) throw new InvalidStoresError('A Withdrawn Store cannot be allowed');
   const askedBefore = askedStores(db);
   const allowedBefore = allowedStores(db);
   const chosenBefore = chosenStores(db, household);
@@ -196,7 +211,7 @@ export function updateStores(
       }
     }
   });
-  return storeChoices(db, household);
+  return storeChoices(db, household, { owner });
 }
 
 /** A Store brought back after longer than a week and a day since its last refresh is caught up. */
@@ -216,10 +231,11 @@ export async function updateStoresAndCheck(
   deps: Pick<AppDeps, 'db' | 'clock' | 'priceSources'>,
   household: number,
   changes: { allowed?: unknown; used?: unknown },
+  owner = false,
 ): Promise<{ stores: StoreChoice[]; refused: RefusedStore[] }> {
   const { db, clock } = deps;
   const lasting = lastingBlocks(db);
-  let stores = updateStores(db, household, changes, { now: clock.now(), record: true });
+  let stores = updateStores(db, household, changes, { now: clock.now(), record: true, owner });
   const refused: RefusedStore[] = [];
   const againAllowed = lasting.filter((block: LastingBlock) => allowedStores(db).includes(block.store));
   for (const block of againAllowed) {

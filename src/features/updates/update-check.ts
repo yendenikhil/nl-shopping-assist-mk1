@@ -6,6 +6,7 @@
 import type { Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { VERSION } from '../../price-sources/user-agent.ts';
+import type { StoreCode } from '../../stores.ts';
 import { type Notices, parseNotices } from './notices.ts';
 
 const RELEASE_URL = 'https://api.github.com/repos/yendenikhil/nl-shopping-assist-mk1/releases/latest';
@@ -60,6 +61,9 @@ export async function checkForUpdates(
     if (!notices) throw new Error(problems.join('; '));
     for (const problem of problems) log(`Update check: notices.json: ${problem}`);
     db.prepare('UPDATE update_check SET notices = ?, notices_read_at = ?').run(JSON.stringify(notices), now);
+    // A Store the notices withdraw is no longer allowed, now and for good: the row is gone, so lifting
+    // the notice makes the Store allowable again but does not allow it (ADR-0015).
+    for (const store of withdrawnStores(db)) db.prepare('DELETE FROM allowed_stores WHERE store = ?').run(store);
   } catch (error) {
     log(`Update check: notices.json could not be read: ${(error as Error).message}`);
   }
@@ -69,6 +73,11 @@ export async function checkForUpdates(
 export function currentNotices(db: Database): Notices {
   const row = db.prepare('SELECT notices FROM update_check').get() as { notices: string | null };
   return row.notices ? (JSON.parse(row.notices) as Notices) : {};
+}
+
+/** The Stores a `withdrawn` notice names. They stay withdrawn when the check is turned off. */
+export function withdrawnStores(db: Database): StoreCode[] {
+  return Object.entries(currentNotices(db)).flatMap(([store, notice]) => (notice?.withdrawn ? [store as StoreCode] : []));
 }
 
 const parseVersion = (text: string): [number, number, number] | undefined => {
@@ -95,4 +104,11 @@ export function newerRelease(db: Database, running: string = VERSION): NewerRele
   const url = URL.canParse(row.latest_url) ? new URL(row.latest_url) : undefined;
   if (!url || url.protocol !== 'https:' || url.host !== 'github.com' || !url.pathname.startsWith('/yendenikhil/nl-shopping-assist-mk1/')) return undefined;
   return { version: latest.join('.'), url: row.latest_url, newMajor: latest[0] > current[0] };
+}
+
+/** Whether `version` (vX.Y.Z) is newer than the running one. */
+export function isNewerThanRunning(version: string, running: string = VERSION): boolean {
+  const fixed = parseVersion(version);
+  const current = parseVersion(running);
+  return !!fixed && !!current && (fixed[0] - current[0] || fixed[1] - current[1] || fixed[2] - current[2]) > 0;
 }

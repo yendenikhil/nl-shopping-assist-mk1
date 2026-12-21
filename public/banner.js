@@ -108,8 +108,25 @@ fetch('/api/opened', { method: 'POST' }).catch(() => {});
 if (!document.querySelector('#broken-connectors')) {
   try {
     const res = await fetch('/api/connectors');
-    const { broken, stopped } = await res.json();
+    const { broken, stopped, withdrawn = [], brokenNotices = [], fixes = [] } = await res.json();
+    const line = (className, text, link) => {
+      const p = document.createElement('p');
+      p.className = className;
+      p.setAttribute('role', className === 'connector-broken' ? 'alert' : 'status');
+      p.textContent = text;
+      if (link) {
+        const a = document.createElement('a');
+        a.href = link.href;
+        a.textContent = link.text;
+        p.append(' ', a);
+      }
+      return p;
+    };
     document.querySelector('main').prepend(
+      // ADR-0015: a Store withdrawn by a notice or a release is no longer asked, by any version that reads the notices.
+      ...withdrawn.map(({ store, text, releaseNotes }) => line('connector-broken', `${store.name} is withdrawn and no longer asked: ${text}`, { href: releaseNotes, text: 'Why' })),
+      ...brokenNotices.map(({ store, text, issue }) => line('connector-broken', `${store.name}: ${text}`, { href: issue, text: 'Details' })),
+      ...fixes.map(({ store, version }) => line('size', `A fix for ${store.name} is in version ${version}. Update this Installation to get it.`)),
       // A lasting Block: the Store is no longer asked until the Owner allows it again in Settings.
       ...stopped.map(({ store, reason }) => {
         const warning = document.createElement('p');
