@@ -5,9 +5,11 @@
  * request, and this is the one place that reads it.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Clock } from '../../clock.ts';
 import { type Database, transaction } from '../../db/database.ts';
+import { recordInstallation } from '../activity/installation-activity.ts';
 
-const requestHousehold = new AsyncLocalStorage<{ household: number; member: number | undefined }>();
+const requestHousehold = new AsyncLocalStorage<{ household: number; member: number | undefined; undoable?: number }>();
 
 /** Runs `work` for a request of a Member of this Household (`member`: who, for the Activity). */
 export function forHousehold<T>(household: number, work: () => T, member?: number): T {
@@ -19,6 +21,22 @@ export function currentMember(): number {
   const member = requestHousehold.getStore()?.member;
   if (member === undefined) throw new Error('No Member: nobody is signed in');
   return member;
+}
+
+/** The signed-in Member of the request being served, or undefined outside one (the commands). */
+export function requestedMember(): number | undefined {
+  return requestHousehold.getStore()?.member;
+}
+
+/** Notes the entry of this request's latest change that can be undone, for the page's undo bar. */
+export function noteUndoableEntry(id: number): void {
+  const store = requestHousehold.getStore();
+  if (store) store.undoable = id;
+}
+
+/** The latest entry of this request that can be undone, or undefined. */
+export function undoableEntryOfRequest(): number | undefined {
+  return requestHousehold.getStore()?.undoable;
 }
 
 /** The Household of the request being served, or undefined outside one (the scheduler and the commands). */
@@ -83,8 +101,9 @@ export class LastOwnerError extends Error {}
  * Deletes a Household with everything it holds and its Members' sign-ins. False when there is no such
  * Household; refused when it holds the last Owner. The shared Catalogue stays, and so do old backups.
  */
-export function deleteHousehold(db: Database, id: number): boolean {
-  if (!db.prepare('SELECT 1 FROM households WHERE id = ?').get(id)) return false;
+export function deleteHousehold(db: Database, clock: Clock, id: number): boolean {
+  const household = db.prepare('SELECT name FROM households WHERE id = ?').get(id);
+  if (!household) return false;
   const others = Number(db.prepare('SELECT COUNT(*) AS n FROM members WHERE is_owner = 1 AND household_id != ?').get(id)?.n);
   if (others === 0 && db.prepare('SELECT 1 FROM members WHERE is_owner = 1 AND household_id = ?').get(id)) {
     throw new LastOwnerError('The last Owner cannot be removed');
@@ -100,6 +119,7 @@ export function deleteHousehold(db: Database, id: number): boolean {
     }
     db.prepare('DELETE FROM members WHERE household_id = ?').run(id);
     db.prepare('DELETE FROM households WHERE id = ?').run(id);
+    recordInstallation(db, clock, { kind: 'household_deleted', what: `deleted the Household ${String(household.name)}` });
   });
   return true;
 }

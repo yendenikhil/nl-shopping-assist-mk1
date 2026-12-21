@@ -9,7 +9,7 @@ import { createTestApp } from '../../support/test-app.ts';
 
 // A Store that comes back, and a first fill that gets no answer (ADR-0014, #130).
 
-const timetable: Timetable = { healthCheckAt: '07:00', offersAt: '08:30', refreshWeekday: 5, refreshAt: '03:00' };
+const timetable: Timetable = { healthCheckAt: '07:00', offersAt: '08:30', updateCheckAt: '07:30', refreshWeekday: 5, refreshAt: '03:00' };
 const melk = aListing({ store: 'vomar', storeListingId: '1', name: 'Melk' });
 const vomar = () => new FakeConnector('vomar').serveRange([melk]);
 const fillOf = async (api: ReturnType<typeof createTestApp>) =>

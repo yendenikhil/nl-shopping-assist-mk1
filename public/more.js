@@ -61,3 +61,11 @@ gettingStartedToggle.addEventListener('click', async () => {
     showGettingStartedState();
   }
 });
+
+// The Installation activity is for Owners only.
+fetch('/api/members')
+  .then((res) => (res.ok ? res.json() : null))
+  .then((body) => {
+    if (body?.youAreOwner) document.querySelector('#installation-activity-link').hidden = false;
+  })
+  .catch(() => {});

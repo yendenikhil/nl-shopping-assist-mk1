@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { type Database, transaction } from '../../db/database.ts';
 import { recordActivity } from '../activity/activity.ts';
+import { recordInstallation } from '../activity/installation-activity.ts';
 import { isStoreCode } from '../../stores.ts';
 import { allStores } from '../catalogue/listings.ts';
 import { createHousehold } from '../households/households.ts';
@@ -119,6 +120,10 @@ export function joinWithInvitation(
       updateStores(db, household, { used: input.stores }, { now: input.now });
     }
     const member = createMember(db, { household, name: input.name, passwordHash: input.passwordHash, owner: false, now: input.now });
+    // What Owners should know about their Installation (ADR-0016): the Household made, and who joined it.
+    const clock = { now: () => input.now };
+    if (row.household_id === null) recordInstallation(db, clock, { kind: 'household_created', what: `created the Household ${name}`, by: member });
+    recordInstallation(db, clock, { kind: 'member_joined', what: `joined the Household ${name}`, by: member });
     recordActivity(db, { now: () => input.now }, {
       kind: 'member_joined',
       what: 'joined the Household',

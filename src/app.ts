@@ -16,6 +16,7 @@ import { memberRoutes } from './features/members/routes.ts';
 import { matchingRoutes } from './features/matching/routes.ts';
 import { offerRoutes } from './features/offers/routes.ts';
 import { settingsRoutes } from './features/settings/routes.ts';
+import { updatesRoutes } from './features/updates/routes.ts';
 import { tripRoutes } from './features/trips/routes.ts';
 import { watchRoutes } from './features/watches/routes.ts';
 
@@ -50,6 +51,7 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/api', matchingRoutes(deps));
   app.route('/api', tripRoutes(deps));
   app.route('/api', settingsRoutes(deps));
+  app.route('/api', updatesRoutes(deps));
   app.route('/api', offerRoutes(deps));
   app.route('/api', watchRoutes(deps));
   app.route('/api', connectorStatusRoutes(deps));

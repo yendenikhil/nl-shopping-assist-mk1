@@ -15,6 +15,7 @@ import { rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
 import { type Change, recordingListChange } from '../list/list-changes.ts';
 import { chosenListing, type Item, ItemOnTripError, listItems, UnknownItemError } from '../list/running-list.ts';
 import type { Option } from './comparison-engine.ts';
+import { recordTripEvent } from './trip-changes.ts';
 import { checkPrices, listPriceCheckBudget, type StorePriceCheck } from './price-check.ts';
 import {
   getTrip,
@@ -233,6 +234,7 @@ export async function checkListPrices(deps: AppDeps): Promise<ListPriceCheckView
     const after = open.status === 'confirmed' ? replanTrip(db, clock.now(), open.id, { repriceAll: true }) : getTrip(db, open.id, clock.now());
     trip = { id: open.id, changedItems: changedItems(before, after) };
   }
+  recordTripEvent(db, clock, 'prices_checked', 'checked prices');
   return { checkedAt: clock.now().toISOString(), trip, stores };
 }
 

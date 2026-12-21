@@ -4,6 +4,7 @@
  * holds the List and makes its Owner. Either way it allows and chooses the ticked Stores.
  */
 import { type Database, transaction } from '../../db/database.ts';
+import { recordInstallation } from '../activity/installation-activity.ts';
 import { createHousehold, type HouseholdRow, listHouseholds, renameHousehold } from '../households/households.ts';
 import { allowedStores, storeChoices, updateStores } from '../stores/chosen-stores.ts';
 import { createMember, householdHasMembers, ownerExists } from './members.ts';
@@ -57,6 +58,9 @@ export function completeSetup(db: Database, input: SetupInput): string {
     if (existing) renameHousehold(db, household, input.household);
     updateStores(db, household, { allowed: input.stores, used: input.stores }, { firstStart: true, now: input.now });
     const member = createMember(db, { household, name: input.name, passwordHash: input.passwordHash, owner: true, now: input.now });
+    const clock = { now: () => input.now };
+    if (!existing) recordInstallation(db, clock, { kind: 'household_created', what: `created the Household ${input.household}`, by: member });
+    recordInstallation(db, clock, { kind: 'member_joined', what: `joined the Household ${input.household} as its first Owner`, by: member });
     return startSignIn(db, member, input.now);
   });
 }

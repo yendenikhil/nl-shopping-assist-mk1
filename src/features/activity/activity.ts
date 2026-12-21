@@ -10,7 +10,7 @@
  */
 import type { Clock } from '../../clock.ts';
 import type { Database } from '../../db/database.ts';
-import { currentHousehold, currentMember } from '../households/households.ts';
+import { currentHousehold, currentMember, noteUndoableEntry } from '../households/households.ts';
 
 export interface NewEntry {
   kind: string;
@@ -36,7 +36,17 @@ export function recordActivity(db: Database, clock: Clock, entry: NewEntry): num
   const id = Number(lastInsertRowid);
   const subject = db.prepare('INSERT OR IGNORE INTO activity_subjects (activity_id, subject) VALUES (?, ?)');
   for (const name of entry.subjects) subject.run(id, name);
+  if (entry.undoable !== false) noteUndoableEntry(id);
   return id;
+}
+
+/** A Member's name as the Trip shows it: the current name, "Anna (removed)" for a Member who has gone, null for no one. */
+export function memberLabel(db: Database, member: number | null): string | null {
+  if (member === null) return null;
+  const current = db.prepare('SELECT name FROM members WHERE id = ?').get(member);
+  if (current) return String(current.name);
+  const was = db.prepare('SELECT member_name FROM activity WHERE member_id = ? ORDER BY id DESC LIMIT 1').get(member);
+  return `${was ? String(was.member_name) : 'Someone'} (removed)`;
 }
 
 /** An entry as the Activity page shows it. */

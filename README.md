@@ -101,6 +101,10 @@ On **its night of the week** (00:00–05:00 start) each Store is refreshed from 
 
 How the code is built: [docs/dev/how-it-works.md](docs/dev/how-it-works.md).
 
+### Update check
+
+Once at start and once a day (at a random time between 06:00 and 09:00), the Installation asks GitHub for two things, with no account or token: the latest release of this repo and `notices.json` from `main`. GitHub sees the Installation's address and the User-Agent `shopping-assist-nl`, without the version. Members see the running version in Settings; Owners also see a newer stable release, with a warning for a new major. `notices.json` can tell that a Connector is broken, or withdraw a Store at its request. An Owner can turn the check off in Settings; that also stops a withdrawal from reaching the Installation. See [ADR-0015](docs/adr/0015-installations-read-notices-from-github.md).
+
 ## Licence
 
 Released under the GNU Affero General Public License, version 3 or any later version (`AGPL-3.0-or-later`, see `LICENSE` and [ADR-0008](docs/adr/0008-released-under-agpl.md)). Copyright (c) 2026 Nik.

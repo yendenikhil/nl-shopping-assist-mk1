@@ -12,8 +12,9 @@ import { systemClock } from '../clock.ts';
 import { config } from '../config.ts';
 import type { AppDeps } from '../deps.ts';
 import { refreshableStores } from '../features/catalogue/catalogue-refresh.ts';
+import { ownerExists } from '../features/members/members.ts';
 import { weeklyRefreshPaused } from '../features/connector-status/last-opened.ts';
-import { dailyJobs, type JobRuns, jobCommand, jobsDue, recordRun } from './daily-jobs.ts';
+import { dailyJobs, type JobRuns, jobCommand, jobsDue, recordRun, updateCheckJob } from './daily-jobs.ts';
 import { refreshesDue, refreshRunName, runDueRefreshes } from './weekly-refresh.ts';
 import { loadTimetable, type Timetable } from './timetable.ts';
 import type { StoreCode } from '../stores.ts';
@@ -39,7 +40,7 @@ function writeRuns(runs: JobRuns): void {
 async function run(name: string, args: string[]): Promise<boolean> {
   console.log(`${name}: starting`);
   const ok = await new Promise<boolean>((resolve) => {
-    const child = spawn(process.execPath, args, { stdio: 'inherit' });
+    const child = spawn(process.execPath, args, { stdio: 'inherit', env: { ...process.env, SCHEDULED_RUN: '1' } });
     child.on('error', (error) => {
       console.error(`${name}: could not start: ${error.message}`);
       resolve(false);
@@ -59,12 +60,23 @@ async function refresh(store: StoreCode): Promise<void> {
   writeRuns({ ...runs, [name]: { ...runs[name]!, succeeded } });
 }
 
+/** The update check has run since this start (it runs at start, once setup is done). */
+let updateCheckedAtStart = false;
+
 async function tick(deps: AppDeps, timetable: Timetable): Promise<void> {
+  // The update check waits until setup is done (ADR-0015): at start, then once a day at its own time.
+  const setUp = ownerExists(deps.db);
+  if (setUp && !updateCheckedAtStart) {
+    updateCheckedAtStart = true;
+    const job = updateCheckJob(timetable);
+    // Recorded as the day's run, so the daily job does not repeat it at once.
+    writeRuns(recordRun(readRuns(), job.name, systemClock.now(), await run(job.name, [job.script])));
+  }
   // Nobody has opened the app for 4 weeks: the refresh waits, the daily jobs go on.
   if (!weeklyRefreshPaused(deps)) {
     await runDueRefreshes((at) => refreshesDue(refreshableStores(deps), readRuns(), at, timetable), systemClock.now(), refresh);
   }
-  for (const job of jobsDue(readRuns(), systemClock.now(), dailyJobs(timetable))) {
+  for (const job of jobsDue(readRuns(), systemClock.now(), [...dailyJobs(timetable), ...(setUp ? [updateCheckJob(timetable)] : [])])) {
     const succeeded = await run(job.name, jobCommand(readRuns(), job, systemClock.now()));
     writeRuns(recordRun(readRuns(), job.name, systemClock.now(), succeeded));
   }
@@ -74,7 +86,7 @@ async function tick(deps: AppDeps, timetable: Timetable): Promise<void> {
 export function startScheduler(deps: AppDeps): () => void {
   mkdirSync(dirname(stateFile), { recursive: true });
   const timetable = loadTimetable(timetableFile);
-  const daily = dailyJobs(timetable).map((job) => `${job.name} at ${job.at}`).join(', ');
+  const daily = [...dailyJobs(timetable), updateCheckJob(timetable)].map((job) => `${job.name} at ${job.at}`).join(', ');
   const weekday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][timetable.refreshWeekday];
   console.log(`Scheduler: ${daily}, Catalogue refresh on ${weekday} at ${timetable.refreshAt} (Europe/Amsterdam)`);
   let stopped = false;

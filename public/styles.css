@@ -940,3 +940,11 @@ a.name {
     grid-template-columns: 1fr auto;
   }
 }
+
+/* A setting that is one tick box (the update check): a box a thumb can hit. */
+.setting-check input {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  justify-self: start;
+}

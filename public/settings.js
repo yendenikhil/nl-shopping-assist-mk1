@@ -212,6 +212,40 @@ async function loadMembers() {
   if (youAreOwner) showHouseholds(await api('GET', '/api/households'));
 }
 
+/** The running version to every Member; an Owner also sees the daily check's switch and a newer release. */
+function showUpdates(data) {
+  document.querySelector('#version').textContent = `Shopping Assist NL ${data.version}`;
+  const section = document.querySelector('#updates-section');
+  section.hidden = data.enabled === undefined;
+  if (section.hidden) return;
+  document.querySelector('#update-check').checked = data.enabled;
+  const newer = document.querySelector('#newer');
+  newer.hidden = !data.newer;
+  if (!data.newer) return;
+  newer.replaceChildren(`Version ${data.newer.version} is out. `);
+  const link = document.createElement('a');
+  link.href = data.newer.url;
+  link.textContent = 'Release notes';
+  newer.append(link);
+  if (data.newer.newMajor) newer.append(' This is a new major version: read the notes before you change the version in your compose file.');
+}
+
+document.querySelector('#update-check').addEventListener('change', async (event) => {
+  const box = event.target;
+  const status = document.querySelector('#updates-status');
+  try {
+    showUpdates(await api('PATCH', '/api/updates', { enabled: box.checked }));
+    status.textContent = '';
+  } catch (error) {
+    box.checked = !box.checked;
+    status.textContent = `Could not save: ${error.message}`;
+  }
+});
+
+api('GET', '/api/updates')
+  .then(showUpdates)
+  .catch(() => {});
+
 document.querySelector('#invite').addEventListener('click', async () => {
   try {
     const { token } = await api('POST', '/api/invitations');
