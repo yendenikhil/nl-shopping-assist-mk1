@@ -23,6 +23,7 @@ import { householdListingIds } from '../list/running-list.ts';
 import { type PushResult, pushOfferAlert } from '../watches/offer-push.ts';
 import { type WatchedProduct, watchedProductsOnOffer } from '../watches/watches.ts';
 import { refreshFromConnector } from './connector-refresh.ts';
+import { askedConnectors } from '../stores/chosen-stores.ts';
 import { replaceFolder } from './offer-folder.ts';
 
 export type ConnectorFetchResult =
@@ -47,7 +48,7 @@ export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult>
   const refs = householdListingRefs(deps);
   const connectors: ConnectorFetchResult[] = [];
   const folders: FolderFetchResult[] = [];
-  for (const connector of deps.priceSources.connectors) {
+  for (const connector of askedConnectors(deps)) {
     const { listings, offers, error } = await refreshFromConnector(deps, connector, refs);
     const refreshed = error === undefined;
     connectors.push(refreshed ? { store: connector.store, ok: true, listings, offers } : { store: connector.store, ok: false, error });

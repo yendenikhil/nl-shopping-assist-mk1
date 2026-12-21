@@ -16,6 +16,7 @@ import { upsertListing } from '../../src/features/catalogue/listings.ts';
 import { checkConnectorHealth } from '../../src/features/connector-status/health-check.ts';
 import { fetchOffersDaily } from '../../src/features/offers/offer-fetch.ts';
 import type { Connector, SourceListing } from '../../src/price-sources/price-source.ts';
+import type { StoreCode } from '../../src/stores.ts';
 import { FakeConnector } from './fake-price-source.ts';
 
 export interface TestAppOptions {
@@ -23,6 +24,11 @@ export interface TestAppOptions {
   db?: Database;
   /** What the Stores' ranges hold for `refreshCatalogue()`, until changed through `range`. */
   listings?: SourceListing[];
+  /**
+   * Which Stores the Installation allows and Household 1 chooses. By default every Store of
+   * `connectors` is both, so a test of something else need not set Stores up; `{ allowed: [], chosen: [] }` is a fresh install.
+   */
+  stores?: { allowed: StoreCode[]; chosen: StoreCode[] };
   /** Store Connectors, e.g. `new FakeConnector('ah', …)`. None by default. */
   connectors?: Connector[];
   /** The Household this app serves (default: Household 1). Two apps over one `db` are two Households. */
@@ -40,6 +46,10 @@ export function createTestApp(options: TestAppOptions = {}) {
   const clock = new FakeClock(options.now ?? '2026-12-08T09:00:00Z');
   const range = { listings: [...(options.listings ?? [])] };
   const priceSources = { connectors: options.connectors ?? [] };
+  const connectorStores = priceSources.connectors.map((connector) => connector.store);
+  const { allowed, chosen } = options.stores ?? { allowed: connectorStores, chosen: connectorStores };
+  for (const store of allowed) db.prepare('INSERT OR IGNORE INTO allowed_stores (store) VALUES (?)').run(store);
+  for (const store of chosen) db.prepare('INSERT OR IGNORE INTO household_stores (household_id, store) VALUES (1, ?)').run(store);
   const deps: AppDeps = {
     db,
     clock,

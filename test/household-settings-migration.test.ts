@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 
 const DIR = new URL('../migrations/', import.meta.url);
-const MIGRATION = '202612211100_household-settings.sql';
+const MIGRATION = '202612211200_household-settings.sql';
 const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
 
 function apply(db: DatabaseSync, list: string[]): void {

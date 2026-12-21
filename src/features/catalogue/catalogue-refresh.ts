@@ -27,6 +27,7 @@ import {
   type StoreRefreshStatus,
   succeededBy,
 } from './refresh-log.ts';
+import { askedConnectors } from '../stores/chosen-stores.ts';
 import { keepStoreAnswer } from './store-answer.ts';
 
 /** An answer with fewer than this share of the last successful refresh's Listings is refused. */
@@ -210,13 +211,14 @@ async function firstRefresh(
  * The Stores that can be refreshed now, in the Connectors' order, with what the schedule asks of
  * each. A Store another run is refreshing cannot.
  */
-export function refreshableStores({ db, priceSources }: Pick<AppDeps, 'db' | 'priceSources'>): Array<{
+export function refreshableStores(deps: Pick<AppDeps, 'db' | 'priceSources'>): Array<{
   store: StoreCode;
   empty: boolean;
   lastAttempt: StoreRefreshStatus['lastAttempt'];
 }> {
+  const { db } = deps;
   const statuses = refreshStatuses(db);
-  return priceSources.connectors.flatMap((connector) => {
+  return askedConnectors(deps).flatMap((connector) => {
     const { store, fetchRange } = connector;
     const known = listingRefsOfStore(db, store).length;
     if (!fetchRange || nothingToRefresh(connector, known) || isBeingRefreshed(db, store)) return [];
