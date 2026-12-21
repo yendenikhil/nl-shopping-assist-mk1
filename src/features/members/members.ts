@@ -47,14 +47,30 @@ export function householdMembers(db: Database, household: number): HouseholdMemb
     .map((row) => ({ id: Number(row.id), name: String(row.name), owner: Number(row.is_owner) === 1 }));
 }
 
+/** Whether this Member is an Owner. */
+export function isOwner(db: Database, member: number): boolean {
+  return Number(db.prepare('SELECT is_owner FROM members WHERE id = ?').get(member)?.is_owner) === 1;
+}
+
+const ownerCount = (db: Database) => Number(db.prepare('SELECT COUNT(*) AS n FROM members WHERE is_owner = 1').get()?.n);
+
+/** Makes the Member an Owner or takes the right away. False for an unknown Member; the last Owner cannot lose it. */
+export function setOwner(db: Database, member: number, owner: boolean): boolean {
+  if (!db.prepare('SELECT 1 FROM members WHERE id = ?').get(member)) return false;
+  if (!owner && isOwner(db, member) && ownerCount(db) <= 1) throw new CannotRemoveError('The last Owner cannot lose the right');
+  db.prepare('UPDATE members SET is_owner = ? WHERE id = ?').run(owner ? 1 : 0, member);
+  return true;
+}
+
 /**
- * Removes a Member of the Household: their sign-ins end with them and the Household's data stays.
- * Returns false when the Household has no such Member; the last Owner of the Installation cannot be removed.
+ * Removes a Member: their sign-ins end with them and the Household's data stays. `household` limits it
+ * to that Household's Members (a Member removes their own people; an Owner passes none). Returns
+ * false when there is no such Member; the last Owner of the Installation cannot be removed.
  */
-export function removeMember(db: Database, clock: Clock, household: number, member: number): boolean {
-  const row = db.prepare('SELECT is_owner, name FROM members WHERE id = ? AND household_id = ?').get(member, household);
-  if (!row) return false;
-  if (Number(row.is_owner) === 1 && Number(db.prepare('SELECT COUNT(*) AS n FROM members WHERE is_owner = 1').get()?.n) <= 1) {
+export function removeMember(db: Database, clock: Clock, household: number | undefined, member: number): boolean {
+  const row = db.prepare('SELECT is_owner, name, household_id FROM members WHERE id = ?').get(member);
+  if (!row || (household !== undefined && Number(row.household_id) !== household)) return false;
+  if (Number(row.is_owner) === 1 && ownerCount(db) <= 1) {
     throw new CannotRemoveError('The last Owner cannot be removed');
   }
   transaction(db, () => {

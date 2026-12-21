@@ -25,6 +25,16 @@
       </div>
 
       <form id="join-form" class="settings-form" hidden>
+        <div id="new-household" hidden>
+          <label class="setting">
+            <span class="name">Name of your Household</span>
+            <span class="size">Shown to the Owners, never your List.</span>
+            <input id="household" name="household" type="text" maxlength="100" autocomplete="off" />
+          </label>
+          <h3 class="section-title">Where do you shop?</h3>
+          <div id="stores"></div>
+          <p class="size">Nothing is asked of a Store until your Household uses it.</p>
+        </div>
         <label class="setting">
           <span class="name">Your name</span>
           <span class="size">You sign in with it.</span>

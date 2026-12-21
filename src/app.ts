@@ -8,6 +8,7 @@ import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { connectorStatusRoutes } from './features/connector-status/routes.ts';
 import { gettingStartedRoutes } from './features/getting-started/routes.ts';
 import { healthRoutes } from './features/health/routes.ts';
+import { householdRoutes } from './features/households/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
 import { checkOrigin, requireSignIn } from './features/members/auth.ts';
 import { memberRoutes } from './features/members/routes.ts';
@@ -39,6 +40,7 @@ export function createApp(deps: AppDeps): Hono {
 
   app.route('/api', aboutRoutes(deps));
   app.route('/api', memberRoutes(deps));
+  app.route('/api', householdRoutes(deps));
   app.route('/api', healthRoutes());
   app.route('/api', catalogueRoutes(deps));
   app.route('/api', listRoutes(deps));

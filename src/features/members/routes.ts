@@ -4,8 +4,8 @@ import type { SignInVariables } from './auth.ts';
 import type { AppDeps } from '../../deps.ts';
 import { InvalidStoresError } from '../stores/chosen-stores.ts';
 import { INSTALLER_TEXT, INSTALLER_TEXT_LINK } from './installer-text.ts';
-import { createInvitation, InvalidInvitationError, invitationPage, joinWithInvitation } from './invitations.ts';
-import { CannotRemoveError, householdMembers, NameTakenError, removeMember } from './members.ts';
+import { createInvitation, InvalidHouseholdError, InvalidInvitationError, invitationPage, joinWithInvitation } from './invitations.ts';
+import { CannotRemoveError, householdMembers, isOwner, NameTakenError, removeMember, setOwner } from './members.ts';
 import { hashPassword, isAllowedPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.ts';
 import { GuessingLimits } from './guessing.ts';
 import { codeMatches } from './setup-code.ts';
@@ -110,26 +110,36 @@ export function memberRoutes(deps: AppDeps): Hono<SignInVariables> {
     }
     const passwordHash = await hashPassword(input.password);
     try {
-      const joined = joinWithInvitation(deps.db, token, { name, passwordHash, now: deps.clock.now() });
+      const household = text(input.household, NAME_MAX);
+      const joined = joinWithInvitation(deps.db, token, { name, passwordHash, now: deps.clock.now(), household, stores: input.stores });
       setSessionCookie(c, joined.signIn);
       return c.json({ name, household: joined.household }, 201);
     } catch (error) {
       if (error instanceof InvalidInvitationError) return c.json({ error: 'Not found' }, 404);
-      if (error instanceof NameTakenError) return c.json({ error: error.message }, 400);
+      if (error instanceof InvalidStoresError || error instanceof InvalidHouseholdError || error instanceof NameTakenError) {
+        return c.json({ error: error.message }, 400);
+      }
       throw error;
     }
   });
 
-  /** The Members of the signed-in Member's Household -> { members: [{ id, name, owner, you }] }. */
+  /** The Members of the signed-in Member's Household -> { members: [{ id, name, owner, you }], youAreOwner }. */
   routes.get('/members', (c) => {
     const me = c.get('member');
-    return c.json({ members: householdMembers(deps.db, currentHousehold()).map((member) => ({ ...member, you: member.id === me })) });
+    return c.json({
+      members: householdMembers(deps.db, currentHousehold()).map((member) => ({ ...member, you: member.id === me })),
+      youAreOwner: isOwner(deps.db, me),
+    });
   });
 
-  /** Removes a Member of the same Household: their sign-ins end at once. 404 for anyone else, 400 for the last Owner. */
+  /**
+   * Removes a Member: their sign-ins end at once. A Member removes their own Household's people; an Owner
+   * removes anyone. 404 for anyone else, 400 for the last Owner.
+   */
   routes.delete('/members/:id', (c) => {
     try {
-      return removeMember(deps.db, deps.clock, currentHousehold(), Number(c.req.param('id'))) ? c.json({ removed: true }) : c.json({ error: 'Not found' }, 404);
+      const anywhere = isOwner(deps.db, c.get('member'));
+      return removeMember(deps.db, deps.clock, anywhere ? undefined : currentHousehold(), Number(c.req.param('id'))) ? c.json({ removed: true }) : c.json({ error: 'Not found' }, 404);
     } catch (error) {
       if (error instanceof CannotRemoveError) return c.json({ error: error.message }, 400);
       throw error;
@@ -170,6 +180,20 @@ export function memberRoutes(deps: AppDeps): Hono<SignInVariables> {
     deps.db.prepare('DELETE FROM sign_ins WHERE member_id = ?').run(signedIn.member);
     endSignIn(deps.db, c);
     return c.json({ signedOut: true });
+  });
+
+  /** { owner: boolean }: an Owner makes a Member an Owner or takes the right away. 403 for a Member, 400 for the last Owner. */
+  routes.put('/members/:id/owner', async (c) => {
+    if (!isOwner(deps.db, c.get('member'))) return c.json({ error: 'Only an Owner can do that' }, 403);
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const owner = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).owner : undefined;
+    if (typeof owner !== 'boolean') return c.json({ error: 'owner must be true or false' }, 400);
+    try {
+      return setOwner(deps.db, Number(c.req.param('id')), owner) ? c.json({ owner }) : c.json({ error: 'No such Member' }, 404);
+    } catch (error) {
+      if (error instanceof CannotRemoveError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
   });
 
   /** An Owner makes a reset link for any Member (#136). 403 for a Member who is not an Owner. */
