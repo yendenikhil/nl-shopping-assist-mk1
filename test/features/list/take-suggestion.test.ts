@@ -186,7 +186,12 @@ describe('Activity of a Suggestion', () => {
 
     expect((await api.post(`/api/activity/${entry!.id}/undo`)).status).toBe(200);
     expect(await listItem(api, boterId)).toMatchObject({ picked: true, onTrip: false });
-    expect((await activity(api))[0]!.canUndo).toBe(false); // the undo cannot put it back
+
+    // The undo is an entry of its own, and undoing it takes the Suggestion again.
+    const [undo] = await activity(api);
+    expect(undo!.canUndo).toBe(true);
+    expect((await api.post(`/api/activity/${undo!.id}/undo`)).status).toBe(200);
+    expect(await listItem(api, boterId)).toMatchObject({ picked: false, onTrip: true }); // as it was just after taking it
   });
 
   it('records rejecting it, and undoing makes the Suggestion again', async () => {
