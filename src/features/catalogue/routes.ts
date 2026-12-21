@@ -8,6 +8,8 @@ import { priceHistoryOf } from './price-history.ts';
 import { searchListings } from './search.ts';
 import { groupByProduct } from '../matching/products.ts';
 import { pendingMatchesFor } from '../matching/review-queue.ts';
+import { currentHousehold } from '../households/households.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 
 export function catalogueRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
@@ -15,8 +17,8 @@ export function catalogueRoutes(deps: AppDeps): Hono {
   /** Each Store's last successful Catalogue refresh and last attempt. */
   routes.get('/catalogue/refreshes', (c) => c.json({ refreshes: refreshStatuses(deps.db) }));
 
-  /** The Stores whose prices may be old: not refreshed for more than 8 days, or never. */
-  routes.get('/catalogue/status', (c) => c.json(catalogueStatus(deps.db, deps.clock.now())));
+  /** The Stores whose prices may be old (of the Stores the Household uses): not refreshed for more than 8 days, or never. */
+  routes.get('/catalogue/status', (c) => c.json(catalogueStatus(deps.db, deps.clock.now(), storesInUse(deps.db, currentHousehold(deps)))));
 
   /**
    * Search Listings at every Store: GET /api/search?q=campina boter
@@ -27,8 +29,9 @@ export function catalogueRoutes(deps: AppDeps): Hono {
    */
   routes.get('/search', (c) => {
     const query = c.req.query('q') ?? '';
-    const results = searchListings(deps.db, query);
-    const products = groupByProduct(deps.db, results);
+    const stores = storesInUse(deps.db, currentHousehold(deps));
+    const results = searchListings(deps.db, query, undefined, stores);
+    const products = groupByProduct(deps.db, results, stores);
     const shown = products.flatMap((product) => product.listings.map((listing) => listing.id));
     const offerOf = listingOfferLookup(deps.db, deps.clock.now());
     const withOffer = <T extends Listing>(listing: T) => ({ ...listing, offer: offerOf(listing) });

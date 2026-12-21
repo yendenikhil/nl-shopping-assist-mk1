@@ -5,6 +5,7 @@
  */
 import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import { currentHousehold } from '../households/households.ts';
 import { type Connector, type SourceListing, StoreBlockedError } from '../../price-sources/price-source.ts';
 import { findListingById } from '../catalogue/listings.ts';
@@ -63,7 +64,8 @@ export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate
   return async (query) => {
     const connector = priceSources.connectors.find((c) => c.store === 'jumbo');
     const text = query.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (!connector || text.length < MIN_QUERY_LENGTH) return [];
+    // Jumbo is asked only while this Household uses it (ADR-0014).
+    if (!connector || text.length < MIN_QUERY_LENGTH || !storesInUse(db, household).includes('jumbo')) return [];
     // What the page already shows: read before Jumbo's answer is stored.
     const shown = autocomplete(db, household, query);
     const ids = await ask(connector, text);

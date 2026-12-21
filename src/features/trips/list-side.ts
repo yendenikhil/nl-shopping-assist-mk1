@@ -8,7 +8,9 @@ import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
 import type { StoreRef } from '../../stores.ts';
+import { allStores } from '../catalogue/listings.ts';
 import { usualPriceCents } from '../catalogue/price-history.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import { brokenConnectors } from '../connector-status/connector-status.ts';
 import { rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
 import { type Item, ItemOnTripError, listItems, UnknownItemError } from '../list/running-list.ts';
@@ -26,6 +28,7 @@ import {
   putOnTrip,
   recordAcceptedSuggestion,
   replanTrip,
+  toEngineItem,
   type SuggestionView,
   toOptionView,
   toSuggestionView,
@@ -82,6 +85,22 @@ export function listComparisons(db: Database, household: number, now: Date): Map
   return comparisons;
 }
 
+/**
+ * The Items on the List that only a Store the Household does not use sells (ADR-0014), by Item id,
+ * with that Store. They stay on the List, Picked, and Validation adds them to the Trip as not matched.
+ */
+export function itemsOnlyAtUnusedStore(db: Database, household: number): Map<number, StoreRef> {
+  const stores = storesInUse(db, household);
+  const names = new Map(allStores(db).map((store) => [store.code, store]));
+  const only = new Map<number, StoreRef>();
+  for (const item of listItems(db, household)) {
+    const { productListings, fallbackListings, soldAtUnusedStores } = toEngineItem(db, stores, item, item.quantity);
+    const store = soldAtUnusedStores?.[0] && names.get(soldAtUnusedStores[0]);
+    if (productListings.length === 0 && fallbackListings.length === 0 && store) only.set(item.id, store);
+  }
+  return only;
+}
+
 /** The Suggestion is not (or no longer) made for the Item on the List: its Offer ended, or the prices moved. */
 export class SuggestionNoLongerHoldsError extends Error {}
 
@@ -111,7 +130,7 @@ export async function takeSuggestion(deps: AppDeps, itemId: number, suggestionId
   const { db, clock } = deps;
   const household = currentHousehold(deps);
   const item = listItemToCompare(db, household, itemId);
-  await checkPrices(deps, listingRefsOf(db, [item]));
+  await checkPrices(deps, listingRefsOf(db, household, [item]));
   listSuggestion(db, household, itemId, suggestionId, clock.now());
 
   const open = openTrip(db, household);
@@ -196,7 +215,7 @@ export async function checkListPrices(deps: AppDeps): Promise<ListPriceCheckView
   const rest = items.filter((item) => !item.picked && !item.onTrip);
   const open = openTrip(db, household);
   const before = open && getTrip(db, open.id, clock.now());
-  const stores = await checkPrices(deps, listingRefsOf(db, first, rest), { budget: listPriceCheckBudget });
+  const stores = await checkPrices(deps, listingRefsOf(db, household, first, rest), { budget: listPriceCheckBudget });
 
   let trip: ListPriceCheckView['trip'] = null;
   if (open && before) {

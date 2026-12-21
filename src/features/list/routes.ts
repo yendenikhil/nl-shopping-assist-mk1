@@ -2,9 +2,10 @@ import { Hono } from 'hono';
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import { listingOfferLookup } from '../offers/listing-offer.ts';
 import { countLeavingOpenTrip, dropFromOpenTrip, syncQuantityToOpenTrip } from '../trips/trips.ts';
-import { checkListPrices, listComparisons, rejectListSuggestion, SuggestionNoLongerHoldsError, takeSuggestion } from '../trips/list-side.ts';
+import { checkListPrices, itemsOnlyAtUnusedStore, listComparisons, rejectListSuggestion, SuggestionNoLongerHoldsError, takeSuggestion } from '../trips/list-side.ts';
 import { autocomplete, type Candidate, sameItemCandidates } from './autocomplete.ts';
 import { jumboSearch } from './jumbo-search.ts';
 import { resetRejectedSuggestions } from './rejected-suggestions.ts';
@@ -38,8 +39,11 @@ export function listRoutes(deps: AppDeps): Hono {
     return id;
   };
 
-  /** The shared List: GET /api/list -> { items }, oldest first. */
-  routes.get('/list', (c) => c.json({ items: listView(deps) }));
+  /**
+   * The shared List: GET /api/list -> { items, noStoreToCompare }, oldest first. `noStoreToCompare`:
+   * the Household uses no Store (the Owner or a Block took away its last), so nothing is compared (ADR-0014).
+   */
+  routes.get('/list', (c) => c.json({ items: listView(deps), noStoreToCompare: storesInUse(deps.db, household).length === 0 }));
 
   /**
    * Candidate Products to add: GET /api/list/autocomplete?q=melk bio -> { candidates }.
@@ -60,7 +64,7 @@ export function listRoutes(deps: AppDeps): Hono {
    */
   routes.get('/list/items/:id/same-item-candidates', (c) => {
     try {
-      return c.json({ candidates: sameItemCandidates(deps.db, ownItemId(c.req.param('id')), c.req.query('q') ?? '') });
+      return c.json({ candidates: sameItemCandidates(deps.db, household, ownItemId(c.req.param('id')), c.req.query('q') ?? '') });
     } catch (error) {
       return errorResponse(error);
     }
@@ -242,15 +246,19 @@ function listView(deps: AppDeps) {
   // An Item not on the Trip also carries its best option and Suggestions, as Validation would make them.
   const household = currentHousehold(deps);
   const comparisons = listComparisons(deps.db, household, deps.clock.now());
+  const unused = itemsOnlyAtUnusedStore(deps.db, household);
   return listItems(deps.db, household).map((item) => {
     const comparison = comparisons.get(item.id) ?? null;
+    // "Only at Dirk, which you don't use": the Item stays, Picked, but no Store in use sells it.
+    const onlyAtUnusedStore = unused.get(item.id) ?? null;
     return item.kind === 'store_brand'
-      ? { ...item, listing: withOffer(item.listing, item.quantity), comparison }
+      ? { ...item, listing: withOffer(item.listing, item.quantity), comparison, onlyAtUnusedStore }
       : {
           ...item,
           product: withOffer(item.product, item.quantity),
           fallback: item.fallback && withOffer(item.fallback, item.quantity),
           comparison,
+          onlyAtUnusedStore,
         };
   });
 }

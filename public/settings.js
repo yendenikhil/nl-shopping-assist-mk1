@@ -58,7 +58,23 @@ const allowedBox = document.querySelector('#allowed-stores');
 const usedBox = document.querySelector('#used-stores');
 const storesStatus = document.querySelector('#stores-status');
 
-function showStores({ stores }) {
+const noticesEl = document.querySelector('#store-notices');
+
+/** Stores the Owner stopped allowing that this Household chose: shown once, then marked told. */
+function showNotices(notices = []) {
+  noticesEl.hidden = notices.length === 0;
+  noticesEl.replaceChildren(
+    ...notices.map(({ store }) => {
+      const p = document.createElement('p');
+      p.textContent = `${store.name} is no longer allowed. You keep your choice; it is not used until it is allowed again.`;
+      return p;
+    }),
+  );
+  if (notices.length > 0) api('POST', '/api/settings/stores/notices/told').catch(() => {});
+}
+
+function showStores({ stores, notices }) {
+  showNotices(notices);
   const render = (box, key, enabled) => {
     box.replaceChildren(
       ...stores.map((store) => {

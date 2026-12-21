@@ -20,6 +20,7 @@ import { rejectedSuggestions, rememberRejectedSuggestion } from '../list/rejecte
 import { chosenListing, findItem, type Item, listItems, setPicked } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 import { getSettings } from '../settings/settings.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import {
   type Assignment,
   type AssignmentReason,
@@ -107,7 +108,8 @@ export interface NotMatchedView {
   name: string;
   quantity: number;
   /**
-   * Why: no Store sells it now (`no_listing`), the Stores that sell it are excluded for this Trip
+   * Why: no Store sells it now (`no_listing`), only Stores the Household does not use sell it
+   * (`unused_store`), the Stores that sell it are excluded for this Trip
    * (`excluded_store`), every option was rejected (`rejected`), or the Stores that sell it do not
    * fit under the Store cap (`store_cap`: raise the cap to buy it).
    */
@@ -195,7 +197,7 @@ export async function validateList(deps: AppDeps): Promise<TripView> {
   const open = openTrip(deps.db, household);
   if (open?.status === 'confirmed') return extendTrip(deps, open.id, { add: items });
 
-  await checkPrices(deps, listingRefsOf(deps.db, items));
+  await checkPrices(deps, listingRefsOf(deps.db, household, items));
   const tripId = transaction(deps.db, () => putOnTrip(deps.db, household, deps.clock.now(), open?.id, items));
   return getTrip(deps.db, tripId, deps.clock.now());
 }
@@ -265,7 +267,8 @@ function freezeAssignments(db: Database, tripId: number, items: readonly TripIte
 export function rejectOption(db: Database, tripId: number, itemId: number, listingId: unknown, now: Date): TripView {
   const row = draftTripItemRow(db, tripId, itemId);
   const accepted = tripChoices(db, tripId).accepted.get(itemId) ?? [];
-  const candidates = withSuggestionInputs(db, toEngineItem(db, itemOf(db, itemId), row.quantity), accepted);
+  const stores = storesInUse(db, tripRow(db, tripId).household_id);
+  const candidates = withSuggestionInputs(db, stores, toEngineItem(db, stores, itemOf(db, itemId), row.quantity), accepted);
   const isCandidate = [...candidates.productListings, ...candidates.fallbackListings].some((l) => l.id === listingId);
   if (typeof listingId !== 'number' || !isCandidate) {
     throw new InvalidTripChoiceError(`Listing ${String(listingId)} is not an option for Item ${itemId}`);
@@ -509,8 +512,9 @@ function planDraft(
   established?: EstablishedTrip,
 ): Assignment[] {
   const { rejectedOptions, excludedStores } = choices.view;
+  const stores = storesInUse(db, household);
   const items = rows.map((row) => ({
-    ...withSuggestionInputs(db, toEngineItem(db, itemOf(db, row.item_id), row.quantity), choices.accepted.get(row.item_id) ?? []),
+    ...withSuggestionInputs(db, stores, toEngineItem(db, stores, itemOf(db, row.item_id), row.quantity), choices.accepted.get(row.item_id) ?? []),
     rejectedListingIds: rejectedOptions.filter((r) => r.itemId === row.item_id).map((r) => r.listingId),
   }));
   const { moveThresholdCents, storeCap } = getSettings(db, household);
@@ -528,19 +532,19 @@ function planDraft(
  * Pack sizes. An accepted Upsize suggestion makes the larger Product the one compared for this
  * Trip (the latest one accepted, while some Store still sells it).
  */
-function withSuggestionInputs(db: Database, item: EngineItem, accepted: readonly string[]): EngineItem {
+function withSuggestionInputs(db: Database, stores: readonly StoreCode[], item: EngineItem, accepted: readonly string[]): EngineItem {
   if (item.kind !== 'product') return item;
   let { productListings } = item;
   for (const id of accepted) {
     const productId = upsizedProductId(id);
-    const upsized = productId === undefined ? [] : listingsOfProduct(db, productId);
+    const upsized = productId === undefined ? [] : listingsOfProduct(db, productId, stores);
     if (upsized.length > 0) productListings = upsized;
   }
   const productId = productListings[0]?.productId ?? null;
   return {
     ...item,
     productListings,
-    otherPackSizeListings: productId === null ? [] : otherPackSizeListings(db, productId),
+    otherPackSizeListings: productId === null ? [] : otherPackSizeListings(db, productId, stores),
     rejectedSuggestions: rejectedSuggestions(db, item.itemId),
   };
 }
@@ -549,19 +553,29 @@ function withSuggestionInputs(db: Database, item: EngineItem, accepted: readonly
  * What the engine needs to know about an Item: the Listings it may be bought as. A Store brand
  * item is never compared, so only its own Listing counts, at its own Store, and only while sold.
  */
-function toEngineItem(db: Database, item: Item, quantity: number): EngineItem {
+export function toEngineItem(db: Database, stores: readonly StoreCode[], item: Item, quantity: number): EngineItem {
+  /** What is sold at the Stores in use, and the Stores not in use that sell it too. */
+  const split = (listings: Listing[]) => ({
+    used: listings.filter((l) => stores.includes(l.store.code)),
+    unused: listings.filter((l) => !stores.includes(l.store.code)).map((l) => l.store.code),
+  });
   if (item.kind === 'store_brand') {
-    const ownListing = productListings(db, item.listing.listingId).filter(
-      (listing) => listing.id === item.listing.listingId && listing.store.code === item.store.code,
+    const own = split(
+      productListings(db, item.listing.listingId).filter(
+        (listing) => listing.id === item.listing.listingId && listing.store.code === item.store.code,
+      ),
     );
-    return { itemId: item.id, kind: item.kind, quantity, productListings: ownListing, fallbackListings: [] };
+    return { itemId: item.id, kind: item.kind, quantity, productListings: own.used, fallbackListings: [], soldAtUnusedStores: own.unused };
   }
+  const chosen = split(productListings(db, item.product.listingId));
+  const fallback = split(item.fallback ? productListings(db, item.fallback.listingId) : []);
   return {
     itemId: item.id,
     kind: item.kind,
     quantity,
-    productListings: productListings(db, item.product.listingId),
-    fallbackListings: item.fallback ? productListings(db, item.fallback.listingId) : [],
+    productListings: chosen.used,
+    fallbackListings: fallback.used,
+    soldAtUnusedStores: STORE_CODES.filter((code) => [...chosen.unused, ...fallback.unused].includes(code)),
   };
 }
 
@@ -577,21 +591,22 @@ function itemName(item: Item): string {
  * then the other Pack sizes. Within each, the least recently checked come first, so that one check
  * after another gets to all of them.
  */
-export function listingRefsOf(db: Database, ...groups: ReadonlyArray<readonly Item[]>): ListingRef[] {
+export function listingRefsOf(db: Database, household: number, ...groups: ReadonlyArray<readonly Item[]>): ListingRef[] {
+  const stores = storesInUse(db, household);
   const leastRecentlyChecked = (listings: Listing[]) =>
     listings.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0));
   const own = groups.map((items) =>
     leastRecentlyChecked(
       items.flatMap((item) => {
-        const { productListings, fallbackListings } = toEngineItem(db, item, item.quantity);
+        const { productListings, fallbackListings } = toEngineItem(db, stores, item, item.quantity);
         return [...productListings, ...fallbackListings];
       }),
     ),
   );
   const otherPacks = groups.flat().flatMap((item) => {
     if (item.kind !== 'product') return [];
-    const productId = toEngineItem(db, item, item.quantity).productListings[0]?.productId ?? null;
-    return productId === null ? [] : otherPackSizeListings(db, productId);
+    const productId = toEngineItem(db, stores, item, item.quantity).productListings[0]?.productId ?? null;
+    return productId === null ? [] : otherPackSizeListings(db, productId, stores);
   });
   const listings = [...own.flat(), ...leastRecentlyChecked(otherPacks)];
   const byId = new Map(
@@ -768,9 +783,10 @@ export function oneItemPlanner(db: Database, household: number, now: Date): (ite
   const established = open?.status === 'confirmed' ? establishedTrip(tripItemRows(db, open.id)) : undefined;
   const { moveThresholdCents, storeCap } = getSettings(db, household);
   const offers = runningOffersByListing(db, now);
+  const stores = storesInUse(db, household);
   return (item) =>
     planTrip({
-      items: [withSuggestionInputs(db, toEngineItem(db, item, item.quantity), [])],
+      items: [withSuggestionInputs(db, stores, toEngineItem(db, stores, item, item.quantity), [])],
       rules: { moveThresholdCents, storeCap },
       excludedStores,
       offers,
@@ -805,6 +821,7 @@ interface ExtendOptions {
 function replanOf(db: Database, tripId: number, { repriceAll = false, add = [] }: ExtendOptions): Replan {
   const household = (db.prepare('SELECT household_id FROM trips WHERE id = ?').get(tripId) as { household_id: number }).household_id;
   const list = new Map(listItems(db, household).map((item) => [item.id, item]));
+  const stores = storesInUse(db, household);
   const replan: Replan = { changed: [], replan: [], removed: [], toPlan: [] };
   for (const row of tripItemRows(db, tripId)) {
     if (row.ticked_at !== null) continue; // a tick is final: ticked Items are never changed
@@ -813,9 +830,11 @@ function replanOf(db: Database, tripId: number, { repriceAll = false, add = [] }
       replan.removed.push(row);
       continue;
     }
+    // Bought at a Store the Household no longer uses: the confirmed Trip keeps it as it is (ADR-0014).
+    if (row.store !== null && isStoreCode(row.store) && !stores.includes(row.store)) continue;
     const quantityChanged = item.quantity !== (row.list_quantity ?? row.quantity);
     if (quantityChanged) replan.changed.push(item);
-    const { productListings, fallbackListings } = toEngineItem(db, item, item.quantity);
+    const { productListings, fallbackListings } = toEngineItem(db, stores, item, item.quantity);
     const frozenStillFits = [...productListings, ...fallbackListings].some((l) => l.id === row.listing_id);
     if (repriceAll || quantityChanged || !frozenStillFits) {
       replan.replan.push(row);
@@ -837,7 +856,7 @@ export async function extendTrip(deps: AppDeps, tripId: number, options: ExtendO
   const trip = confirmedTrip(deps.db, tripId, deps.clock.now());
   const { toPlan, removed } = replanOf(deps.db, tripId, options);
   if (toPlan.length === 0 && removed.length === 0) return trip;
-  await checkPrices(deps, listingRefsOf(deps.db, toPlan));
+  await checkPrices(deps, listingRefsOf(deps.db, tripRow(deps.db, tripId).household_id, toPlan));
   return replanTrip(deps.db, deps.clock.now(), tripId, options);
 }
 
@@ -915,7 +934,7 @@ export async function checkTripPrices(deps: AppDeps, tripId: number): Promise<Tr
   const items = confirmed
     ? replanOf(db, tripId, { repriceAll: true }).toPlan
     : tripItemRows(db, tripId).map((row) => itemOf(db, row.item_id));
-  const stores = await checkPrices(deps, listingRefsOf(db, items));
+  const stores = await checkPrices(deps, listingRefsOf(db, tripRow(db, tripId).household_id, items));
   const checked = confirmed ? replanTrip(db, clock.now(), tripId, { repriceAll: true }) : getTrip(db, tripId, clock.now());
   return { ...checked, checkedAt: clock.now().toISOString(), stores };
 }

@@ -8,6 +8,7 @@ import type { Database } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
 import { productListings } from '../catalogue/products.ts';
 import { listItems } from '../list/running-list.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
 
 export interface WatchedProduct {
@@ -41,6 +42,7 @@ export function watchedProducts(db: Database, household: number, now: Date): Wat
   }
 
   const offers = runningOffersByListing(db, now);
+  const stores = storesInUse(db, household);
   return [...watched.values()]
     .map(({ listing, itemIds }): WatchedProduct => ({
       listingId: listing.id,
@@ -48,7 +50,7 @@ export function watchedProducts(db: Database, household: number, now: Date): Wat
       name: listing.name,
       sizeText: listing.sizeText,
       itemIds,
-      offers: productListings(db, listing.id).flatMap(({ id, store, name, priceCents, url }) =>
+      offers: productListings(db, listing.id, stores).flatMap(({ id, store, name, priceCents, url }) =>
         (offers.get(id) ?? []).map((offer) => ({ ...offer, store, name, priceCents, url })),
       ),
     }))

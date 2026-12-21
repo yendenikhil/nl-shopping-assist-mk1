@@ -194,6 +194,13 @@ function renderNotMatched(item) {
   name.append(textEl('span', 'size', notMatchedText(item)));
   link.append(name, textEl('span', 'price', 'Substitute ›'));
   li.append(link);
+  if (item.reason === 'unused_store') {
+    const settings = document.createElement('a');
+    settings.className = 'note';
+    settings.href = '/settings.html';
+    settings.textContent = 'Choose Stores in Settings';
+    li.append(settings);
+  }
   if (item.reason === 'store_cap') {
     const raise = document.createElement('a');
     raise.className = 'note';
@@ -208,6 +215,8 @@ function renderNotMatched(item) {
 function notMatchedText(item) {
   const stores = item.soldAt.map((store) => store.name).join(', ');
   switch (item.reason) {
+    case 'unused_store':
+      return `Only at ${stores}, which you don't use`;
     case 'excluded_store':
       return `Only sold at ${stores}, which you excluded for this Trip`;
     case 'rejected':

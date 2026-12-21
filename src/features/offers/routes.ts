@@ -6,15 +6,18 @@ import { runningFolder } from './offer-folder.ts';
 import { runningOffers } from './offers.ts';
 import { normaliseForSearch } from '../catalogue/search-text.ts';
 import { STORE_OFFERS_PAGE } from '../../stores.ts';
+import { currentHousehold } from '../households/households.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 
 export function offerRoutes(deps: AppDeps): Hono {
   const routes = new Hono();
 
   /** Offers running today, with their Listing. */
   routes.get('/offers', (c) => {
+    const inUse = storesInUse(deps.db, currentHousehold(deps));
     const offers = runningOffers(deps.db, deps.clock.now()).flatMap((offer) => {
       const listing = findListingById(deps.db, offer.listingId);
-      if (!listing) return [];
+      if (!listing || !inUse.includes(listing.store.code)) return [];
       const { listingId, ...terms } = offer;
       return [{ listingId, store: listing.store, name: listing.name, priceCents: listing.priceCents, ...terms }];
     });
@@ -34,7 +37,9 @@ export function offerRoutes(deps: AppDeps): Hono {
     const words = normaliseForSearch(c.req.query('q') ?? '').split(' ').filter(Boolean);
     const running = runningFolder(deps.db, deps.clock.now());
     const sold = soldNowCheck(deps.db);
+    const inUse = storesInUse(deps.db, currentHousehold(deps));
     const stores = allStores(deps.db).flatMap((store) => {
+      if (!inUse.includes(store.code)) return [];
       const offers = running
         .filter((offer) => offer.store === store.code)
         .map((offer) => ({ ...offer, listing: offer.listingId === null ? undefined : findListingById(deps.db, offer.listingId) }))
