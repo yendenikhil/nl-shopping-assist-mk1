@@ -17,6 +17,7 @@ import { listItems } from '../list/running-list.ts';
 import { listingIdsTickedOnOpenTrip } from '../trips/open-trip.ts';
 import { listPurchases } from '../trips/purchases.ts';
 import type { MatchDifference } from './matcher.ts';
+import { recordPairs } from './household-pairs.ts';
 
 export interface PendingMatch {
   id: number;
@@ -138,7 +139,7 @@ export interface LinkedProduct {
  * a confirmed Match, so later refreshes keep it. A Product has at most one Listing per Store, so two
  * Products that both sell at a Store cannot be linked (CannotLinkError).
  */
-export function linkListings(db: Database, listingId: number, otherListingId: number, now: Date): LinkedProduct {
+export function linkListings(db: Database, household: number, listingId: number, otherListingId: number, now: Date): LinkedProduct {
   return transaction(db, () => {
     const listing = findListingById(db, listingId);
     const other = findListingById(db, otherListingId);
@@ -154,6 +155,7 @@ export function linkListings(db: Database, listingId: number, otherListingId: nu
       const clash = moving.find((m) => kept.some((k) => k.store.code === m.store.code));
       if (clash) throw new CannotLinkError(`Both already have a Listing at ${clash.store.name}`);
 
+      recordPairs(db, household, 'same', kept, moving);
       db.prepare('UPDATE listings SET product_id = ? WHERE product_id = ?').run(keep, merge);
       db.prepare('DELETE FROM matches WHERE product_id = ?').run(merge);
       db.prepare('DELETE FROM products WHERE id = ?').run(merge);
@@ -180,13 +182,14 @@ export interface DecidedMatch {
  * it. 409 (MatchNotPendingError) when the pair was already decided, or when the candidate Product
  * meanwhile has a Listing at the Listing's Store.
  */
-export function confirmMatch(db: Database, matchId: number, now: Date): DecidedMatch {
+export function confirmMatch(db: Database, household: number, matchId: number, now: Date): DecidedMatch {
   return transaction(db, () => {
     const match = pendingMatch(db, matchId);
     const listing = findListingById(db, match.listing_id) as Listing;
     const taken = findListingsOfProducts(db, [match.product_id]).some((l) => l.store.code === listing.store.code);
     if (taken) throw new MatchNotPendingError(`That Product already has a Listing at ${listing.store.name}`);
 
+    recordPairs(db, household, 'same', [listing], findListingsOfProducts(db, [match.product_id]));
     setListingProduct(db, listing.id, match.product_id);
     if (listing.productId !== null) {
       db.prepare('DELETE FROM products WHERE id = ? AND NOT EXISTS (SELECT 1 FROM listings WHERE product_id = ?)').run(
@@ -199,8 +202,12 @@ export function confirmMatch(db: Database, matchId: number, now: Date): DecidedM
 }
 
 /** Remembers that the Listing is not the candidate Product: Matching never proposes the pair again. */
-export function rejectMatch(db: Database, matchId: number, now: Date): DecidedMatch {
-  return transaction(db, () => decide(db, pendingMatch(db, matchId), 'rejected', now));
+export function rejectMatch(db: Database, household: number, matchId: number, now: Date): DecidedMatch {
+  return transaction(db, () => {
+    const match = pendingMatch(db, matchId);
+    recordPairs(db, household, 'not_same', [findListingById(db, match.listing_id) as Listing], findListingsOfProducts(db, [match.product_id]));
+    return decide(db, match, 'rejected', now);
+  });
 }
 
 function pendingMatch(db: Database, matchId: number): { id: number; listing_id: number; product_id: number } {

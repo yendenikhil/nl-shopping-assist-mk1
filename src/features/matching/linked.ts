@@ -8,6 +8,7 @@ import { type Database, transaction } from '../../db/database.ts';
 import { findListingById, findListingsOfProducts, type Listing, setListingProduct } from '../catalogue/listings.ts';
 import { householdIds } from '../households/households.ts';
 import { listPurchases } from '../trips/purchases.ts';
+import { recordPairs } from './household-pairs.ts';
 import { createProduct } from './products.ts';
 import { CannotLinkError, productIdsOnList, UnknownMatchError } from './review-queue.ts';
 
@@ -39,7 +40,7 @@ export function linkedProducts(db: Database): LinkedProduct[] {
  * "Not the same": the Listing leaves its Product and becomes a Product of its own; the pair is
  * recorded as a rejected Match. CannotLinkError when it is alone on its Product.
  */
-export function unlinkListing(db: Database, listingId: number, now: Date): { productId: number; listings: Listing[] } {
+export function unlinkListing(db: Database, household: number, listingId: number, now: Date): { productId: number; listings: Listing[] } {
   return transaction(db, () => {
     const listing = findListingById(db, listingId);
     if (!listing) throw new UnknownMatchError(`No Listing ${listingId}`);
@@ -53,6 +54,7 @@ export function unlinkListing(db: Database, listingId: number, now: Date): { pro
     const stamp = now.toISOString();
     const productId = createProduct(db, old.brand, old.good_key, stamp);
     setListingProduct(db, listingId, productId);
+    recordPairs(db, household, 'not_same', [listing], findListingsOfProducts(db, [oldProductId]));
     db.prepare(
       `INSERT INTO matches (listing_id, product_id, status, score, differences, created_at, decided_at)
        VALUES (?, ?, 'rejected', 0, '[]', ?, ?) ON CONFLICT (listing_id, product_id) DO UPDATE SET
