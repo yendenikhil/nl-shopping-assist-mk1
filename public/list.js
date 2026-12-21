@@ -134,10 +134,18 @@ function tapStatus() {
  * Appends what Jumbo's own search adds to the candidates shown. Dropped when the search text has
  * changed meanwhile; a Jumbo that fails leaves the local candidates as they are.
  */
-async function addFromJumbo(query, searchNo) {
+async function addFromJumbo(query, searchNo, retried = false) {
   let candidates;
   try {
-    ({ candidates } = await api('GET', `/api/list/autocomplete/jumbo?q=${encodeURIComponent(query)}`));
+    const res = await fetch(`/api/list/autocomplete/jumbo?q=${encodeURIComponent(query)}`);
+    const data = await res.json();
+    // Asked less than 2 s ago: the local candidates stand (the 429 carries them too), and one more try follows.
+    if (res.status === 429 && !retried) {
+      jumboPause = setTimeout(() => addFromJumbo(query, searchNo, true), data.retryAfterMs ?? 2000);
+      return;
+    }
+    if (!res.ok) return;
+    ({ candidates } = data);
   } catch {
     return;
   }

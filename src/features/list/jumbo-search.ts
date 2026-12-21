@@ -22,8 +22,10 @@ const REPEAT_AFTER_MS = 10 * 60 * 1000;
 /** Each sign-in may have Jumbo asked this seldom, on top of the cache (ADR-0013). */
 const MIN_BETWEEN_ASKS_MS = 2_000;
 
+
 /** The Member has had Jumbo asked less than 2 s ago. */
 export class SearchingTooOftenError extends Error {
+  static readonly RETRY_AFTER_MS = MIN_BETWEEN_ASKS_MS;
   constructor() {
     super('Searching Jumbo too often. Try again in a moment.');
   }

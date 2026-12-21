@@ -79,8 +79,12 @@ export function listRoutes(deps: AppDeps): Hono {
     try {
       return c.json({ candidates: withOffers(deps, await searchJumbo(c.req.query('q') ?? '')) });
     } catch (error) {
-      // At most one search of Jumbo every 2 s per sign-in (ADR-0013): the page adds nothing for this one.
-      if (error instanceof SearchingTooOftenError) return c.json({ error: error.message, candidates: [] }, 429);
+      // At most one search of Jumbo every 2 s per sign-in (ADR-0013): Jumbo is not asked, the local Candidates
+      // answer, and the page may ask again after `retryAfterMs`.
+      if (error instanceof SearchingTooOftenError) {
+        const candidates = withOffers(deps, autocomplete(deps.db, currentHousehold(), c.req.query('q') ?? ''));
+        return c.json({ error: error.message, retryAfterMs: SearchingTooOftenError.RETRY_AFTER_MS, candidates }, 429);
+      }
       throw error;
     }
   });
