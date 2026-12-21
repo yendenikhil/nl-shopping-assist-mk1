@@ -6,12 +6,16 @@
 import type { Clock } from '../../clock.ts';
 import { transaction, type Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { currentMember } from '../households/households.ts';
+import { backupTripItem, recordingListChange } from '../list/list-changes.ts';
 import { markBought, pickAgain, unpick } from '../list/running-list.ts';
+import { recordTripChange, recordTripEvent } from './trip-changes.ts';
 import {
   EmptyListError,
   getTrip,
   leaveTrip,
   TripNotConfirmedError,
+  tripSubjectsOf,
   validateList,
   type TripView,
 } from './trips.ts';
@@ -26,11 +30,16 @@ export function setTicked(db: Database, clock: Clock, tripId: number, itemId: nu
   const onStoreList = trip.storeLists.some((list) => list.items.some((item) => item.itemId === itemId));
   if (!onStoreList) throw new NotOnStoreListError(`Item ${itemId} is on no Store list of Trip ${tripId}`);
 
-  db.prepare('UPDATE trip_items SET ticked_at = ? WHERE trip_id = ? AND item_id = ?').run(
-    ticked ? clock.now().toISOString() : null,
-    tripId,
-    itemId,
-  );
+  transaction(db, () => {
+    const before = db.prepare('SELECT ticked_at, ticked_by FROM trip_items WHERE trip_id = ? AND item_id = ?').get(tripId, itemId) as { ticked_at: string | null; ticked_by: number | null };
+    if ((before.ticked_at !== null) === ticked) return; // ticked already (or unticked already): nothing changed
+    const after = { at: ticked ? clock.now().toISOString() : null, by: ticked ? currentMember() : null };
+    db.prepare('UPDATE trip_items SET ticked_at = ?, ticked_by = ? WHERE trip_id = ? AND item_id = ?').run(after.at, after.by, tripId, itemId);
+    const name = trip.storeLists.flatMap((list) => list.items).find((item) => item.itemId === itemId)!.name;
+    recordTripChange(db, clock, ticked ? 'ticked' : 'unticked', `${ticked ? 'ticked' : 'unticked'} ${name}`, [
+      { type: 'tick', tripId, itemId, name, before: { at: before.ticked_at, by: before.ticked_by }, after },
+    ]);
+  });
   return getTrip(db, tripId, clock.now());
 }
 
@@ -52,7 +61,8 @@ export function closeTrip(db: Database, clock: Clock, tripId: number): TripView 
       if (row.ticked_at !== null) markBought(db, row.item_id, row.quantity);
       else pickAgain(db, row.item_id);
     }
-    db.prepare("UPDATE trips SET status = 'closed', closed_at = ? WHERE id = ?").run(clock.now().toISOString(), tripId);
+    db.prepare("UPDATE trips SET status = 'closed', closed_at = ?, closed_by = ? WHERE id = ?").run(clock.now().toISOString(), currentMember(), tripId);
+    recordTripEvent(db, clock, 'trip_closed', 'closed the Trip', tripSubjectsOf(db, tripId));
   });
   return getTrip(db, tripId, clock.now());
 }
@@ -72,10 +82,18 @@ export function removeFromTrip(db: Database, clock: Clock, tripId: number, itemI
     | undefined;
   if (!row) throw new NotOnStoreListError(`Item ${itemId} is not on Trip ${tripId}`);
   if (row.ticked_at !== null) throw new TickedItemError(`Item ${itemId} is ticked; untick it to remove it`);
-  transaction(db, () => {
-    leaveTrip(db, tripId, itemId);
-    unpick(db, itemId);
-  });
+  const backup = backupTripItem(db, tripId, itemId);
+  const name = trip.items.find((i) => i.itemId === itemId)?.name ?? trip.notMatched.find((i) => i.itemId === itemId)?.name ?? 'an Item';
+  recordingListChange(
+    db,
+    clock,
+    'take-off',
+    () => {
+      leaveTrip(db, tripId, itemId);
+      unpick(db, itemId);
+    },
+    () => [{ type: 'on-trip', itemId, name, tripId, before: true, after: false, restore: backup }],
+  );
   return getTrip(db, tripId, clock.now());
 }
 
@@ -98,7 +116,8 @@ export function backToDraft(db: Database, clock: Clock, tripId: number): TripVie
       `UPDATE trip_items SET listing_id = NULL, store = NULL, product = NULL, reason = NULL, price_cents = NULL,
          effective_price_cents = NULL, offer = NULL, price_from = NULL WHERE trip_id = ?`,
     ).run(tripId);
-    db.prepare("UPDATE trips SET status = 'draft', confirmed_at = NULL WHERE id = ?").run(tripId);
+    db.prepare("UPDATE trips SET status = 'draft', confirmed_at = NULL, confirmed_by = NULL WHERE id = ?").run(tripId);
+    recordTripEvent(db, clock, 'trip_back_to_draft', 'took the Trip back to draft', tripSubjectsOf(db, tripId));
   });
   return getTrip(db, tripId, clock.now());
 }

@@ -7,7 +7,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Database, transaction } from '../../db/database.ts';
 
-const requestHousehold = new AsyncLocalStorage<{ household: number; member: number | undefined }>();
+const requestHousehold = new AsyncLocalStorage<{ household: number; member: number | undefined; undoable?: number }>();
 
 /** Runs `work` for a request of a Member of this Household (`member`: who, for the Activity). */
 export function forHousehold<T>(household: number, work: () => T, member?: number): T {
@@ -19,6 +19,17 @@ export function currentMember(): number {
   const member = requestHousehold.getStore()?.member;
   if (member === undefined) throw new Error('No Member: nobody is signed in');
   return member;
+}
+
+/** Notes the entry of this request's latest change that can be undone, for the page's undo bar. */
+export function noteUndoableEntry(id: number): void {
+  const store = requestHousehold.getStore();
+  if (store) store.undoable = id;
+}
+
+/** The latest entry of this request that can be undone, or undefined. */
+export function undoableEntryOfRequest(): number | undefined {
+  return requestHousehold.getStore()?.undoable;
 }
 
 /** The Household of the request being served, or undefined outside one (the scheduler and the commands). */
