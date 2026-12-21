@@ -8,15 +8,17 @@
 import type { AppDeps } from '../../deps.ts';
 import type { HealthStatus } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
+import { askedConnectors } from '../stores/chosen-stores.ts';
 import { markConnectorBroken, markConnectorWorking } from './connector-status.ts';
 
 export const HEALTH_CHECK_STAGGER_MS = 30_000;
 
 export type ConnectorHealth = { store: StoreCode } & HealthStatus;
 
-export async function checkConnectorHealth({ db, clock, priceSources, sleep = wait }: AppDeps): Promise<ConnectorHealth[]> {
+export async function checkConnectorHealth(deps: AppDeps): Promise<ConnectorHealth[]> {
+  const { db, clock, sleep = wait } = deps;
   const results: ConnectorHealth[] = [];
-  for (const connector of priceSources.connectors) {
+  for (const connector of askedConnectors(deps)) {
     if (results.length > 0) await sleep(HEALTH_CHECK_STAGGER_MS);
     const health = await connector
       .healthCheck()
