@@ -6,6 +6,7 @@
 // An Item not on the Trip shows its best option (Store, Effective price, Offer, On Offer) and its
 // Suggestions, with Take it (puts that one Item on the Trip) and No thanks.
 import { CARD } from '/loyalty-card.js';
+import { keepCurrent, reloadKeepingMessage } from '/catch-up.js';
 
 const form = document.querySelector('#add-form');
 const input = document.querySelector('#add-input');
@@ -68,7 +69,11 @@ async function api(method, path, body) {
   const res = await fetch(path, init);
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    // Another Member changed things first (the message names them): show why, and reload.
+    if (res.status === 409) reloadKeepingMessage(listStatus, loadList);
+    throw new Error(data?.error ?? `HTTP ${res.status}`);
+  }
   return data;
 }
 
@@ -352,6 +357,7 @@ async function loadList() {
 function renderItem(item) {
   const li = document.createElement('li');
   li.className = 'result item';
+  li.dataset.itemId = item.id;
 
   const product = itemListing(item);
   const picked = item.onTrip ? onTripMark(product) : pickedBox(item, product);
@@ -757,6 +763,8 @@ async function start() {
 }
 
 start();
+// No push (ADR-0012): ask every 30 s, and reload on coming back into view.
+keepCurrent({ get: (path) => fetch(path).then((res) => res.json()), reload: loadList, everyMs: 30000 });
 
 // Clear all: an in-page confirm. When an open Trip has Items that would leave, it says how many.
 clearAllButton.addEventListener('click', async () => {

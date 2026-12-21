@@ -36,6 +36,7 @@ import { openTripId } from './open-trip.ts';
 import { recordTripChange, recordTripEvent, tripItemSubject } from './trip-changes.ts';
 import { type PriceStatus, priceStatus } from './price-status.ts';
 import { multibuyQuantity, type Suggestion, type SuggestionKind, upsizedProductId } from './suggestions.ts';
+import { refusalNamingMember } from './refusal.ts';
 
 /** 'draft' while validated, 'confirmed' once it has Store lists, 'closed' after shopping (#17). */
 export type TripStatus = 'draft' | 'confirmed' | 'closed';
@@ -249,7 +250,7 @@ export function openTrip(db: Database, household: number): { id: number; status:
  */
 export function confirmTrip(db: Database, clock: Clock, tripId: number): TripView {
   const trip = getTrip(db, tripId, clock.now());
-  if (trip.status !== 'draft') throw new TripNotDraftError(`Trip ${tripId} is already ${trip.status}`);
+  if (trip.status !== 'draft') throw new TripNotDraftError(refusalNamingMember(db, tripId, `Trip ${tripId} is already ${trip.status}`));
 
   transaction(db, () => {
     freezeAssignments(db, tripId, trip.items);
@@ -432,7 +433,7 @@ function draftTrip(db: Database, tripId: number): TripRow {
     | TripRow
     | undefined;
   if (!trip) throw new UnknownTripError(`No Trip ${tripId}`);
-  if (trip.status !== 'draft') throw new TripNotDraftError(`Trip ${tripId} is already ${trip.status}`);
+  if (trip.status !== 'draft') throw new TripNotDraftError(refusalNamingMember(db, tripId, `Trip ${tripId} is already ${trip.status}`));
   return trip;
 }
 
@@ -966,7 +967,7 @@ export function replanTrip(db: Database, now: Date, tripId: number, options: Ext
 
 function confirmedTrip(db: Database, tripId: number, now: Date): TripView {
   const trip = getTrip(db, tripId, now);
-  if (trip.status !== 'confirmed') throw new TripNotConfirmedError(`Trip ${tripId} is ${trip.status}, not being shopped`);
+  if (trip.status !== 'confirmed') throw new TripNotConfirmedError(refusalNamingMember(db, tripId, `Trip ${tripId} is ${trip.status}, not being shopped`));
   return trip;
 }
 
@@ -1004,7 +1005,7 @@ export interface TripPriceCheckView extends TripView {
 export async function checkTripPrices(deps: AppDeps, tripId: number): Promise<TripPriceCheckView> {
   const { db, clock } = deps;
   const trip = getTrip(db, tripId, clock.now());
-  if (trip.status === 'closed') throw new TripNotConfirmedError(`Trip ${tripId} is closed`);
+  if (trip.status === 'closed') throw new TripNotConfirmedError(refusalNamingMember(db, tripId, `Trip ${tripId} is closed`));
   const confirmed = trip.status === 'confirmed';
   const items = confirmed
     ? replanOf(db, tripId, { repriceAll: true }).toPlan

@@ -65,13 +65,50 @@ function optionalText(normalise: (text: string) => string | undefined, error: st
 
 const MAX_NTFY_SERVER_URL_LENGTH = 200;
 
-/** The ntfy server to publish to, without a trailing slash: `<server>/<topic>` is the topic's address. */
-const ntfyServerUrl = optionalText((text) => {
-  if (text.length > MAX_NTFY_SERVER_URL_LENGTH || !URL.canParse(text)) return undefined;
-  const url = new URL(text);
-  const plain = ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(text);
-  return plain ? url.href.replace(/\/+$/, '') : undefined;
-}, 'must be an http(s) address such as https://ntfy.sh, without a user name or query');
+/** The ntfy server until an Owner chooses another. */
+export const DEFAULT_NTFY_SERVER = 'https://ntfy.sh';
+
+/**
+ * The Installation's ntfy server (ADR-0013), without a trailing slash: `<server>/<topic>` is the topic's
+ * address. Any http(s) address will do, private and Tailscale ones included: the Owner controls the
+ * machine anyway. Blank is the default server.
+ */
+const ntfyServerUrl: SettingDefinition<string> = {
+  default: DEFAULT_NTFY_SERVER,
+  parse: (value) => {
+    const text = typeof value === 'string' ? value.trim() : undefined;
+    if (text === '') return { ok: true, value: DEFAULT_NTFY_SERVER };
+    if (text !== undefined && text.length <= MAX_NTFY_SERVER_URL_LENGTH && URL.canParse(text)) {
+      const url = new URL(text);
+      if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(text)) {
+        return { ok: true, value: url.href.replace(/\/+$/, '') };
+      }
+    }
+    return { ok: false, error: 'must be an http(s) address such as https://ntfy.sh, without a user name or query' };
+  },
+};
+
+/** The Installation's ntfy server: the Owner's choice, or the default. */
+export function getNtfyServer(db: Database): string {
+  const row = db.prepare("SELECT value FROM installation_settings WHERE key = 'ntfyServer'").get();
+  const parsed = row ? ntfyServerUrl.parse(JSON.parse(String(row.value))) : undefined;
+  return parsed?.ok ? parsed.value : DEFAULT_NTFY_SERVER;
+}
+
+/** Sets the Installation's ntfy server (an Owner's right, checked by the caller). Throws InvalidSettingsError. */
+export function setNtfyServer(db: Database, value: unknown): void {
+  const parsed = ntfyServerUrl.parse(value);
+  if (!parsed.ok) throw new InvalidSettingsError(`ntfyServerUrl ${parsed.error}`);
+  db.prepare("INSERT INTO installation_settings (key, value) VALUES ('ntfyServer', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(
+    JSON.stringify(parsed.value),
+  );
+}
+
+/** Whether `value` is an acceptable ntfy server, before anything is changed. */
+export function checkNtfyServer(value: unknown): void {
+  const parsed = ntfyServerUrl.parse(value);
+  if (!parsed.ok) throw new InvalidSettingsError(`ntfyServerUrl ${parsed.error}`);
+}
 
 /** ntfy's own rule for topic names. */
 const ntfyTopic = optionalText(
@@ -86,14 +123,14 @@ export const SETTING_DEFINITIONS = {
   storeCap: wholeNumber(1, STORE_CODES.length, 3),
   /** Shown to the shopper only: no Connector prices by branch yet (how-it-works, "Dirk Connector"). */
   homeBranches,
-  /** Where the push after the daily Offer fetch goes. Off while either of the two is blank. */
-  ntfyServerUrl,
+  /** The topic the push after the daily Offer fetch goes to, at the Installation's ntfy server. Off while blank. */
   ntfyTopic,
 };
 
 type Definitions = typeof SETTING_DEFINITIONS;
 export type SettingKey = keyof Definitions;
-export type Settings = { [K in SettingKey]: Definitions[K]['default'] };
+/** What a Household sets. `ntfyServerUrl` is read-only here: the Installation's, which only an Owner changes. */
+export type Settings = { [K in SettingKey]: Definitions[K]['default'] } & { ntfyServerUrl: string };
 
 export class InvalidSettingsError extends Error {}
 
@@ -105,7 +142,7 @@ export function getSettings(db: Database, household: number): Settings {
       JSON.parse(row.value) as unknown,
     ]),
   );
-  const settings: Record<string, unknown> = {};
+  const settings: Record<string, unknown> = { ntfyServerUrl: getNtfyServer(db) };
   for (const [key, definition] of Object.entries(SETTING_DEFINITIONS)) {
     const parsed = stored.has(key) ? definition.parse(stored.get(key)) : undefined;
     settings[key] = parsed?.ok ? parsed.value : definition.default;
@@ -158,7 +195,6 @@ const LABELS: Record<SettingKey, { name: string; show: (value: unknown) => strin
   moveThresholdCents: { name: 'the move threshold', show: euros },
   storeCap: { name: 'the most Stores a Trip may use', show: String },
   homeBranches: { name: 'the Home branches', show: (value) => Object.entries(value as HomeBranches).map(([store, branch]) => `${store}: ${branch}`).join(', ') || 'nothing' },
-  ntfyServerUrl: { name: 'the ntfy server', show: text },
   ntfyTopic: { name: 'the ntfy topic', show: text },
 };
 

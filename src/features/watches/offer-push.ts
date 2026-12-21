@@ -1,6 +1,6 @@
 /**
  * The ntfy push after the daily Offer fetch: Watched Products on Offer, published to the Household's topic in
- * its settings (`POST <server>/<topic>`, the message as the body). Only Offers not pushed before
+ * its settings (`POST <server>/<topic>`, the message as the body; the server is the Installation's, ADR-0013). Only Offers not pushed before
  * go out, so a re-run, or the next day of the same Offer, is silent. A failed push is reported, not
  * thrown, and records nothing, so a later run sends those Offers if they are still running.
  */
@@ -22,14 +22,14 @@ const MAX_MESSAGE_BYTES = 4000;
 
 export async function pushOfferAlert({ db, clock }: AppDeps, household: number, onOffer: readonly WatchedProduct[]): Promise<PushResult> {
   const { ntfyServerUrl, ntfyTopic } = getSettings(db, household);
-  if (!ntfyServerUrl || !ntfyTopic) return { status: 'disabled' };
+  if (!ntfyTopic) return { status: 'disabled' };
   const news = onOffer
     .map((product) => ({ ...product, offers: product.offers.filter((offer) => !wasPushed(db, household, offer)) }))
     .filter((product) => product.offers.length > 0);
   if (news.length === 0) return { status: 'nothing_new' };
 
   try {
-    await publish(`${ntfyServerUrl}/${ntfyTopic}`, title(news.length), message(news));
+    await publish(`${ntfyServerUrl}/${encodeURIComponent(ntfyTopic)}`, title(news.length), message(news));
   } catch (error) {
     return { status: 'failed', error: reason(error) };
   }

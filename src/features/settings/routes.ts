@@ -6,7 +6,7 @@ import type { SignInVariables } from '../members/auth.ts';
 import { isOwner } from '../members/members.ts';
 import { InvalidStoresError, markNoticesTold, pendingNotices, storeChoices, updateStoresAndCheck } from '../stores/chosen-stores.ts';
 import { announce, announcing } from '../activity/announce.ts';
-import { getSettings, InvalidSettingsError, updateSettings } from './settings.ts';
+import { checkNtfyServer, getSettings, InvalidSettingsError, setNtfyServer, updateSettings } from './settings.ts';
 
 export function settingsRoutes(deps: AppDeps): Hono<SignInVariables> {
   const routes = new Hono<SignInVariables>();
@@ -25,8 +25,19 @@ export function settingsRoutes(deps: AppDeps): Hono<SignInVariables> {
     if (typeof body !== 'object' || body === null || Array.isArray(body)) {
       return c.json({ error: 'Body must be an object of settings' }, 400);
     }
+    // The ntfy server is the Installation's, and only an Owner sets it (ADR-0013).
+    const { ntfyServerUrl, ...own } = body as Record<string, unknown>;
+    const settingServer = 'ntfyServerUrl' in body;
+    if (settingServer && !isOwner(deps.db, c.get('member'))) return c.json({ error: 'Only an Owner can do that' }, 403);
     try {
-      return c.json(announcing(c, deps.db, () => updateSettings(deps.db, deps.clock, currentHousehold(), body as Record<string, unknown>)));
+      if (settingServer) checkNtfyServer(ntfyServerUrl);
+      const household = currentHousehold();
+      // Nothing is changed unless all of it is acceptable: the Household's part first, which throws.
+      if (Object.keys(own).length > 0 || !settingServer) {
+        announcing(c, deps.db, () => updateSettings(deps.db, deps.clock, household, own));
+      }
+      if (settingServer) setNtfyServer(deps.db, ntfyServerUrl);
+      return c.json(getSettings(deps.db, household));
     } catch (error) {
       if (error instanceof InvalidSettingsError) return c.json({ error: error.message }, 400);
       throw error;

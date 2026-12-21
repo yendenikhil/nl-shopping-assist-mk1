@@ -69,6 +69,8 @@ export interface ActivityEntry {
   changedSince: { by: string; at: string } | null;
   /** Undo is offered: it can be undone, it was not undone and nothing has changed since. */
   canUndo: boolean;
+  /** What it changed (`item:<id>`, `trip-item:<trip>:<item>`): a page highlights the rows of another Member's change. */
+  subjects: string[];
 }
 
 /** A stored entry with what undo needs. */
@@ -80,11 +82,11 @@ export interface StoredEntry extends ActivityEntry {
 const SELECT = `SELECT a.id, a.at, a.kind, a.what, a.changes, a.undoable, a.undone_by, a.member_id, m.name AS current_name, a.member_name
   FROM activity a LEFT JOIN members m ON m.id = a.member_id`;
 
-/** The Household's entries, newest first: at most `limit`, older than `before` when given. */
-export function activityOf(db: Database, household: number, member: number, options: { limit?: number; before?: number } = {}): StoredEntry[] {
+/** The Household's entries, newest first: at most `limit`, older than `before` and newer than `after` when given. */
+export function activityOf(db: Database, household: number, member: number, options: { limit?: number; before?: number; after?: number } = {}): StoredEntry[] {
   const rows = db
-    .prepare(`${SELECT} WHERE a.household_id = ? AND a.id < ? ORDER BY a.id DESC LIMIT ?`)
-    .all(household, options.before ?? Number.MAX_SAFE_INTEGER, options.limit ?? 100);
+    .prepare(`${SELECT} WHERE a.household_id = ? AND a.id < ? AND a.id > ? ORDER BY a.id DESC LIMIT ?`)
+    .all(household, options.before ?? Number.MAX_SAFE_INTEGER, options.after ?? 0, options.limit ?? 100);
   return rows.map((row) => toEntry(db, household, member, row));
 }
 
@@ -145,6 +147,7 @@ function toEntry(db: Database, household: number, member: number, row: Record<st
     undone,
     changedSince,
     canUndo: undoable && !undone && !changedSince,
+    subjects: subjectsOfEntry(db, id),
     undoable,
     changes: JSON.parse(String(row.changes)),
   };

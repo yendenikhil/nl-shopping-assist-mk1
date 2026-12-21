@@ -11,7 +11,7 @@ const view = ({ undoable: _undoable, changes: _changes, ...entry }: StoredEntry)
 
 /**
  * The Household's Activity (ADR-0016), for its Members only:
- * GET /api/activity?limit=&before= -> { entries, latest } newest first (`latest`: the newest entry's id, 0 for none);
+ * GET /api/activity?limit=&before=&after= -> { entries, latest } newest first, `after` = only those newer than the id a page last saw (`latest`: the newest entry's id, 0 for none);
  * GET /api/activity/:id -> the entry; POST /api/activity/:id/undo -> { entry } the undo, or 409 { error: "changed since by Nik" }.
  */
 export function activityRoutes(deps: AppDeps): Hono {
@@ -20,7 +20,8 @@ export function activityRoutes(deps: AppDeps): Hono {
   routes.get('/activity', (c) => {
     const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 100) || 100, 1), 500);
     const before = c.req.query('before') === undefined ? undefined : Number(c.req.query('before'));
-    const entries = activityOf(deps.db, currentHousehold(), currentMember(), { limit, before });
+    const after = c.req.query('after') === undefined ? undefined : Number(c.req.query('after'));
+    const entries = activityOf(deps.db, currentHousehold(), currentMember(), { limit, before, after });
     return c.json({ entries: entries.map(view), latest: latestEntryId(deps.db, currentHousehold()) });
   });
 

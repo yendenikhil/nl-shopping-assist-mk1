@@ -1,19 +1,19 @@
-# Shopping Assist NL in Docker: one service, one port, one volume. The app runs its own scheduler
-# (07:00 health check, 08:30 Offer fetch, Friday 03:00 Catalogue refresh, Europe/Amsterdam).
-# Runs the published image. For a local build: docker build -t shopping-assist-nl . Settings: .env next to this file (see README).
+# Shopping Assist NL in Docker: one service, one port, one volume. The app runs its own scheduler,
+# so there is no second service. Guides: docs/guide/ in https://github.com/yendenikhil/nl-shopping-assist-mk1
+# Settings, all optional, in a .env file next to this one: HOST_PORT (3000) and BIND_ADDRESS (0.0.0.0).
 name: shopping-assist-nl
 
 services:
   app:
     image: ghcr.io/yendenikhil/shopping-assist-nl:1
     restart: unless-stopped
-    # No login (ADR-0003): keep the port off the internet. Docker's published ports bypass ufw, so
-    # set BIND_ADDRESS to the VM's Tailscale IP (or 127.0.0.1) to limit who can connect.
+    # Everyone signs in, but Docker's published ports bypass ufw: set BIND_ADDRESS to the machine's
+    # Tailscale IP (or 127.0.0.1 behind a proxy) to limit who can connect.
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-3000}:3000"
     volumes:
       - data:/app/data
 
 volumes:
-  # The SQLite database (and the scheduler's record of runs). Survives rebuilds and updates.
+  # The SQLite database, its backups and the scheduler's record of runs. Survives updates.
   data:
