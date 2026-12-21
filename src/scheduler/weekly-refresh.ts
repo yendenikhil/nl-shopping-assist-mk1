@@ -17,12 +17,18 @@ export interface StoreRefreshState {
   empty: boolean;
   /** The latest recorded refresh of the Store, by the schedule or by hand; `kind` is null when it succeeded. */
   lastAttempt: { at: string; kind: RefreshErrorKind | null } | null;
+  /** When the Store was first asked for its range; a first fill's quick retries are of that day only. */
+  firstAttemptAt?: string | null;
+  /** When the Store was asked again after a while: it is refreshed once on the coming night (ADR-0014). */
+  catchUpSince?: string | null;
 }
 
 /** A run not begun within an hour of its start has been missed, and waits for the next night; one begun goes on. */
 const startBefore = (refreshAt: string): string => `${String(Number(refreshAt.slice(0, 2)) + 1).padStart(2, '0')}${refreshAt.slice(2)}`;
 /** Retries end here: after it the day has begun. */
 const NIGHT_ENDS = '06:00';
+/** The Installation's refresh window (ADR-0010), where a Store that came back is caught up. */
+const WINDOW_ENDS = '05:00';
 
 /** The name a Store's runs are recorded under, beside the daily jobs'. */
 export const refreshRunName = (store: StoreCode): string => `refresh-${store}`;
@@ -70,7 +76,7 @@ export async function runDueRefreshes(
   }
 }
 
-function isDue({ empty, lastAttempt }: StoreRefreshState, run: JobRuns[string] | undefined, now: Date, timetable: Timetable): boolean {
+function isDue({ empty, lastAttempt, firstAttemptAt, catchUpSince }: StoreRefreshState, run: JobRuns[string] | undefined, now: Date, timetable: Timetable): boolean {
   const { refreshAt } = timetable;
   const today = householdDay(now);
   // However a run ended, or if it was cut off unrecorded: 20 minutes apart, 4 a day at most.
@@ -79,6 +85,14 @@ function isDue({ empty, lastAttempt }: StoreRefreshState, run: JobRuns[string] |
 
   const time = timeFormat.format(now);
   const startsNow = time >= refreshAt && time < startBefore(refreshAt);
+  // A Store asked again after a while: one refresh on the coming night, then its own night again.
+  if (catchUpSince && (!lastAttempt || lastAttempt.at < catchUpSince)) return time < WINDOW_ENDS;
+  // A first fill that got no answer: tried again at once, 3 times (the guard above spaces them), then once a night.
+  if (empty && lastAttempt?.kind === 'network') {
+    if (!firstAttemptAt || householdDay(new Date(firstAttemptAt)) === today) return true;
+    const attemptedAt = new Date(lastAttempt.at);
+    return startsNow && (householdDay(attemptedAt) !== today || !isNight(attemptedAt, timetable));
+  }
   const attemptedAt = lastAttempt && new Date(lastAttempt.at);
   if (!attemptedAt || localTime(attemptedAt) < weekStart(now, timetable)) return startsNow;
   if (lastAttempt.kind !== 'network') return false;

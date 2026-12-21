@@ -11,3 +11,26 @@ document.querySelector('#sign-out').addEventListener('click', async () => {
   await fetch('/api/logout', { method: 'POST' }).catch(() => {});
   location.replace('/login.html');
 });
+
+// Sign out everywhere: every sign-in of this Member ends, this one too.
+document.querySelector('#sign-out-everywhere').addEventListener('click', async () => {
+  await fetch('/api/sign-out-everywhere', { method: 'POST' }).catch(() => {});
+  location.replace('/login.html');
+});
+
+// Change password: needs the current one; the Member's other sign-ins end.
+document.querySelector('#password-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const status = document.querySelector('#password-status');
+  const res = await fetch('/api/password', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ current: document.querySelector('#current-password').value, password: document.querySelector('#new-password').value }),
+  }).catch(() => undefined);
+  if (res?.ok) {
+    event.target.reset();
+    status.textContent = 'Password changed. Your other sign-ins have ended.';
+  } else {
+    status.textContent = (await res?.json().catch(() => undefined))?.error ?? 'Could not change the password. Try again.';
+  }
+});
