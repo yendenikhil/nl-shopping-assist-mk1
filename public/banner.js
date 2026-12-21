@@ -52,13 +52,24 @@ try {
   // No banner: the page itself still works.
 }
 
+// Someone opened the app: an Installation nobody opens for 4 weeks pauses its weekly refresh.
+fetch('/api/opened', { method: 'POST' }).catch(() => {});
+
 // "Connector broken", so a failed daily health check is seen before a shopping day. The Trip page
 // shows its own warning with the Trip.
 if (!document.querySelector('#broken-connectors')) {
   try {
     const res = await fetch('/api/connectors');
-    const { broken } = await res.json();
+    const { broken, stopped } = await res.json();
     document.querySelector('main').prepend(
+      // A lasting Block: the Store is no longer asked until the Owner allows it again in Settings.
+      ...stopped.map(({ store, reason }) => {
+        const warning = document.createElement('p');
+        warning.className = 'connector-broken';
+        warning.setAttribute('role', 'alert');
+        warning.textContent = `${store.name} is no longer asked for prices: ${reason}. Allow it again in Settings.`;
+        return warning;
+      }),
       ...broken.map(({ store }) => {
         const warning = document.createElement('p');
         warning.className = 'connector-broken';

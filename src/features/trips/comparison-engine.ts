@@ -43,6 +43,11 @@ export interface EngineItem {
   otherPackSizeListings?: readonly Listing[];
   /** Ids of the suggestions the shopper rejected for this Item: never suggested again. */
   rejectedSuggestions?: ReadonlySet<string>;
+  /**
+   * The Stores that sell the Item but that the Household does not use (ADR-0014). Their Listings
+   * are not among the above, so they never compete; this only says why an Item has no options.
+   */
+  soldAtUnusedStores?: readonly StoreCode[];
 }
 
 /** The Store assignment rules, from the settings (#18). */
@@ -91,11 +96,12 @@ export interface ItemComparison {
 /**
  * Why an Item is not matched:
  *   - 'no_listing'      no Store sells it now (or its Product and fallback are both gone);
+ *   - 'unused_store'    only Stores the Household does not use sell it;
  *   - 'excluded_store'  every Store that sells it is excluded for this Trip;
  *   - 'rejected'        every option was rejected for this Trip;
  *   - 'store_cap'       a Store that sells it is not one of the Trip's Stores, and the Trip is at the Store cap.
  */
-export type NotMatchedReason = 'no_listing' | 'excluded_store' | 'rejected' | 'store_cap';
+export type NotMatchedReason = 'no_listing' | 'unused_store' | 'excluded_store' | 'rejected' | 'store_cap';
 
 /** Why a compared Item has no options, and the Stores that do sell it despite that. */
 export interface Unavailable {
@@ -207,7 +213,9 @@ export function compareItem(
     ? { reason: 'excluded_store', soldAt: storesOf(excluded) }
     : rejectedHere.length
       ? { reason: 'rejected', soldAt: storesOf(rejectedHere) }
-      : { reason: 'no_listing', soldAt: [] };
+      : item.soldAtUnusedStores?.length
+        ? { reason: 'unused_store', soldAt: [...item.soldAtUnusedStores] }
+        : { reason: 'no_listing', soldAt: [] };
   return {
     item,
     options: [

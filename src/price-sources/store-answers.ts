@@ -21,6 +21,14 @@ export async function statusError(res: Response, message: string): Promise<Error
   return res.status >= 500 ? new StoreNetworkError(message) : new Error(message);
 }
 
+/** What kind of failure an error is: the Installation holds back after a block, and retries after a network failure. */
+export type FailureKind = 'blocked' | 'network' | 'other';
+
+export function failureKind(error: unknown): FailureKind {
+  if (error instanceof StoreBlockedError) return 'blocked';
+  return error instanceof StoreNetworkError ? 'network' : 'other';
+}
+
 /** The body as JSON; anything else where JSON was due is a block or challenge page. */
 export function parseStoreJson(body: string, store: string): unknown {
   try {

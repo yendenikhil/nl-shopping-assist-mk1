@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { StoreBlockedError, StoreNetworkError } from '../../../src/price-sources/price-source.ts';
 import { aListing, anOffer, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
@@ -159,7 +160,54 @@ describe('Daily Offer fetch', () => {
     const fetched = await api.fetchOffers();
 
     expect(fetched.status).toBe(200);
-    expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: false, error: 'AH: HTTP 503' }]);
+    expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: false, error: 'AH: HTTP 503', kind: 'other' }]);
     expect((await api.get('/api/offers')).body.offers).toHaveLength(1);
+  });
+});
+
+describe('A failed Offer fetch', () => {
+  async function twoStores(ah: FakeConnector, dirk: FakeConnector) {
+    const api = createTestApp({ now: '2026-12-09T07:30:00Z', listings: [blueBand, botergoud], connectors: [ah, dirk] });
+    await api.refreshCatalogue();
+    await addToList(api, 'blue band');
+    await addToList(api, 'botergoud');
+    return api;
+  }
+
+  it('retries only the Store that failed, after a network failure', async () => {
+    const ah = new FakeConnector('ah', [blueBand]);
+    const dirk = new FakeConnector('dirk', [botergoud]);
+    const api = await twoStores(ah, dirk);
+    ah.failWith = new StoreNetworkError('AH: timed out');
+    const dirkAsked = dirk.requestedRefs.length;
+    await api.fetchOffers();
+    expect(dirk.requestedRefs).toHaveLength(dirkAsked + 1);
+
+    ah.failWith = undefined;
+    const retried = await api.fetchOffers({ retry: true });
+
+    expect(retried.body.connectors).toEqual([{ store: 'ah', ok: true, listings: 1, offers: 0 }]);
+    expect(dirk.requestedRefs).toHaveLength(dirkAsked + 1);
+  });
+
+  it('is not retried after anything but a network failure', async () => {
+    const ah = new FakeConnector('ah', [blueBand]);
+    const dirk = new FakeConnector('dirk', [botergoud]);
+    const api = await twoStores(ah, dirk);
+    ah.failWith = new Error('AH: unexpected answer');
+    await api.fetchOffers();
+    ah.failWith = undefined;
+    const asked = ah.requestedRefs.length;
+
+    expect((await api.fetchOffers({ retry: true })).body.connectors).toEqual([]);
+    expect(ah.requestedRefs).toHaveLength(asked);
+  });
+
+  it('tells the command whether a retry is worth it: only a network failure is', async () => {
+    const ah = new FakeConnector('ah', [blueBand]);
+    const dirk = new FakeConnector('dirk', [botergoud]);
+    const api = await twoStores(ah, dirk);
+    dirk.failWith = new StoreBlockedError('Dirk: HTTP 403');
+    expect((await api.fetchOffers()).body.connectors[1]).toEqual({ store: 'dirk', ok: false, error: 'Dirk: HTTP 403', kind: 'blocked' });
   });
 });

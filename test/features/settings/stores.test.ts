@@ -19,6 +19,7 @@ describe('Settings: the allowed Stores and "Stores we use"', () => {
         { code: 'dirk', name: 'Dirk', allowed: false, used: false },
         { code: 'vomar', name: 'Vomar', allowed: false, used: false },
       ],
+      notices: [],
     });
   });
 

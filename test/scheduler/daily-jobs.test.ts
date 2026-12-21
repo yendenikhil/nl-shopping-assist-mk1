@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyJobs, type JobRuns, jobsDue as jobsDueWith, recordRun } from '../../src/scheduler/daily-jobs.ts';
+import { dailyJobs, type JobRuns, jobCommand, jobsDue as jobsDueWith, recordRun } from '../../src/scheduler/daily-jobs.ts';
 import type { Timetable } from '../../src/scheduler/timetable.ts';
 
 // The daily jobs (#49), at the installation's own times (#121): two jobs at Amsterdam times, a
@@ -67,5 +67,23 @@ describe('Daily jobs', () => {
     // 2027-03-28 is summer time: Amsterdam is UTC+2, so 08:30 there is 06:30 UTC.
     expect(names(jobsDue({}, new Date('2027-03-28T06:29:00Z')))).toEqual(['health-check']);
     expect(names(jobsDue({}, new Date('2027-03-28T06:30:00Z')))).toEqual(['health-check', 'offers']);
+  });
+});
+
+describe('A daily job that is run again', () => {
+  const offers = dailyJobs(timetable).find((job) => job.name === 'offers')!;
+
+  it('is the plain command the first time, and the Offer fetch\'s retry the same day after', () => {
+    expect(jobCommand({}, offers, at('08:30'))).toEqual(['src/cli/fetch-offers.ts']);
+
+    const failed = recordRun({}, 'offers', at('08:30'), false);
+    expect(jobCommand(failed, offers, at('08:51'))).toEqual(['src/cli/fetch-offers.ts', '--retry']);
+    // Another day starts afresh.
+    expect(jobCommand(failed, offers, new Date('2026-12-10T08:30:00+01:00'))).toEqual(['src/cli/fetch-offers.ts']);
+  });
+
+  it('is never a retry for a job that has no retry', () => {
+    const health = dailyJobs(timetable).find((job) => job.name === 'health-check')!;
+    expect(jobCommand(recordRun({}, 'health-check', at('07:00'), false), health, at('07:30'))).toEqual(['src/cli/check-connectors.ts']);
   });
 });

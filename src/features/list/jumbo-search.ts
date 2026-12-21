@@ -5,19 +5,19 @@
  */
 import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import { currentHousehold } from '../households/households.ts';
 import { type Connector, type SourceListing, StoreBlockedError } from '../../price-sources/price-source.ts';
 import { findListingById } from '../catalogue/listings.ts';
 import { keepStoreAnswer } from '../catalogue/store-answer.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
+import { isBlocked, recordBlock } from '../connector-status/store-blocks.ts';
 import { autocomplete, type Candidate, candidatesBeyond } from './autocomplete.ts';
 
 /** Shorter search text than this is not worth asking Jumbo about. */
 const MIN_QUERY_LENGTH = 3;
 /** How long one answer serves the same search text, so that it is not asked again. */
 const REPEAT_AFTER_MS = 10 * 60 * 1000;
-/** How long nothing new is asked after Jumbo blocked us: each pause in typing must not be a retry. */
-const PAUSE_AFTER_BLOCK_MS = 60 * 60 * 1000;
 
 interface Asked {
   at: number;
@@ -32,7 +32,6 @@ interface Asked {
 export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate[]> {
   const { db, clock, priceSources } = deps;
   const recent = new Map<string, Asked>();
-  let pausedUntil = 0;
 
   /** Asks Jumbo and stores the answer. A failing Jumbo answers nothing: the local Candidates stand. */
   const request = (connector: Connector, text: string): Promise<number[]> =>
@@ -43,7 +42,8 @@ export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate
       },
       (error: Error) => {
         markConnectorBroken(db, connector.store, error.message, clock.now());
-        if (error instanceof StoreBlockedError) pausedUntil = clock.now().getTime() + PAUSE_AFTER_BLOCK_MS;
+        // Blocked, Jumbo is asked nothing until its health check succeeds (store-blocks.ts).
+        if (error instanceof StoreBlockedError) recordBlock(db, connector.store, clock.now());
         return [];
       },
     );
@@ -53,7 +53,6 @@ export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate
     for (const [key, asked] of recent) if (now - asked.at >= REPEAT_AFTER_MS) recent.delete(key);
     const known = recent.get(text);
     if (known) return known.ids;
-    if (now < pausedUntil) return Promise.resolve([]);
     const ids = request(connector, text);
     recent.set(text, { at: now, ids });
     return ids;
@@ -62,8 +61,9 @@ export function jumboSearch(deps: AppDeps): (query: string) => Promise<Candidate
   return async (query) => {
     const connector = priceSources.connectors.find((c) => c.store === 'jumbo');
     const text = query.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (!connector || text.length < MIN_QUERY_LENGTH) return [];
     const household = currentHousehold();
+    // Jumbo is asked only while this Household uses it (ADR-0014), and while it has not refused us.
+    if (!connector || text.length < MIN_QUERY_LENGTH || isBlocked(db, connector.store) || !storesInUse(db, household).includes('jumbo')) return [];
     // What the page already shows: read before Jumbo's answer is stored.
     const shown = autocomplete(db, household, query);
     const ids = await ask(connector, text);

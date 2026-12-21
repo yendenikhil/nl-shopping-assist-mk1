@@ -14,6 +14,8 @@ export interface DailyJob {
   script: string;
   /** A failed run is not retried the same day. */
   noRetry?: boolean;
+  /** Added to the command when it is a retry of the same day's failed run: it asks only what failed. */
+  retryArgs?: string[];
 }
 
 /** The daily jobs at this installation's own times (timetable.ts). */
@@ -21,7 +23,8 @@ export const dailyJobs = (timetable: Timetable): readonly DailyJob[] => [
   // Not retried: a Store that is down would be asked again and again. The Offer fetch and any live
   // refresh clear "Connector broken" once it answers.
   { name: 'health-check', at: timetable.healthCheckAt, script: 'src/cli/check-connectors.ts', noRetry: true },
-  { name: 'offers', at: timetable.offersAt, script: 'src/cli/fetch-offers.ts' },
+  // A retry asks only the Stores that failed on the network (ADR-0010).
+  { name: 'offers', at: timetable.offersAt, script: 'src/cli/fetch-offers.ts', retryArgs: ['--retry'] },
 ];
 
 export const RETRY_AFTER_MS = 20 * 60 * 1000;
@@ -48,6 +51,12 @@ export function jobsDue(runs: JobRuns, now: Date, jobs: readonly DailyJob[]): Da
     if (!run || run.day !== day) return true;
     return !run.succeeded && !job.noRetry && run.tries < MAX_TRIES && now.getTime() - Date.parse(run.lastTryAt) >= RETRY_AFTER_MS;
   });
+}
+
+/** The command (script and arguments) for a run of `job` at `now`: a retry when it has been tried today. */
+export function jobCommand(runs: JobRuns, job: DailyJob, now: Date): string[] {
+  const tried = runs[job.name]?.day === householdDay(now);
+  return [job.script, ...(tried ? (job.retryArgs ?? []) : [])];
 }
 
 /** `runs` with one more try of the job at `at`. */

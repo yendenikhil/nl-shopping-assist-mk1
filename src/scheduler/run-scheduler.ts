@@ -12,7 +12,8 @@ import { systemClock } from '../clock.ts';
 import { config } from '../config.ts';
 import type { AppDeps } from '../deps.ts';
 import { refreshableStores } from '../features/catalogue/catalogue-refresh.ts';
-import { dailyJobs, type JobRuns, jobsDue, recordRun } from './daily-jobs.ts';
+import { weeklyRefreshPaused } from '../features/connector-status/last-opened.ts';
+import { dailyJobs, type JobRuns, jobCommand, jobsDue, recordRun } from './daily-jobs.ts';
 import { refreshesDue, refreshRunName, runDueRefreshes } from './weekly-refresh.ts';
 import { loadTimetable, type Timetable } from './timetable.ts';
 import type { StoreCode } from '../stores.ts';
@@ -59,9 +60,12 @@ async function refresh(store: StoreCode): Promise<void> {
 }
 
 async function tick(deps: AppDeps, timetable: Timetable): Promise<void> {
-  await runDueRefreshes((at) => refreshesDue(refreshableStores(deps), readRuns(), at, timetable), systemClock.now(), refresh);
+  // Nobody has opened the app for 4 weeks: the refresh waits, the daily jobs go on.
+  if (!weeklyRefreshPaused(deps)) {
+    await runDueRefreshes((at) => refreshesDue(refreshableStores(deps), readRuns(), at, timetable), systemClock.now(), refresh);
+  }
   for (const job of jobsDue(readRuns(), systemClock.now(), dailyJobs(timetable))) {
-    const succeeded = await run(job.name, [job.script]);
+    const succeeded = await run(job.name, jobCommand(readRuns(), job, systemClock.now()));
     writeRuns(recordRun(readRuns(), job.name, systemClock.now(), succeeded));
   }
 }

@@ -113,7 +113,7 @@ describe('A failing Connector', () => {
     expect(res.body.brokenConnectors).toEqual([
       { store: { code: 'ah', name: 'AH' }, since: '2026-12-08T09:00:00.000Z', error: 'AH: HTTP 503' },
     ]);
-    expect((await api.get('/api/connectors')).body).toEqual({ broken: res.body.brokenConnectors });
+    expect((await api.get('/api/connectors')).body).toEqual({ broken: res.body.brokenConnectors, stopped: [] });
   });
 
   it('is no longer broken after the next successful refresh', async () => {

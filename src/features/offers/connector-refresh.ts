@@ -12,8 +12,10 @@
 import { transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import type { Connector, ListingRef } from '../../price-sources/price-source.ts';
+import { failureKind, type FailureKind } from '../../price-sources/store-answers.ts';
 import { keepStoreAnswer } from '../catalogue/store-answer.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
+import { recordBlock } from '../connector-status/store-blocks.ts';
 import { replaceOffers } from './offers.ts';
 
 export interface RefreshResult {
@@ -25,6 +27,8 @@ export interface RefreshResult {
   unchecked: number;
   /** Set when the Connector failed outright, and is now marked "Connector broken". */
   error?: string;
+  /** What kind of failure `error` is. */
+  kind?: FailureKind;
 }
 
 export interface RefreshOptions {
@@ -71,6 +75,8 @@ export async function refreshFromConnector(
     markConnectorWorking(db, connector.store);
   } catch (error) {
     result.error = (error as Error).message;
+    result.kind = failureKind(error);
+    if (result.kind === 'blocked') recordBlock(db, connector.store, clock.now());
     markConnectorBroken(db, connector.store, result.error, clock.now());
   }
   return result;

@@ -13,6 +13,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import { effectiveListingIds, effectiveListings, effectiveProductId } from '../catalogue/effective-products.ts';
+import { storesInUse } from '../stores/chosen-stores.ts';
 import { type Listing, RETIRED_ID_PREFIX, setListingProduct } from '../catalogue/listings.ts';
 import { soldNowCheck } from '../catalogue/products.ts';
 import { isStoreCode, type StoreCode } from '../../stores.ts';
@@ -165,6 +166,7 @@ export interface ProductGroup {
 /** Groups ranked Listings by the Household's Product, in the order each Product first appears. */
 export function groupByProduct(db: Database, household: number, ranked: readonly Listing[]): ProductGroup[] {
   const sold = soldNowCheck(db);
+  const stores = storesInUse(db, household);
   const groups: ProductGroup[] = [];
   const seen = new Set<number>();
   for (const listing of ranked) {
@@ -175,7 +177,7 @@ export function groupByProduct(db: Database, household: number, ranked: readonly
     const ids = effectiveListingIds(db, household, listing.id);
     if (seen.has(ids[0]!)) continue;
     seen.add(ids[0]!);
-    const listings = effectiveListings(db, household, listing.id).filter(sold);
+    const listings = effectiveListings(db, household, listing.id).filter((l) => sold(l) && stores.includes(l.store.code));
     groups.push({
       productId: effectiveProductId(db, household, listing.id),
       name: listing.name,
