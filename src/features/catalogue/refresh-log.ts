@@ -105,3 +105,27 @@ export function catchUpSince(db: Database, store: StoreCode): string | null {
   const row = db.prepare('SELECT since FROM store_catch_ups WHERE store = ?').get(store) as { since: string } | undefined;
   return row?.since ?? null;
 }
+
+/**
+ * About how long a Store's first fill takes, in minutes: its requests at the pace of one a second
+ * or slower (how-it-works, Connectors) with room to spare. Jumbo is never filled.
+ */
+const EXPECTED_FILL_MINUTES: Partial<Record<StoreCode, number>> = { ah: 5, dirk: 5, vomar: 3 };
+
+/** A Store is asked for the first time: the clock for its "minutes left" starts. */
+export function recordFirstAsked(db: Database, store: StoreCode, at: Date): void {
+  db.prepare('INSERT OR IGNORE INTO store_first_asked (store, at) VALUES (?, ?)').run(store, at.toISOString());
+}
+
+/**
+ * About how many minutes a Store's first fill has left, at least 1 while it has not answered. A
+ * Store asked before the app noted when has its whole expected time. Undefined for a Store that is
+ * not filled (Jumbo) or is not filling.
+ */
+export function fillMinutesLeft(db: Database, store: StoreCode, now: Date): number | undefined {
+  const expected = EXPECTED_FILL_MINUTES[store];
+  if (expected === undefined || fillState(db, store) !== 'filling') return undefined;
+  const row = db.prepare('SELECT at FROM store_first_asked WHERE store = ?').get(store) as { at: string } | undefined;
+  const elapsed = row ? (now.getTime() - Date.parse(row.at)) / 60_000 : 0;
+  return Math.max(1, Math.ceil(expected - elapsed));
+}

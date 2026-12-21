@@ -6,6 +6,46 @@ window.fetch = async (...args) => {
   return res;
 };
 
+// Undo bar (ADR-0016): after the Member's own change ("Removed Melk · Undo"), for 8 seconds or until their next change.
+let undoTimer;
+function showUndo(entryId) {
+  document.querySelector('#undo-bar')?.remove();
+  clearTimeout(undoTimer);
+  pageFetch(`/api/activity/${entryId}`)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((entry) => {
+      if (!entry) return;
+      const bar = document.createElement('div');
+      bar.id = 'undo-bar';
+      bar.className = 'same-item-bar undo-bar';
+      bar.setAttribute('role', 'status');
+      const text = document.createElement('span');
+      text.className = 'name';
+      text.textContent = `${entry.short} · `;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'link';
+      button.textContent = 'Undo';
+      button.addEventListener('click', async () => {
+        const res = await pageFetch(`/api/activity/${entryId}/undo`, { method: 'POST' });
+        if (res.ok) return location.reload();
+        text.textContent = `${(await res.json().catch(() => null))?.error ?? 'Could not undo that'}`;
+        button.remove();
+      });
+      bar.append(text, button);
+      document.querySelector('main')?.append(bar);
+      undoTimer = setTimeout(() => bar.remove(), 8000);
+    })
+    .catch(() => {});
+}
+const fetchWithUndo = window.fetch;
+window.fetch = async (...args) => {
+  const res = await fetchWithUndo(...args);
+  const entry = res.headers.get('x-activity-entry');
+  if (entry && res.ok && !String(args[0]).includes('/undo')) showUndo(entry);
+  return res;
+};
+
 // Nav badges on every page (#44): Items on the List, the open Trip's state, Matches to review (on Review and More).
 async function navBadges() {
   const nav = (href) => document.querySelector(`.topbar nav a[href="${href}"]`);

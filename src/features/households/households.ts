@@ -7,21 +7,28 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Database, transaction } from '../../db/database.ts';
 
-const requestHousehold = new AsyncLocalStorage<number>();
+const requestHousehold = new AsyncLocalStorage<{ household: number; member: number | undefined }>();
 
-/** Runs `work` for a request of a Member of this Household. */
-export function forHousehold<T>(household: number, work: () => T): T {
-  return requestHousehold.run(household, work);
+/** Runs `work` for a request of a Member of this Household (`member`: who, for the Activity). */
+export function forHousehold<T>(household: number, work: () => T, member?: number): T {
+  return requestHousehold.run({ household, member }, work);
+}
+
+/** The signed-in Member of the request being served: the one an Activity entry names. */
+export function currentMember(): number {
+  const member = requestHousehold.getStore()?.member;
+  if (member === undefined) throw new Error('No Member: nobody is signed in');
+  return member;
 }
 
 /** The Household of the request being served, or undefined outside one (the scheduler and the commands). */
 export function requestedHousehold(): number | undefined {
-  return requestHousehold.getStore();
+  return requestHousehold.getStore()?.household;
 }
 
 /** The signed-in Member's Household. Only a request that passed the sign-in check has one. */
 export function currentHousehold(): number {
-  const household = requestHousehold.getStore();
+  const household = requestHousehold.getStore()?.household;
   if (household === undefined) throw new Error('No Household: nobody is signed in');
   return household;
 }
@@ -85,6 +92,8 @@ export function deleteHousehold(db: Database, id: number): boolean {
   transaction(db, () => {
     // Trips take their own lines with them; Items are what the rest refers to.
     db.prepare('DELETE FROM trips WHERE household_id = ?').run(id);
+    db.prepare('DELETE FROM activity_subjects WHERE activity_id IN (SELECT id FROM activity WHERE household_id = ?)').run(id);
+    db.prepare('DELETE FROM activity WHERE household_id = ?').run(id);
     db.prepare('DELETE FROM item_rejected_suggestions WHERE household_id = ?').run(id);
     for (const table of ['items', 'household_pairs', 'settings', 'pushed_offers', 'household_stores', 'household_store_notices', 'invitations']) {
       db.prepare(`DELETE FROM ${table} WHERE household_id = ?`).run(id);

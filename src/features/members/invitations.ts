@@ -124,3 +124,8 @@ export function joinWithInvitation(
 
 /** A new Household needs a name. */
 export class InvalidHouseholdError extends Error {}
+
+/** Whether a Member of the Household has made an Invitation, used or not. */
+export function householdHasInvited(db: Database, household: number): boolean {
+  return db.prepare('SELECT 1 FROM invitations WHERE household_id = ? LIMIT 1').get(household) !== undefined;
+}

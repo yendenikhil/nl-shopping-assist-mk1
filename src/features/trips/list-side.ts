@@ -4,7 +4,7 @@
  * on the same comparison engine and Trip logic as Validation, in `trips.ts`.
  */
 import type { Clock } from '../../clock.ts';
-import { transaction, type Database } from '../../db/database.ts';
+import type { Database } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
 import type { StoreRef } from '../../stores.ts';
@@ -12,7 +12,8 @@ import { allStores } from '../catalogue/listings.ts';
 import { usualPriceCents } from '../catalogue/price-history.ts';
 import { brokenConnectors } from '../connector-status/connector-status.ts';
 import { rememberRejectedSuggestion } from '../list/rejected-suggestions.ts';
-import { type Item, ItemOnTripError, listItems, UnknownItemError } from '../list/running-list.ts';
+import { type Change, recordingListChange } from '../list/list-changes.ts';
+import { chosenListing, type Item, ItemOnTripError, listItems, UnknownItemError } from '../list/running-list.ts';
 import type { Option } from './comparison-engine.ts';
 import { checkPrices, listPriceCheckBudget, type StorePriceCheck } from './price-check.ts';
 import {
@@ -124,7 +125,7 @@ export interface TakenSuggestionView {
  * The prices that Price check fetched stay saved even when the Suggestion is refused: they are the
  * Stores' current prices, like any other Price check's, and they are why it no longer holds.
  */
-export async function takeSuggestion(deps: AppDeps, itemId: number, suggestionId: string): Promise<TakenSuggestionView> {
+export async function takeSuggestion(deps: AppDeps, itemId: number, suggestionId: string, onRecorded: (entry: number) => void = () => {}): Promise<TakenSuggestionView> {
   const { db, clock } = deps;
   const household = currentHousehold();
   const item = listItemToCompare(db, household, itemId);
@@ -134,12 +135,23 @@ export async function takeSuggestion(deps: AppDeps, itemId: number, suggestionId
   const open = openTrip(db, household);
   const confirmed = open?.status === 'confirmed';
   const storesBefore = new Set(open && confirmed ? getTrip(db, open.id, clock.now()).storeLists.map((list) => list.store.code) : []);
-  const { tripId, store } = transaction(db, () => {
-    const id = putOnTrip(db, household, clock.now(), open?.id, [item]);
-    const taken = acceptOnTrip(db, id, confirmed, itemId, suggestionId, clock.now());
-    if (!taken) throw new SuggestionNoLongerHoldsError(`The suggestion ${suggestionId} no longer holds on the Trip`);
-    return { tripId: id, store: taken.store };
-  });
+  // The change and its Activity entry (ADR-0016) land together; undoing it takes the Item off the Trip again.
+  let onTrip: Change[] = [];
+  const { result, entry } = recordingListChange(
+    db,
+    clock,
+    'take-suggestion',
+    () => {
+      const id = putOnTrip(db, household, clock.now(), open?.id, [item]);
+      const taken = acceptOnTrip(db, id, confirmed, itemId, suggestionId, clock.now());
+      if (!taken) throw new SuggestionNoLongerHoldsError(`The suggestion ${suggestionId} no longer holds on the Trip`);
+      onTrip = [{ type: 'on-trip', itemId, name: chosenListing(item).name, tripId: id, before: false, after: true }];
+      return { tripId: id, store: taken.store };
+    },
+    () => onTrip,
+  );
+  if (entry !== undefined) onRecorded(entry);
+  const { tripId, store } = result;
 
   const trip = getTrip(db, tripId, clock.now());
   return { store, newStoreList: confirmed && !storesBefore.has(store.code), startedTrip: open === undefined, trip };

@@ -19,7 +19,7 @@ TypeScript runs through Node's type stripping, so source files must only use era
 
 ```
 migrations/                 one .sql file per schema change (see Migrations)
-public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, more.html (phone: Review, Linked, Settings), styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
+public/                     frontend: index.html (search), list.html, trip.html, offers.html, review.html, linked.html, settings.html, activity.html, more.html (phone: Review, Linked, Settings, Activity), styles.css, <page>.js per page, banner.js (every page), loyalty-card.js (shared labels)
 src/
   server.ts                 entry point: real deps, serves /api and public/
   app.ts                    createApp(deps): mounts each feature router
@@ -76,6 +76,8 @@ These are plain SQL files in `migrations/`, named `YYYYMMDDHHMM_<slug>.sql` (e.g
 Until an Owner exists, `src/server.ts` makes a setup code at every start and logs it (`setup-code.ts`, 128 bits in groups), keeps it in `AppDeps.setupCode`, and redirects every page to `/setup.html`. `GET /api/setup` says whether this is a fresh install (no Household with data: a new one is made, or the empty first Household reused) or an upgrade (Stores are allowed, so the existing Household is named); `POST /api/setup` checks the code, makes the Owner, allows and chooses the ticked Stores in one transaction and signs the Owner in. Both answer 404 once an Owner exists. 
 
 Login is always on (`members/auth.ts`, #132): `app.ts` first runs Hono's `csrf()` on every `/api` request, then the sign-in check, which lets only `GET /api/health`, `/api/setup`, `/api/login` and the invitation and reset routes through and answers 401 to the rest. A sign-in found is renewed (last use moves, the cookie is set again for 400 days); one unused for 180 days is deleted. The Member's Household is held for the length of the request (`AsyncLocalStorage` in `households.ts`): code reads it with `currentHousehold()`, never from `deps`, and a route must call it inside the handler, not when the router is built. `POST /api/login` answers a wrong password and an unknown name alike; `POST /api/logout` ends this browser's sign-in. Pages: `public/login.html`; `public/banner.js` sends a page that gets a 401 there. In tests `createTestApp()` is signed in as a Member of Household 1 (`householdId` for another, `signedIn: false` for a stranger) and sends `Sec-Fetch-Site: same-origin` like the app's own page.
+
+**Getting started card (#139, ADR-0014).** `src/features/getting-started/`: `GET /api/getting-started` gives the signed-in Member's card: one row per Store the Household uses (`filling` with `minutesLeft`, `ready` with `products`, `no answer`, `refused`; Jumbo is `learning` with the products its searches brought, as its range is never read in full), a checklist ticked from data (an Item on the List, an Invitation made, ntfy server and topic set, a Home branch entered), `welcome` for a Member who is not the Household's first, and `hidden`. `PUT /api/getting-started/hidden { hidden }` hides it for that Member only (`getting_started_hidden`; no row means shown, so an upgrade shows it to everybody). Minutes left are the Store's expected first fill (`EXPECTED_FILL_MINUTES` in `refresh-log.ts`) minus the time since it was first asked (`store_first_asked`, written by `updateStores`); a Store asked before that table has no start and shows its whole time. `GET /api/search` adds `stillComing` (the same Stores and minutes). Page: `public/getting-started.js` on `list.html`, and a toggle on `more.html`.
 
 The text for installers is in the README and its first two sentences in `installer-text.ts`: keep them in step.
 
@@ -424,6 +426,10 @@ A price is stale more than 14 days (`STALE_AFTER_DAYS`, `src/features/catalogue/
 **What a price's date really is (investigated for #33).** It says when we last looked, not when the Store last changed the price: the Stores give no such date.
 
 **Retired Listings.** Hand-entered prices were removed (#73, migration `202612191940_remove-hand-entered-prices.sql`). A Listing that only carried one is deleted, unless a Trip or an Item refers to it: then it stays as a retired Listing (`store_listing_id` `retired:<id>`, `RETIRED_ID_PREFIX` in `listings.ts`) with no price, never sold, matched or searched. An Item moves to a real Listing of the same Product when there is one.
+
+### Activity
+
+Code: `src/features/activity/` (the table, `GET /api/activity`, `POST /api/activity/:id/undo`) and, for the List, `src/features/list/list-changes.ts` and `undo.ts` (ADR-0016). Every List route changes the List through `recordingListChange`: it compares the Household's Items before and after inside one transaction and writes one `activity` entry with each Item's state before and after (no change, no entry). Undo applies the `before` of each change if no later entry of the Household shares a subject (`item:<id>`) with it, and writes the reverse as an entry of its own. Another area that writes entries must name its subjects the same way. The id of the entry a change wrote is in the response header `X-Activity-Entry`; `banner.js` shows the undo bar from it (8 s). Taking a Suggestion is undone by taking the Item off the Trip; that undo cannot itself be undone. Undoing a removal does not put the Item back on the Trip.
 
 ### Settings
 

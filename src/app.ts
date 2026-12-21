@@ -2,9 +2,11 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { AppDeps } from './deps.ts';
+import { activityRoutes } from './features/activity/routes.ts';
 import { aboutRoutes } from './features/about/routes.ts';
 import { catalogueRoutes } from './features/catalogue/routes.ts';
 import { connectorStatusRoutes } from './features/connector-status/routes.ts';
+import { gettingStartedRoutes } from './features/getting-started/routes.ts';
 import { healthRoutes } from './features/health/routes.ts';
 import { householdRoutes } from './features/households/routes.ts';
 import { listRoutes } from './features/list/routes.ts';
@@ -42,12 +44,14 @@ export function createApp(deps: AppDeps): Hono {
   app.route('/api', healthRoutes());
   app.route('/api', catalogueRoutes(deps));
   app.route('/api', listRoutes(deps));
+  app.route('/api', activityRoutes(deps));
   app.route('/api', matchingRoutes(deps));
   app.route('/api', tripRoutes(deps));
   app.route('/api', settingsRoutes(deps));
   app.route('/api', offerRoutes(deps));
   app.route('/api', watchRoutes(deps));
   app.route('/api', connectorStatusRoutes(deps));
+  app.route('/api', gettingStartedRoutes(deps));
 
   app.onError((error, c) => {
     // A refusal by a middleware (the origin check's 403) is the answer it chose.
