@@ -9,6 +9,7 @@ import type { AppDeps } from '../../deps.ts';
 import type { Connector } from '../../price-sources/price-source.ts';
 import { byStoreOrder, isStoreCode, type StoreCode } from '../../stores.ts';
 import { allStores } from '../catalogue/listings.ts';
+import { blockedStores, clearLastingBlock, healthCheckDue, lastingBlocks } from '../connector-status/store-blocks.ts';
 
 export class InvalidStoresError extends Error {}
 
@@ -27,10 +28,19 @@ export function askedStores(db: Database): StoreCode[] {
   return codes(db, 'SELECT DISTINCT a.store FROM allowed_stores a JOIN household_stores h ON h.store = a.store');
 }
 
-/** The Connectors of the Stores to ask. */
+/** The Connectors of the Stores to ask: not one that has blocked us, which only gets its health check. */
 export function askedConnectors({ db, priceSources }: Pick<AppDeps, 'db' | 'priceSources'>): Connector[] {
   const asked = new Set(askedStores(db));
-  return priceSources.connectors.filter((connector) => asked.has(connector.store));
+  const blocked = new Set(blockedStores(db));
+  return priceSources.connectors.filter((connector) => asked.has(connector.store) && !blocked.has(connector.store));
+}
+
+/** The Connectors to health-check now: those to ask, and the blocked ones whose daily check is due. */
+export function healthCheckConnectors({ db, priceSources, clock }: Pick<AppDeps, 'db' | 'priceSources' | 'clock'>): Connector[] {
+  const asked = new Set(askedStores(db));
+  return priceSources.connectors.filter(
+    (connector) => asked.has(connector.store) && (!blockedStores(db).includes(connector.store) || healthCheckDue(db, connector.store, clock.now())),
+  );
 }
 
 export interface StoreChoice {
@@ -40,16 +50,24 @@ export interface StoreChoice {
   allowed: boolean;
   /** This Household uses it ("Stores we use"). */
   used: boolean;
+  /** Why the Installation stopped asking it, after a lasting Block; until the Owner allows it again. */
+  stoppedBecause?: string;
 }
 
 /** Every Store with whether it is allowed and whether this Household uses it. */
 export function storeChoices(db: Database, household: number): StoreChoice[] {
   const allowed = new Set(allowedStores(db));
   const used = new Set(chosenStores(db, household));
+  const stopped = new Map(lastingBlocks(db).map((block) => [block.store, block.reason]));
   return allStores(db)
     .filter((store) => isStoreCode(store.code) && store.code !== ('lidl' as string))
     .sort(byStoreOrder)
-    .map((store) => ({ ...store, allowed: allowed.has(store.code), used: used.has(store.code) }));
+    .map((store) => ({
+      ...store,
+      allowed: allowed.has(store.code),
+      used: used.has(store.code),
+      ...(stopped.has(store.code) && !allowed.has(store.code) ? { stoppedBecause: stopped.get(store.code) } : {}),
+    }));
 }
 
 function storeList(value: unknown, name: string): StoreCode[] {
@@ -72,6 +90,8 @@ export function updateStores(db: Database, household: number, changes: { allowed
     if (changes.allowed !== undefined) {
       db.prepare('DELETE FROM allowed_stores').run();
       for (const store of allowed) db.prepare('INSERT INTO allowed_stores (store) VALUES (?)').run(store);
+      // Turning a Store on again is how the Owner lifts a lasting Block.
+      for (const store of allowed) clearLastingBlock(db, store);
     }
     if (used) {
       db.prepare('DELETE FROM household_stores WHERE household_id = ?').run(household);

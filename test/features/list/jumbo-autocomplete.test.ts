@@ -162,7 +162,7 @@ describe('Autocomplete asks Jumbo', () => {
     expect(await broken()).toEqual([]);
   });
 
-  it('leaves Jumbo alone for an hour once it blocks us', async () => {
+  it('leaves Jumbo alone once it blocks us, until its daily health check succeeds', async () => {
     let blocking = true;
     const { connector, sent } = fakeJumbo(() =>
       blocking ? new Response('Access Denied', { status: 403 }) : Response.json({ data: { searchProducts: { products: [] } } }),
@@ -175,9 +175,9 @@ describe('Autocomplete asks Jumbo', () => {
     expect(await fromJumbo(api, 'barista')).toEqual([]);
     expect(sent).toHaveLength(1);
 
-    api.clock.set('2026-12-08T10:00:00Z');
+    api.clock.set('2026-12-09T08:00:00Z');
     await fromJumbo(api, 'barista');
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(1);
   });
 
   it('adds at most 8, the products it did not know before ones the local search left out', async () => {

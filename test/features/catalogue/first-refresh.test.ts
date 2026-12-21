@@ -23,6 +23,8 @@ describe('The first refresh after an update', () => {
 
     const first = await refreshNeverRefreshed(api.deps);
     api.clock.advanceDays(1);
+    // The Block lifts when the health check succeeds.
+    console.log(JSON.stringify(await api.checkHealth()), api.deps.db.prepare('select * from store_blocks').all());
     const again = await refreshNeverRefreshed(api.deps);
 
     expect(first).toEqual([
@@ -38,7 +40,7 @@ describe('The first refresh after an update', () => {
     expect([ah.knownRefs.length, vomar.knownRefs.length]).toEqual([1, 1]);
   });
 
-  it('names a Store that fails with its reason, goes on to the others, and tries it again when run again', async () => {
+  it('names a Store that fails with its reason, goes on to the others, and tries it again when run again, once its health check succeeds', async () => {
     const ah = range('ah');
     const vomar = range('vomar');
     const api = createTestApp({ connectors: [ah, vomar] });
@@ -47,6 +49,8 @@ describe('The first refresh after an update', () => {
     const first = await refreshNeverRefreshed(api.deps);
     ah.failWith = undefined;
     api.clock.advanceDays(1);
+    // The Block lifts when the health check succeeds.
+    await api.checkHealth();
     const again = await refreshNeverRefreshed(api.deps);
 
     expect(first).toEqual([

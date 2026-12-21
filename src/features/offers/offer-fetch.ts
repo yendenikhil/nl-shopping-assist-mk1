@@ -15,23 +15,29 @@ import type { AppDeps } from '../../deps.ts';
 import { transaction } from '../../db/database.ts';
 import type { Connector, ListingRef } from '../../price-sources/price-source.ts';
 import type { StoreCode } from '../../stores.ts';
+import { recordBlock } from '../connector-status/store-blocks.ts';
+import { type FailureKind, failureKind } from '../../price-sources/store-answers.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { findListingById } from '../catalogue/listings.ts';
 import { otherPackSizeListings, productListings } from '../catalogue/products.ts';
 import { currentHousehold, householdIds } from '../households/households.ts';
+import { householdDay } from '../catalogue/price-history.ts';
 import { householdListingIds } from '../list/running-list.ts';
 import { type PushResult, pushOfferAlert } from '../watches/offer-push.ts';
 import { type WatchedProduct, watchedProductsOnOffer } from '../watches/watches.ts';
 import { refreshFromConnector } from './connector-refresh.ts';
+import { networkFailuresOn, recordOfferFetch } from './offer-fetch-outcomes.ts';
 import { askedConnectors } from '../stores/chosen-stores.ts';
 import { replaceFolder } from './offer-folder.ts';
 
 export type ConnectorFetchResult =
   | { store: StoreCode; ok: true; listings: number; offers: number }
-  | { store: StoreCode; ok: false; error: string };
+  | { store: StoreCode; ok: false; error: string; kind: FailureKind };
 
 /** The outcome of a Store's Offer folder fetch; only Connectors that have a folder appear. */
-export type FolderFetchResult = { store: StoreCode; ok: true; offers: number } | { store: StoreCode; ok: false; error: string };
+export type FolderFetchResult =
+  | { store: StoreCode; ok: true; offers: number }
+  | { store: StoreCode; ok: false; error: string; kind: FailureKind };
 
 export interface OfferFetchResult {
   connectors: ConnectorFetchResult[];
@@ -44,15 +50,29 @@ export interface OfferFetchResult {
   households: Array<{ householdId: number; watchedOnOffer: WatchedProduct[]; push: PushResult }>;
 }
 
-export async function fetchOffersDaily(deps: AppDeps): Promise<OfferFetchResult> {
+export interface OfferFetchOptions {
+  /** The retry of the day's fetch: only the Stores that failed on the network are asked again. */
+  retry?: boolean;
+}
+
+export async function fetchOffersDaily(deps: AppDeps, { retry = false }: OfferFetchOptions = {}): Promise<OfferFetchResult> {
   const refs = householdListingRefs(deps);
   const connectors: ConnectorFetchResult[] = [];
   const folders: FolderFetchResult[] = [];
+  const today = householdDay(deps.clock.now());
+  const failed = networkFailuresOn(deps.db, today);
   for (const connector of askedConnectors(deps)) {
-    const { listings, offers, error } = await refreshFromConnector(deps, connector, refs);
+    if (retry && !failed.has(connector.store)) continue;
+    const { listings, offers, error, kind } = await refreshFromConnector(deps, connector, refs);
     const refreshed = error === undefined;
-    connectors.push(refreshed ? { store: connector.store, ok: true, listings, offers } : { store: connector.store, ok: false, error });
-    if (connector.fetchOfferFolder) folders.push(await fetchFolder(deps, connector, refreshed));
+    connectors.push(
+      refreshed ? { store: connector.store, ok: true, listings, offers } : { store: connector.store, ok: false, error, kind: kind! },
+    );
+    const folder = connector.fetchOfferFolder ? await fetchFolder(deps, connector, refreshed) : undefined;
+    if (folder) folders.push(folder);
+    // The Store's outcome of the day: its refresh failing counts first, then its folder.
+    const failure = refreshed ? (folder && !folder.ok ? folder.kind : null) : kind!;
+    recordOfferFetch(deps.db, connector.store, today, failure);
   }
   const households = [];
   for (const householdId of householdIds(deps.db)) {
@@ -79,7 +99,8 @@ async function fetchFolder({ db, clock }: AppDeps, connector: Connector, refresh
     return { store: connector.store, ok: true, offers: stored };
   } catch (error) {
     markConnectorBroken(db, connector.store, (error as Error).message, clock.now());
-    return { store: connector.store, ok: false, error: (error as Error).message };
+    if (failureKind(error) === 'blocked') recordBlock(db, connector.store, clock.now());
+    return { store: connector.store, ok: false, error: (error as Error).message, kind: failureKind(error) };
   }
 }
 

@@ -376,7 +376,11 @@ describe('What a Catalogue refresh tells the Store and the shopper', () => {
       { store: { code: 'vomar', name: 'Vomar' }, since: '2026-12-11T02:00:00.000Z', error: 'Vomar: HTTP 403' },
     ]);
 
+    // Blocked, it is asked nothing until its health check succeeds, a day later.
     vomar.failWith = undefined;
+    expect((await api.refresh('vomar')).status).toBe(400);
+    api.clock.advanceDays(1);
+    await api.checkHealth();
     await api.refresh('vomar');
     expect((await api.get('/api/connectors')).body.broken).toEqual([]);
   });

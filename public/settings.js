@@ -71,6 +71,13 @@ function showStores({ stores }) {
         input.disabled = !enabled(store);
         input.addEventListener('change', saveStores);
         label.append(input, ` ${store.name}`);
+        // After a lasting Block: why the Installation stopped asking, until the Owner ticks it again.
+        if (key === 'allowed' && store.stoppedBecause) {
+          const why = document.createElement('span');
+          why.className = 'size';
+          why.textContent = ` Stopped: ${store.stoppedBecause}. Tick it to ask it again.`;
+          label.append(why);
+        }
         return label;
       }),
     );

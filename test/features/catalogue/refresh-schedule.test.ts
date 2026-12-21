@@ -29,8 +29,14 @@ describe('The Stores the schedule finds due', () => {
     await api.refresh('ah');
 
     expect(due('2026-12-08T09:30:00Z')).toEqual([]);
-    expect(due('2026-12-11T02:00:00Z')).toEqual(['ah', 'vomar']);
+    // Blocked: nothing is asked of AH but its health check.
+    expect(due('2026-12-11T02:00:00Z')).toEqual(['vomar']);
 
+    // Once its health check succeeds, AH waits for its next night.
+    ah.failWith = undefined;
+    api.clock.set('2026-12-09T09:00:00Z');
+    await api.checkHealth();
+    expect(due('2026-12-11T02:00:00Z')).toEqual(['ah', 'vomar']);
     api.clock.set('2026-12-11T02:00:00Z');
     await api.refresh('ah');
     expect(due('2026-12-11T02:30:00Z')).toEqual(['vomar']);
