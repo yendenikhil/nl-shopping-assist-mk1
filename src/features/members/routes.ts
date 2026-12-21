@@ -9,6 +9,7 @@ import { codeMatches } from './setup-code.ts';
 import { completeSetup, InvalidSetupError, setupState } from './setup.ts';
 import { endOtherSignIns, endSignIn, signedInMember, setSessionCookie, startSignIn } from './sign-ins.ts';
 import { verifyPassword } from './passwords.ts';
+import { makeResetLinkFor, resetLinkMember, useResetLink } from './resets.ts';
 
 const NAME_MAX = 100;
 const text = (value: unknown, max: number): string | undefined =>
@@ -118,6 +119,34 @@ export function memberRoutes(deps: AppDeps): Hono {
     deps.db.prepare('DELETE FROM sign_ins WHERE member_id = ?').run(signedIn.member);
     endSignIn(deps.db, c);
     return c.json({ signedOut: true });
+  });
+
+  /** An Owner makes a reset link for any Member (#136). 403 for a Member who is not an Owner. */
+  routes.post('/members/:id/reset', (c) => {
+    const signedIn = signedInMember(deps.db, c, deps.clock.now());
+    const maker = signedIn && deps.db.prepare('SELECT is_owner FROM members WHERE id = ?').get(signedIn.member);
+    if (!maker || maker.is_owner !== 1) return c.json({ error: 'Only an Owner can do that' }, 403);
+    const link = makeResetLinkFor(deps.db, Number(c.req.param('id')), deps.clock.now());
+    return link ? c.json(link, 201) : c.json({ error: 'No such Member' }, 404);
+  });
+
+  /** Whose password a reset link replaces; 404 for an unknown, used or expired link. */
+  routes.get('/resets/:token', (c) => {
+    const member = resetLinkMember(deps.db, c.req.param('token'), deps.clock.now());
+    return member ? c.json({ name: member.name }) : c.json({ error: 'This link is used up or has expired' }, 404);
+  });
+
+  /** { password }: sets the new password through the link and ends the Member's other sign-ins. */
+  routes.post('/resets/:token', async (c) => {
+    const token = c.req.param('token');
+    if (!resetLinkMember(deps.db, token, deps.clock.now())) return c.json({ error: 'This link is used up or has expired' }, 404);
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const password = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).password : undefined;
+    if (!isAllowedPassword(password)) return c.json({ error: `A password has ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters` }, 400);
+    if (!useResetLink(deps.db, token, await hashPassword(password), deps.clock.now())) {
+      return c.json({ error: 'This link is used up or has expired' }, 404);
+    }
+    return c.json({ reset: true });
   });
 
   /** Signs this browser out. */

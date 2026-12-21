@@ -28,6 +28,8 @@ Environment: `PORT` (3000), `HOST` (`0.0.0.0`, so phones on the tailnet can conn
 
 Until an Owner exists, every start writes a setup code to the log (`docker compose logs app`). The app opens on a setup page that asks for it, makes the first Owner and their Household, and lets them tick the Stores to read. Nothing is asked of a Store before that. An installation that upgrades from before sign-in names its existing Household on the same page and keeps its List. After setup the page is gone and the code is no longer written (ADR-0012).
 
+A forgotten password is replaced through a reset link that an Owner makes for the Member (`POST /api/members/:id/reset`). For an Owner, run `docker compose exec app npm run reset:link -- "Name"` and open the printed path on the app's address; the login page says so. A link works once, for 24 hours.
+
 ### Before you choose Stores
 
 This app reads prices from the Stores' own websites and app services. No Store has approved it, and any of them may block it or change its service at any time.
