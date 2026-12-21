@@ -5,6 +5,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import { STORE_CODES, type StoreCode } from '../../stores.ts';
+import { isBlocked } from '../connector-status/store-blocks.ts';
 
 /** `blocked`: the Store refused us. `network`: worth retrying. `other`: anything else. */
 export type RefreshErrorKind = 'blocked' | 'network' | 'other';
@@ -79,4 +80,28 @@ export function lastSuccessfulRefresh(db: Database, store: StoreCode): Successfu
     .prepare('SELECT attempted_at, listings FROM catalogue_refreshes WHERE store = ? AND error IS NULL ORDER BY id DESC LIMIT 1')
     .get(store) as { attempted_at: string; listings: number } | undefined;
   return row && { at: row.attempted_at, listings: row.listings };
+}
+
+/** What the Getting started card shows of a Store being filled for the first time (ADR-0014). */
+export type FillState = 'filling' | 'ready' | 'no answer' | 'refused';
+
+export function fillState(db: Database, store: StoreCode): FillState {
+  if (lastSuccessfulRefresh(db, store)) return 'ready';
+  const last = db.prepare('SELECT error_kind AS kind FROM catalogue_refreshes WHERE store = ? ORDER BY id DESC LIMIT 1').get(store) as
+    | { kind: RefreshErrorKind }
+    | undefined;
+  if (last?.kind === 'blocked' || isBlocked(db, store)) return 'refused';
+  return last ? 'no answer' : 'filling';
+}
+
+/** The day the Store was first asked for its range, if it ever was (ISO 8601). */
+export function firstAttemptAt(db: Database, store: StoreCode): string | null {
+  const row = db.prepare('SELECT MIN(attempted_at) AS at FROM catalogue_refreshes WHERE store = ?').get(store) as { at: string | null };
+  return row.at;
+}
+
+/** When the Store was last asked again after a while, if its catch-up refresh has not happened since. */
+export function catchUpSince(db: Database, store: StoreCode): string | null {
+  const row = db.prepare('SELECT since FROM store_catch_ups WHERE store = ?').get(store) as { since: string } | undefined;
+  return row?.since ?? null;
 }
