@@ -9,6 +9,7 @@ import { searchListings } from './search.ts';
 import { groupByProduct } from '../matching/products.ts';
 import { currentHousehold } from '../households/households.ts';
 import { pendingMatchesFor } from '../matching/review-queue.ts';
+import { storesStillComing } from '../getting-started/getting-started.ts';
 import { storesInUse } from '../stores/chosen-stores.ts';
 
 export function catalogueRoutes(deps: AppDeps): Hono {
@@ -38,6 +39,8 @@ export function catalogueRoutes(deps: AppDeps): Hono {
       results: results.map(withOffer),
       products: products.map((product) => ({ ...product, listings: product.listings.map(withOffer) })),
       matches: pendingMatchesFor(deps.db, currentHousehold(), shown),
+      /** Stores of this Household still on their first fill, with about how many minutes are left. */
+      stillComing: storesStillComing(deps.db, currentHousehold(), deps.clock.now()),
     });
   });
 
