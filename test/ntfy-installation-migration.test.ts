@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 
 const DIR = new URL('../migrations/', import.meta.url);
-const MIGRATION = '202612220200_ntfy-server-installation.sql';
+const MIGRATION = '202612220400_ntfy-server-installation.sql';
 const files = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
 
 function upgrade(settings: string): DatabaseSync {
