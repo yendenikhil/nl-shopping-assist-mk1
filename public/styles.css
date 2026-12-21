@@ -1,6 +1,70 @@
 /*
  * Shared styles for every page. Mobile first (README, "Frontend: mobile first"): the rules outside a
- * media query are the phone layout; `@media (min-width: 40rem)` at the end adds the wider layout.
+ * media query are the phone layout; `/* The Getting started card on the List (#139). Phone: Store badge and its text, or a tick and its text. */
+.getting-started {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.getting-started[hidden] {
+  display: none;
+}
+
+.getting-started .section-title {
+  margin: 0;
+}
+
+.getting-started .result {
+  background: transparent;
+  border: 0;
+  padding: 0.25rem 0;
+}
+
+.result.gs-store {
+  grid-template-columns: 4.5rem 1fr;
+}
+
+.result.gs-check {
+  grid-template-columns: 1.5rem 1fr;
+  align-items: start;
+}
+
+.gs-tick {
+  color: var(--muted);
+  font-weight: 700;
+  text-align: center;
+}
+
+.gs-tick.done {
+  color: var(--accent);
+}
+
+.gs-check .primary-button {
+  margin: 0.4rem 0 0;
+  min-height: var(--tap);
+}
+
+.gs-link {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.6rem;
+  font-size: 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.getting-started .link {
+  justify-self: start;
+  min-height: var(--tap);
+}
+
+@media (min-width: 40rem)` at the end adds the wider layout.
  * Tap targets are at least 24 px (WCAG 2.2 AA), 44 px (--tap) for the controls used most.
  */
 :root {

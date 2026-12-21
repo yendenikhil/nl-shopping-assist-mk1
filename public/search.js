@@ -57,11 +57,14 @@ async function search(query, { keepLinkMarks = false } = {}) {
   }
   status.textContent = 'Searching…';
   try {
-    const { products, matches } = await api('GET', `/api/search?q=${encodeURIComponent(query)}`);
+    const { products, matches, stillComing } = await api('GET', `/api/search?q=${encodeURIComponent(query)}`);
     if (query !== latestQuery) return; // a newer search is on its way
     shown = products.flatMap((product) => product.listings);
     const questions = matches.length ? ` · ${matches.length} "same product?" question${matches.length === 1 ? '' : 's'} below` : '';
-    status.textContent = products.length ? `${products.length} products${questions}` : 'No products found';
+    const coming = stillComing.length
+      ? ` · Still coming: ${stillComing.map(({ store, minutesLeft }) => `${store.name} (about ${minutesLeft} min)`).join(', ')}`
+      : '';
+    status.textContent = (products.length ? `${products.length} products${questions}` : 'No products found') + coming;
     matchesSection.hidden = matches.length === 0;
     matchesEl.replaceChildren(...matches.map(renderMatch));
     checkLiveButton.hidden = shown.length === 0;

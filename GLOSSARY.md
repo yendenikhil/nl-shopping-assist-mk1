@@ -32,6 +32,10 @@ _Avoid_: Invite code, sign-up link
 A link that lets one **Member** choose a new password, made by an **Owner** or, for an Owner, by a command in the container. It works once, for 24 hours, and using it ends the Member's other sign-ins.
 _Avoid_: Recovery code, forgot-password e-mail
 
+**Getting started card**:
+The card at the top of the **List** after setup or joining: how each Store a **Household** uses is filling, a short checklist, and for a **Member** who joined a first line. Hiding it is per Member; it is also under More.
+_Avoid_: Onboarding, wizard
+
 **Activity**:
 The **Household**'s record of every change its **Members** made to its data: who, what and when. The **Installation**'s own record, of what **Owners** did, is its **Installation activity**.
 _Avoid_: Log, audit trail, history

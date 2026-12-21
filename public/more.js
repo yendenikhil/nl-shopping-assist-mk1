@@ -34,3 +34,30 @@ document.querySelector('#password-form').addEventListener('submit', async (event
     status.textContent = (await res?.json().catch(() => undefined))?.error ?? 'Could not change the password. Try again.';
   }
 });
+
+// The Getting started card on the List: hidden or shown again for this Member only.
+const gettingStartedToggle = document.querySelector('#getting-started-toggle');
+const gettingStartedNote = document.querySelector('#getting-started-note');
+let gettingStartedHidden = false;
+const showGettingStartedState = () => {
+  gettingStartedNote.textContent = gettingStartedHidden ? 'Hidden for you. Tap to show it on the List' : 'Shown on the List. Tap to hide it';
+};
+fetch('/api/getting-started')
+  .then((res) => (res.ok ? res.json() : null))
+  .then((card) => {
+    if (!card) return;
+    gettingStartedHidden = card.hidden;
+    showGettingStartedState();
+  })
+  .catch(() => {});
+gettingStartedToggle.addEventListener('click', async () => {
+  const res = await fetch('/api/getting-started/hidden', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ hidden: !gettingStartedHidden }),
+  }).catch(() => undefined);
+  if (res?.ok) {
+    gettingStartedHidden = !gettingStartedHidden;
+    showGettingStartedState();
+  }
+});
