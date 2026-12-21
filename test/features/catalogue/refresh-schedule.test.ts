@@ -19,20 +19,26 @@ describe('The Stores the schedule finds due', () => {
     const db = openDatabase(':memory:');
     // Tuesday.
     const api = createTestApp({ db, connectors, now: '2026-12-08T09:00:00Z' });
-    const due = (now: string) => refreshesDue(refreshableStores({ db, priceSources: api.priceSources }), {}, new Date(now));
+    const due = (now: string) => refreshesDue(refreshableStores({ db, priceSources: api.priceSources }), {}, new Date(now), { healthCheckAt: '07:00', offersAt: '08:30', updateCheckAt: '07:30', refreshWeekday: 5, refreshAt: '03:00' });
 
     // A new install: Jumbo cannot be filled from nothing.
     expect(due('2026-12-08T09:00:00Z')).toEqual(['ah', 'vomar']);
 
-    await api.post('/api/catalogue/refresh/vomar');
+    await api.refresh('vomar');
     ah.failWith = new StoreBlockedError('AH: HTTP 403');
-    await api.post('/api/catalogue/refresh/ah');
+    await api.refresh('ah');
 
     expect(due('2026-12-08T09:30:00Z')).toEqual([]);
-    expect(due('2026-12-11T02:00:00Z')).toEqual(['ah', 'vomar']);
+    // Blocked: nothing is asked of AH but its health check.
+    expect(due('2026-12-11T02:00:00Z')).toEqual(['vomar']);
 
+    // Once its health check succeeds, AH waits for its next night.
+    ah.failWith = undefined;
+    api.clock.set('2026-12-09T09:00:00Z');
+    await api.checkHealth();
+    expect(due('2026-12-11T02:00:00Z')).toEqual(['ah', 'vomar']);
     api.clock.set('2026-12-11T02:00:00Z');
-    await api.post('/api/catalogue/refresh/ah');
+    await api.refresh('ah');
     expect(due('2026-12-11T02:30:00Z')).toEqual(['vomar']);
   });
 });

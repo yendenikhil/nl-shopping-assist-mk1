@@ -62,7 +62,7 @@ describe('A Listing its Store no longer sells', () => {
       aFolderOffer({ store: 'ah', storeListingId: 'wi1', name: atAh.name, validFrom: '2026-12-01', validUntil: '2026-12-31' }),
     ]);
     const { api } = await ahDroppedTheRendang([ah]);
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     const [{ offers }] = (await api.get('/api/offers/this-week')).body.stores;
 

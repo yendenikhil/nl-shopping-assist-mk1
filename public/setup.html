@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f7a4d" />
+    <title>Set up · Shopping Assist NL</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Shopping Assist NL</h1>
+    </header>
+
+    <main>
+      <h2 id="heading">Set up Shopping Assist NL</h2>
+      <p id="intro" class="size">This makes you the first Owner of this Installation. Everything else can wait.</p>
+
+      <form id="setup-form" class="settings-form">
+        <h3 class="section-title">1. Prove it is your machine</h3>
+        <label class="setting">
+          <span class="name">Setup code</span>
+          <span class="size">Written to the container log at every start until an Owner exists: run <code>docker compose logs app</code>.</span>
+          <input id="code" name="code" type="text" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" />
+        </label>
+
+        <h3 class="section-title">2. Your sign-in</h3>
+        <label class="setting">
+          <span class="name">Name of your Household</span>
+          <span class="size" id="household-hint">Shown to other Households' Owners, never your List.</span>
+          <input id="household" name="household" type="text" required maxlength="100" autocomplete="off" />
+        </label>
+        <label class="setting">
+          <span class="name">Your name</span>
+          <span class="size">You sign in with it.</span>
+          <input id="name" name="name" type="text" required maxlength="100" autocomplete="username" autocapitalize="none" />
+        </label>
+        <label class="setting">
+          <span class="name">Password</span>
+          <span class="size">At least 15 characters, at most 256. A few words in a row is fine.</span>
+          <input id="password" name="password" type="password" required minlength="15" maxlength="256" autocomplete="new-password" />
+        </label>
+
+        <h3 class="section-title">3. Where do you shop?</h3>
+        <div id="stores"></div>
+        <p class="size"><span id="installer-text"></span> <a id="installer-link" href="#">Read the rest</a></p>
+        <p class="size">Nothing is asked of a Store until you press the button.</p>
+
+        <button type="submit" class="primary-button" id="create">Create and start</button>
+      </form>
+      <p id="status" class="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/setup.js"></script>
+  </body>
+</html>

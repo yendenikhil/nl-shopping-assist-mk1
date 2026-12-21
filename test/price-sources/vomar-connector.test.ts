@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { StoreBlockedError, StoreNetworkError } from '../../src/price-sources/price-source.ts';
 import { fakeVomar, recordedVomar, vomarRefs } from '../support/fake-vomar.ts';
 import { readRecording } from '../support/recordings.ts';
+import { USER_AGENT } from '../../src/price-sources/user-agent.ts';
 
 describe('Vomar Connector', () => {
   it("gives the whole range: the department list, then each main group's products, at least 1 s apart", async () => {
@@ -19,7 +20,7 @@ describe('Vomar Connector', () => {
     expect(sent.map((r) => r.at - sent[0]!.at)).toEqual([0, 1000, 2000, 3000]);
     expect(sent[0]!.headers).toEqual({
       accept: 'application/json',
-      'user-agent': 'nl-shopping-assist/0.1 (personal household use)',
+      'user-agent': USER_AGENT,
     });
   });
 

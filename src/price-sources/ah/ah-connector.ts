@@ -1,7 +1,7 @@
 /**
  * The AH Connector (ADR-0007): Listings and national Bonus Offers from the AH mobile API
  * (api.ah.nl), with an anonymous token, so national prices only and never personal Bonus.
- * Reference: gwillem/appie-go. Endpoints and fields are in the README ("AH Connector").
+ * Reference: gwillem/appie-go. Endpoints and fields are in how-it-works ("AH Connector").
  *
  * - Listings and Offers for given refs: `product/search/v2/products?ids=…`, 50 ids per request.
  *   One response carries both the price and the Bonus, so `fetchOffers` right after
@@ -17,9 +17,11 @@ import {
   type ListingRef,
   type SourceListing,
   type SourceOffer,
+  healthFailure,
   StoreBlockedError,
 } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
+import { USER_AGENT } from '../user-agent.ts';
 import { parseStoreJson, statusError } from '../store-answers.ts';
 import {
   type AhParsed,
@@ -38,7 +40,8 @@ const PAGE_SIZE = 1000;
 /** AH answers 400 from the fourth such page of any listing: it gives 3000 products of one, no more. */
 const MAX_PAGES = 3;
 /** How long one request may take: a full category page is large for the Pi's connection. */
-const TIMEOUT_MS = 30_000;
+export const AH_TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = AH_TIMEOUT_MS;
 /**
  * AH's top-level categories (taxonomy ids), on 19 December 2026. Listing one gives everything under
  * it. AH's API lists no category tree, so they are written down here.
@@ -75,11 +78,9 @@ const TOP_CATEGORIES = [
 /** A product that has been in the range for years, for the health check. */
 const HEALTH_CHECK_PRODUCT_ID = 3834;
 
-/** The headers the AH app sends (appie-go). */
+/** The headers AH needs: our User-Agent, plus `x-application`, without which AH does not answer (ADR-0009). */
 const APP_HEADERS = {
-  'user-agent': 'Appie/9.28 (iPhone17,3; iPhone; CPU OS 26_1 like Mac OS X)',
-  'x-client-name': 'appie-ios',
-  'x-client-version': '9.28',
+  'user-agent': USER_AGENT,
   'x-application': 'AHWEBSHOP',
   accept: 'application/json',
   'content-type': 'application/json',
@@ -200,7 +201,7 @@ export class AhConnector implements Connector {
         ? { ok: true }
         : { ok: false, error: 'AH product has no priceBeforeBonus' };
     } catch (error) {
-      return { ok: false, error: (error as Error).message };
+      return healthFailure(error);
     }
   }
 

@@ -6,6 +6,7 @@
  */
 import type { Database } from '../../db/database.ts';
 import { findListingById, type Listing } from '../catalogue/listings.ts';
+import { effectiveProductId } from '../catalogue/effective-products.ts';
 import { productListings } from '../catalogue/products.ts';
 import { listItems } from '../list/running-list.ts';
 import { type Offer, runningOffersByListing } from '../offers/offers.ts';
@@ -26,14 +27,14 @@ export interface WatchedProduct {
 /** An Offer with the Listing it is on: `priceCents` is that Listing's shelf price. */
 export type WatchedOffer = Offer & Pick<Listing, 'store' | 'name' | 'priceCents' | 'url'>;
 
-/** Every watched Product, by name: those of the Items on the List. */
-export function watchedProducts(db: Database, now: Date): WatchedProduct[] {
+/** Every watched Product of a Household, by name: those of the Items on its List. */
+export function watchedProducts(db: Database, household: number, now: Date): WatchedProduct[] {
   const watched = new Map<string, { listing: Listing; itemIds: number[] }>();
-  for (const item of listItems(db)) {
+  for (const item of listItems(db, household)) {
     const refs = item.kind === 'store_brand' ? [item.listing] : [item.product, ...(item.fallback ? [item.fallback] : [])];
     for (const { listingId } of refs) {
       const listing = existingListing(db, listingId);
-      const key = productKey(listing);
+      const key = productKey(listing, effectiveProductId(db, household, listing.id));
       const entry = watched.get(key) ?? { listing, itemIds: [] };
       if (!entry.itemIds.includes(item.id)) entry.itemIds.push(item.id);
       watched.set(key, entry);
@@ -44,11 +45,11 @@ export function watchedProducts(db: Database, now: Date): WatchedProduct[] {
   return [...watched.values()]
     .map(({ listing, itemIds }): WatchedProduct => ({
       listingId: listing.id,
-      productId: listing.productId,
+      productId: effectiveProductId(db, household, listing.id),
       name: listing.name,
       sizeText: listing.sizeText,
       itemIds,
-      offers: productListings(db, listing.id).flatMap(({ id, store, name, priceCents, url }) =>
+      offers: productListings(db, household, listing.id).flatMap(({ id, store, name, priceCents, url }) =>
         (offers.get(id) ?? []).map((offer) => ({ ...offer, store, name, priceCents, url })),
       ),
     }))
@@ -60,13 +61,13 @@ export function watchedProducts(db: Database, now: Date): WatchedProduct[] {
  * they belong to and the daily Offer fetch sends them as a push. It only reads, so it can be run
  * any number of times.
  */
-export function watchedProductsOnOffer(db: Database, now: Date): WatchedProduct[] {
-  return watchedProducts(db, now).filter((product) => product.offers.length > 0);
+export function watchedProductsOnOffer(db: Database, household: number, now: Date): WatchedProduct[] {
+  return watchedProducts(db, household, now).filter((product) => product.offers.length > 0);
 }
 
 /** What a Watch is on: the Listing's Product, or a Store brand Listing itself. */
-function productKey(listing: Listing): string {
-  return listing.productId === null ? `listing:${listing.id}` : `product:${listing.productId}`;
+function productKey(listing: Listing, productId: number | null): string {
+  return productId === null ? `listing:${listing.id}` : `product:${productId}`;
 }
 
 function existingListing(db: Database, listingId: number): Listing {

@@ -93,7 +93,7 @@ describe('Watched Products on Offer (the banner)', () => {
     const { itemId, listingId } = await addToList(api, 'botergoud');
     await addToList(api, 'halfvolle');
     await api.patch(`/api/list/items/${itemId}`, { picked: false });
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect(await onOffer(api)).toEqual({
       count: 1,
@@ -122,7 +122,7 @@ describe('Watched Products on Offer (the banner)', () => {
     const api = await aShopper({ connectors: [new FakeConnector('ah', [boter, melk], [melkOffer])] });
     const { itemId } = await addToList(api, 'botergoud');
     await putOnFallback(api, itemId, 'halfvolle');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     const banner = await onOffer(api);
 
@@ -134,7 +134,7 @@ describe('Watched Products on Offer (the banner)', () => {
     const api = await aShopper({ connectors: [new FakeConnector('ah', [boter, melk], [halfOff, melkOffer])] });
     const { itemId } = await addToList(api, 'botergoud');
     await putOnFallback(api, itemId, 'halfvolle');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     const banner = await onOffer(api);
 
@@ -144,11 +144,11 @@ describe('Watched Products on Offer (the banner)', () => {
 
   it('does not count a Product that is on Offer but not on the List, or an Item taken off the List', async () => {
     const api = await aShopper({ connectors: [new FakeConnector('ah', [boter], [halfOff])] });
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     expect(await onOffer(api)).toEqual({ count: 0, products: [] });
 
     const { itemId } = await addToList(api, 'botergoud');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     expect((await onOffer(api)).count).toBe(1);
 
     await api.delete(`/api/list/items/${itemId}`);
@@ -163,7 +163,7 @@ describe('Watched Products on Offer (the banner)', () => {
     const api = await aShopper({ listings: [boter, boterAtDirk], connectors: [ah, dirk] });
     await addToList(api, 'botergoud');
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     const banner = await onOffer(api);
     expect(banner.count).toBe(1);
@@ -173,7 +173,7 @@ describe('Watched Products on Offer (the banner)', () => {
   it('no longer counts an Offer after its last day', async () => {
     const api = await aShopper({ connectors: [new FakeConnector('ah', [boter], [halfOff])] });
     await addToList(api, 'botergoud');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     api.clock.set('2026-12-14T09:00:00Z');
 
@@ -186,8 +186,8 @@ describe('Alert evaluation after the daily Offer fetch', () => {
     const api = await aShopper({ connectors: [new FakeConnector('ah', [boter], [halfOff])] });
     await addToList(api, 'botergoud');
 
-    const first = (await api.post('/api/offers/fetch')).body;
-    const second = (await api.post('/api/offers/fetch')).body;
+    const first = (await api.fetchOffers()).body;
+    const second = (await api.fetchOffers()).body;
 
     expect(first.watchedOnOffer).toEqual((await onOffer(api)).products);
     expect(first.watchedOnOffer).toHaveLength(1);
@@ -203,7 +203,7 @@ describe('Alert evaluation after the daily Offer fetch', () => {
     const [lurpak] = (await api.get('/api/search?q=lurpak')).body.results;
     await api.put(`/api/list/items/${itemId}/product`, { listingId: lurpak.id });
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect((await onOffer(api)).products).toEqual([expect.objectContaining({ name: 'Campina Halfvolle melk' })]);
   });

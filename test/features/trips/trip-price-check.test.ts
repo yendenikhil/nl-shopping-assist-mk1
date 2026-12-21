@@ -139,7 +139,7 @@ describe('Validating on a confirmed Trip', () => {
     // Next day AH puts the boter on Offer, so a fresh plan would now pick AH.
     api.clock.advanceDays(1);
     ah.offers = [anOffer(boterAh, { mechanism: { kind: 'straight_price', priceCents: 299 } })];
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     await addToList(api, 'halfvolle melk');
     const validated = await api.post('/api/trips');
 

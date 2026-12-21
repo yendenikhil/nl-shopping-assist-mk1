@@ -4,18 +4,18 @@ The app is being made ready for others to run (#84), so what one owner accepted 
 
 ## The rule
 
-- The User-Agent always names this app, its version and the repo: `nl-shopping-assist/<version> (+https://github.com/yendenikhil/nl-shopping-assist-mk1)`. It is the same for every installation and holds nothing about the household.
+- The User-Agent always names this app, its version and the repo: `shopping-assist-nl/<version> (+https://github.com/yendenikhil/shopping-assist-nl)`. It is the same for every installation and holds nothing about the household.
 - A Connector never claims to be another program, device or website.
 - A value that belongs to a Store's own app or site is sent only when the interface does not answer without it, and is listed here.
 
 | Store | Sent besides the User-Agent and content type | Borrowed from the Store |
 | --- | --- | --- |
 | AH | `x-application: AHWEBSHOP`; client id `appie-ios` in the token request | Both: AH answers "Can not find application" and "Client not supported" otherwise |
-| Jumbo | `apollographql-client-name: nl-shopping-assist`, `apollographql-client-version` with our version | Nothing: Jumbo wants a client name, not its own |
+| Jumbo | `apollographql-client-name: shopping-assist-nl`, `apollographql-client-version` with our version | Nothing: Jumbo wants a client name, not its own |
 | Dirk | Nothing | Nothing |
 | Vomar | Nothing | Nothing |
 
-Tried on 2026-12-20 with ten requests in all: AH's token, product, category and Bonus overview requests, Jumbo's search and Dirk's products query answered this way. The other requests are checked when the code changes (#96); until then it still sends the old headers.
+Tried on 2026-12-20 with ten requests in all: AH's token, product, category and Bonus overview requests, Jumbo's search and Dirk's products query answered this way. The other requests are checked when the code changes (#96).
 
 **A Store that answers only to its own app or site has blocked us.** The borrowed identity is not put back, and a contribution that does so is not accepted. That may cost a Store, even AH.
 

@@ -34,7 +34,7 @@ async function add(api: Api, listing: SourceListing, quantity = 1): Promise<numb
   }>;
   const { id } = found.find((r) => r.store.code === listing.store)!;
   const itemId = (await api.post('/api/list/items', { listingId: id, quantity })).body.id as number;
-  await api.post('/api/offers/fetch');
+  await api.fetchOffers();
   return itemId;
 }
 
@@ -171,5 +171,37 @@ describe('No thanks', () => {
     const boterId = await add(api, boterDirk);
 
     expect((await api.post(`/api/list/items/${boterId}/suggestions/upsize-1/reject`)).status).toBe(409);
+  });
+});
+
+describe('Activity of a Suggestion', () => {
+  const activity = async (api: Api) => (await api.get('/api/activity')).body.entries as Array<{ id: number; text: string; canUndo: boolean }>;
+
+  it('records taking it and undoing takes the Item off the Trip again', async () => {
+    const { api } = await aShopper();
+    const boterId = await add(api, boterDirk);
+    await take(api, boterId, 'multibuy-2');
+    const [entry] = await activity(api);
+    expect(entry!.text).toBe('Member of Household 1 took a suggestion for Campina Botergoud gezouten');
+
+    expect((await api.post(`/api/activity/${entry!.id}/undo`)).status).toBe(200);
+    expect(await listItem(api, boterId)).toMatchObject({ picked: true, onTrip: false });
+
+    // The undo is an entry of its own, and undoing it takes the Suggestion again.
+    const [undo] = await activity(api);
+    expect(undo!.canUndo).toBe(true);
+    expect((await api.post(`/api/activity/${undo!.id}/undo`)).status).toBe(200);
+    expect(await listItem(api, boterId)).toMatchObject({ picked: false, onTrip: true }); // as it was just after taking it
+  });
+
+  it('records rejecting it, and undoing makes the Suggestion again', async () => {
+    const { api } = await aShopper();
+    const boterId = await add(api, boterDirk);
+    await api.post(`/api/list/items/${boterId}/suggestions/multibuy-2/reject`);
+    const [entry] = await activity(api);
+    expect(entry!.text).toContain('rejected a suggestion for Campina Botergoud gezouten');
+
+    await api.post(`/api/activity/${entry!.id}/undo`);
+    expect(await listItem(api, boterId)).toMatchObject({ rejectedSuggestions: 0 });
   });
 });

@@ -1,9 +1,9 @@
 /**
  * The Dirk Connector (ADR-0007): Listings and Offers from the GraphQL gateway behind dirk.nl.
- * Endpoints and fields are in the README ("Dirk Connector").
+ * Endpoints and fields are in how-it-works ("Dirk Connector").
  *
  * - Prices are NOT branch-specific: every request uses the website's own price store id (66). The
- *   household's Dirk Home branch is only kept for display (see the README for why).
+ *   household's Dirk Home branch is only kept for display (see how-it-works for why).
  * - Listings and Offers for given refs: `products(storeId, productIds)`, 50 ids per request. One
  *   response carries both, so `fetchOffers` right after `fetchListings` for the same refs reuses it.
  * - Without refs it returns nothing: the app only refreshes Listings it already knows. The whole
@@ -13,10 +13,11 @@
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart). No API key is
  *   needed, and the User-Agent names this app.
  */
-import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import { healthFailure, type Connector, type FolderOffer, type HealthStatus, type ListingRef, type SourceListing, type SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { type DirkParsed, parseDirkFolder, parseDirkProducts, parseDirkSitemap } from './dirk-parser.ts';
+import { USER_AGENT } from '../user-agent.ts';
 
 const GATEWAY = 'https://web-gateway.dirk.nl/graphql';
 const SITEMAP = 'https://www.dirk.nl/products-sitemap.xml';
@@ -29,9 +30,7 @@ const HEALTH_CHECK_PRODUCT_ID = 93179;
 const HEADERS = {
   'content-type': 'application/json',
   accept: 'application/json',
-  origin: 'https://www.dirk.nl',
-  referer: 'https://www.dirk.nl/',
-  'user-agent': 'nl-shopping-assist/0.1 (personal household use)',
+  'user-agent': USER_AGENT,
 };
 
 const SITEMAP_HEADERS = { accept: 'application/xml', 'user-agent': HEADERS['user-agent'] };
@@ -122,7 +121,7 @@ export class DirkConnector implements Connector {
       const { listings } = await this.fetchProducts([HEALTH_CHECK_PRODUCT_ID]);
       return listings.length > 0 ? { ok: true } : { ok: false, error: 'Dirk gave no price for a known product' };
     } catch (error) {
-      return { ok: false, error: (error as Error).message };
+      return healthFailure(error);
     }
   }
 

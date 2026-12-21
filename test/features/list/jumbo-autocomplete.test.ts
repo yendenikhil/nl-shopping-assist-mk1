@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readRecording } from '../../support/recordings.ts';
 import { fakeJumbo } from '../../support/fake-jumbo.ts';
 import { aListing, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
@@ -158,14 +159,15 @@ describe('Autocomplete asks Jumbo', () => {
     expect(jumbo.searches).toEqual(['oatly']);
 
     jumbo.failWith = undefined;
+    api.clock.set(new Date(api.clock.now().getTime() + 2_000));
     expect(names(await fromJumbo(api, 'barista'))).toEqual(['Oatly Barista']);
     expect(await broken()).toEqual([]);
   });
 
-  it('leaves Jumbo alone for an hour once it blocks us', async () => {
+  it('leaves Jumbo alone once it blocks us, until its daily health check succeeds', async () => {
     let blocking = true;
     const { connector, sent } = fakeJumbo(() =>
-      blocking ? new Response('Access Denied', { status: 403 }) : Response.json({ data: { searchProducts: { products: [] } } }),
+      blocking ? new Response('Access Denied', { status: 403 }) : new Response(readRecording('jumbo-search.json')),
     );
     const api = createTestApp({ connectors: [connector] });
 
@@ -175,9 +177,13 @@ describe('Autocomplete asks Jumbo', () => {
     expect(await fromJumbo(api, 'barista')).toEqual([]);
     expect(sent).toHaveLength(1);
 
-    api.clock.set('2026-12-08T10:00:00Z');
+    // The daily health check succeeds: the Block lifts and the next search is asked of Jumbo again.
+    api.clock.set('2026-12-09T09:00:00Z');
+    expect((await api.checkHealth()).body.connectors).toEqual([expect.objectContaining({ store: 'jumbo', ok: true })]);
+    const askedByCheck = sent.length;
     await fromJumbo(api, 'barista');
-    expect(sent).toHaveLength(2);
+    expect(sent.length).toBeGreaterThan(askedByCheck);
+    expect(sent.at(-1)!.query).toContain('searchProducts');
   });
 
   it('adds at most 8, the products it did not know before ones the local search left out', async () => {
@@ -195,6 +201,7 @@ describe('Autocomplete asks Jumbo', () => {
     expect(found).toHaveLength(5);
     expect(names(found).filter((name) => names(shown).includes(name))).toEqual([]);
 
+    api.clock.set(new Date(api.clock.now().getTime() + 2_000));
     jumbo.listings = Array.from({ length: 12 }, (_, i) => atJumbo(`${i + 200}PAK`, `Barista editie ${i + 1}`));
     expect(await fromJumbo(api, 'barista')).toHaveLength(8);
   });

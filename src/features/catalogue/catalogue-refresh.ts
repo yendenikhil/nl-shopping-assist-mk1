@@ -5,19 +5,17 @@
  */
 import { type Database, transaction } from '../../db/database.ts';
 import type { AppDeps } from '../../deps.ts';
-import {
-  type Connector,
-  type SourceListing,
-  StoreBlockedError,
-  StoreNetworkError,
-} from '../../price-sources/price-source.ts';
-import type { StoreCode } from '../../stores.ts';
+import type { Connector, SourceListing } from '../../price-sources/price-source.ts';
+import { failureKind } from '../../price-sources/store-answers.ts';
+import { isStoreCode, type StoreCode } from '../../stores.ts';
 import { markConnectorBroken, markConnectorWorking } from '../connector-status/connector-status.ts';
 import { listingRefsOfStore, markSoldWithoutPrice } from './listings.ts';
 import { forgetFrozenPriceHistory } from './price-history.ts';
 import { lockStoreRefresh } from './refresh-lock.ts';
 import {
   attemptMark,
+  catchUpSince,
+  firstAttemptAt,
   lastSuccessfulRefresh,
   latestAttemptSince,
   type RefreshErrorKind,
@@ -27,6 +25,8 @@ import {
   type StoreRefreshStatus,
   succeededBy,
 } from './refresh-log.ts';
+import { isBlocked, recordBlockedRefresh, recordRefreshNotBlocked } from '../connector-status/store-blocks.ts';
+import { askedConnectors } from '../stores/chosen-stores.ts';
 import { keepStoreAnswer } from './store-answer.ts';
 
 /** An answer with fewer than this share of the last successful refresh's Listings is refused. */
@@ -56,6 +56,12 @@ export class NotRefreshableError extends Error {}
 /** Another run is refreshing this Store: the Store is not asked a second time meanwhile. */
 export class RefreshRunningError extends NotRefreshableError {}
 
+/** A refresh by hand is refused for a Store refreshed successfully this recently (ADR-0010). */
+export const MIN_HOURS_BETWEEN_HAND_REFRESHES = 24;
+
+/** The Store was refreshed successfully in the last 24 hours, so asking it again by hand is refused. */
+export class RefreshedRecentlyError extends NotRefreshableError {}
+
 const nothingToRefresh = (connector: Connector, known: number): boolean => connector.knownListingsOnly === true && known === 0;
 
 type RefreshDeps = Pick<AppDeps, 'db' | 'clock' | 'priceSources'>;
@@ -73,8 +79,28 @@ export async function refreshCatalogue(deps: RefreshDeps, store: string): Promis
   }
 }
 
+/**
+ * The refresh the command runs (`npm run refresh:catalogue`): as `refreshCatalogue`, but a Store
+ * refreshed successfully in the last 24 hours is refused, with when it may be refreshed again.
+ */
+export async function refreshByHand(deps: RefreshDeps, store: string): Promise<RefreshedCatalogue> {
+  const last = isStoreCode(store) ? lastSuccessfulRefresh(deps.db, store) : undefined;
+  if (last) {
+    const allowedAt = new Date(new Date(last.at).getTime() + MIN_HOURS_BETWEEN_HAND_REFRESHES * 3_600_000);
+    if (deps.clock.now() < allowedAt) {
+      throw new RefreshedRecentlyError(
+        `"${store}" was refreshed successfully in the last ${MIN_HOURS_BETWEEN_HAND_REFRESHES} hours (${last.at}); it can be refreshed again from ${allowedAt.toISOString()}`,
+      );
+    }
+  }
+  return refreshCatalogue(deps, store);
+}
+
 /** The refresh itself, for a caller that holds the Store's lock. */
 async function refreshLocked({ db, clock }: RefreshDeps, connector: RangeConnector): Promise<RefreshedCatalogue> {
+  if (isBlocked(db, connector.store)) {
+    throw new NotRefreshableError(`"${connector.store}" has blocked us: nothing is asked of it but a daily health check until that succeeds`);
+  }
   const known = listingRefsOfStore(db, connector.store);
   if (nothingToRefresh(connector, known.length)) {
     throw new NotRefreshableError(`No Listings of "${connector.store}" to re-price yet`);
@@ -90,11 +116,13 @@ async function refreshLocked({ db, clock }: RefreshDeps, connector: RangeConnect
     refuseShortAnswer(db, connector.store, answer.length);
     const refreshed = write(db, connector.store, answer, unpriced, startedAt);
     markConnectorWorking(db, connector.store);
+    recordRefreshNotBlocked(db, connector.store);
     return refreshed;
   } catch (error) {
     const { message } = error as Error;
-    const kind = errorKind(error);
+    const kind: RefreshErrorKind = failureKind(error);
     recordRefreshFailure(db, connector.store, startedAt, kind, message);
+    if (kind === 'blocked') recordBlockedRefresh(db, connector.store, clock.now());
     markConnectorBroken(db, connector.store, message, clock.now());
     throw new CatalogueRefreshError(message, kind);
   }
@@ -106,11 +134,14 @@ export type StoreRefreshResult =
   | { store: StoreCode; error: string; kind: RefreshErrorKind }
   | { store: StoreCode; skipped: string };
 
-/** Refreshes every Store that can be, one after another; one that fails does not stop the rest. */
-export async function refreshAllCatalogues(deps: RefreshDeps): Promise<StoreRefreshResult[]> {
+/**
+ * Refreshes every Store that can be, one after another; one that fails does not stop the rest.
+ * `refresh` is what each Store gets: the commands pass `refreshByHand`.
+ */
+export async function refreshAllCatalogues(deps: RefreshDeps, refresh = refreshCatalogue): Promise<StoreRefreshResult[]> {
   const results: StoreRefreshResult[] = [];
   for (const { store, fetchRange } of deps.priceSources.connectors) {
-    if (fetchRange) results.push(await resultOf(store, () => refreshCatalogue(deps, store)));
+    if (fetchRange) results.push(await resultOf(store, () => refresh(deps, store)));
   }
   return results;
 }
@@ -184,18 +215,21 @@ async function firstRefresh(
  * The Stores that can be refreshed now, in the Connectors' order, with what the schedule asks of
  * each. A Store another run is refreshing cannot.
  */
-export function refreshableStores({ db, priceSources }: Pick<AppDeps, 'db' | 'priceSources'>): Array<{
+export function refreshableStores(deps: Pick<AppDeps, 'db' | 'priceSources'>): Array<{
   store: StoreCode;
   empty: boolean;
   lastAttempt: StoreRefreshStatus['lastAttempt'];
+  firstAttemptAt: string | null;
+  catchUpSince: string | null;
 }> {
+  const { db } = deps;
   const statuses = refreshStatuses(db);
-  return priceSources.connectors.flatMap((connector) => {
+  return askedConnectors(deps).flatMap((connector) => {
     const { store, fetchRange } = connector;
     const known = listingRefsOfStore(db, store).length;
     if (!fetchRange || nothingToRefresh(connector, known) || isBeingRefreshed(db, store)) return [];
     const lastAttempt = statuses.find((status) => status.store === store)?.lastAttempt ?? null;
-    return [{ store, empty: known === 0, lastAttempt }];
+    return [{ store, empty: known === 0, lastAttempt, firstAttemptAt: firstAttemptAt(db, store), catchUpSince: catchUpSince(db, store) }];
   });
 }
 
@@ -216,11 +250,6 @@ function refuseShortAnswer(db: Database, store: StoreCode, count: number): void 
   if (last && count < last.listings * MIN_SHARE_OF_LAST) {
     throw new Error(`Only ${count} Listings, under ${MIN_SHARE_OF_LAST * 100}% of the ${last.listings} of the last refresh`);
   }
-}
-
-function errorKind(error: unknown): RefreshErrorKind {
-  if (error instanceof StoreBlockedError) return 'blocked';
-  return error instanceof StoreNetworkError ? 'network' : 'other';
 }
 
 /** The whole answer in one transaction. */

@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1f7a4d" />
-    <title>Settings · NL Shopping Assist</title>
+    <title>Settings · Shopping Assist NL</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header class="topbar">
-      <h1>NL Shopping Assist</h1>
+      <h1>Shopping Assist NL</h1>
       <nav>
         <a href="/list.html">List</a>
         <a href="/trip.html">Trip</a>
@@ -18,11 +18,54 @@
         <a class="nav-secondary" href="/review.html">Review</a>
         <a class="nav-secondary" href="/linked.html">Linked</a>
         <a class="nav-secondary" href="/settings.html" aria-current="page">Settings</a>
+        <a class="nav-secondary" href="/activity.html">Activity</a>
         <a class="nav-more" href="/more.html" aria-current="true">More</a>
       </nav>
     </header>
 
     <main>
+      <h2 class="section-title">Members</h2>
+      <ul id="members" class="size"></ul>
+      <p id="members-status" class="status" aria-live="polite"></p>
+      <button type="button" class="primary-button secondary" id="invite">Invite someone to this Household</button>
+      <div id="invitation" hidden>
+        <p class="size">Send this link to one person. It works once, for 7 days. Select it to copy it.</p>
+        <input id="invitation-link" class="wide-input" type="text" readonly aria-label="Invitation link" />
+      </div>
+
+      <section id="owner-section" hidden>
+        <h2 class="section-title">Households</h2>
+        <p class="size">You run this Installation. You see each Household's name and its Members' names, never its List, Trips or Matches.</p>
+        <ul id="households" class="size"></ul>
+        <p id="households-status" class="status" aria-live="polite"></p>
+        <button type="button" class="primary-button secondary" id="invite-household">Invite a new Household</button>
+        <div id="household-invitation" hidden>
+          <p class="size">Send this link to the person who will start the Household. It works once, for 7 days. Select it to copy it.</p>
+          <input id="household-invitation-link" class="wide-input" type="text" readonly aria-label="New Household invitation link" />
+        </div>
+      </section>
+
+      <h2 class="section-title">Version</h2>
+      <p class="size" id="version">Shopping Assist NL</p>
+      <section id="updates-section" hidden>
+        <p class="size" id="newer" hidden></p>
+        <label class="setting setting-check">
+          <input id="update-check" type="checkbox" />
+          <span class="name">Check GitHub once a day for updates and notices</span>
+          <span class="size">Sends only this Installation's address to GitHub, with no account and no version. Turning it off also stops a withdrawal of a Store from reaching this Installation.</span>
+        </label>
+        <p id="updates-status" class="status" aria-live="polite"></p>
+      </section>
+
+      <h2 class="section-title">Allowed Stores</h2>
+      <p class="size" id="allowed-hint">The Stores this Installation may ask for prices.</p>
+      <form id="allowed-form" class="settings-form"><div id="allowed-stores"></div></form>
+      <h2 class="section-title">Stores we use</h2>
+      <p class="size">The allowed Stores your household compares and shops at. A Store nobody uses is not asked.</p>
+      <form id="used-form" class="settings-form"><div id="used-stores"></div></form>
+      <div id="store-notices" class="status" aria-live="polite" hidden></div>
+      <p id="stores-status" class="status" aria-live="polite"></p>
+
       <h2 class="section-title">Store assignment</h2>
       <form id="settings-form" class="settings-form">
         <label class="setting">
@@ -56,12 +99,12 @@
         <h2 class="section-title">Push notifications</h2>
         <label class="setting">
           <span class="name">ntfy server</span>
-          <span class="size">e.g. https://ntfy.sh, or your own. Leave blank for no push.</span>
+          <span id="ntfy-server-hint" class="size">The ntfy server of the whole Installation.</span>
           <input id="ntfy-server-url" type="url" inputmode="url" maxlength="200" autocomplete="off" autocapitalize="off" />
         </label>
         <label class="setting">
           <span class="name">ntfy topic</span>
-          <span class="size">Subscribe to it in the ntfy app. On a public server, choose one that is hard to guess.</span>
+          <span class="size">Your Household's topic. Subscribe to it in the ntfy app. On a public server, choose one that is hard to guess. Leave blank for no push.</span>
           <input id="ntfy-topic" type="text" maxlength="64" pattern="[-_A-Za-z0-9]*" autocomplete="off" autocapitalize="off" spellcheck="false" />
         </label>
         <button type="submit" class="primary-button">Save</button>

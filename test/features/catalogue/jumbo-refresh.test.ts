@@ -30,7 +30,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
     const api = createTestApp({ connectors: [connector], listings: known });
     await api.refreshCatalogue();
 
-    const res = await api.post('/api/catalogue/refresh/jumbo');
+    const res = await api.refresh('jumbo');
 
     expect(res).toEqual({ status: 200, body: { store: 'jumbo', listings: 45, created: 0, updated: 45 } });
     expect(await pricesOf(api)).toEqual(now);
@@ -47,7 +47,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
     const otherListings = Object.keys(others).map((sku) => atJumbo(sku, `Other ${sku}`));
     const api = createTestApp({ connectors: [connector], listings: [jumbo, dirk, ...otherListings] });
     await api.refreshCatalogue();
-    await api.post('/api/catalogue/refresh/jumbo');
+    await api.refresh('jumbo');
     const listingId = (await search(api, 'rendang')).find((l) => l.storeListingId === '1PAK')!.id;
     await api.post('/api/list/items', { listingId });
     const offeredAt = async () => (await api.get('/api/list')).body.items[0].comparison?.best.store.code;
@@ -55,7 +55,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
 
     api.clock.advanceDays(7);
     selling = others;
-    const res = await api.post('/api/catalogue/refresh/jumbo');
+    const res = await api.refresh('jumbo');
 
     expect(res.body).toMatchObject({ listings: 8 });
     expect(await offeredAt()).toBe('dirk');
@@ -71,7 +71,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
     const api = createTestApp({ connectors: [connector], listings: known });
     await api.refreshCatalogue();
 
-    const res = await api.post('/api/catalogue/refresh/jumbo');
+    const res = await api.refresh('jumbo');
 
     expect(res).toEqual({ status: 502, body: { error: 'Jumbo: HTTP 403', kind: 'blocked' } });
     expect(sent).toHaveLength(2);
@@ -86,7 +86,7 @@ describe("A Catalogue refresh of Jumbo's", () => {
     await api.refreshCatalogue();
     api.clock.set('2026-12-11T02:00:00Z');
 
-    await api.post('/api/catalogue/refresh/jumbo');
+    await api.refresh('jumbo');
 
     const id = (await search(api, 'rendang'))[0]!.id;
     expect((await api.get(`/api/listings/${id}/price-history`)).body.points).toEqual([

@@ -1,6 +1,70 @@
 /*
  * Shared styles for every page. Mobile first (README, "Frontend: mobile first"): the rules outside a
- * media query are the phone layout; `@media (min-width: 40rem)` at the end adds the wider layout.
+ * media query are the phone layout; `/* The Getting started card on the List (#139). Phone: Store badge and its text, or a tick and its text. */
+.getting-started {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.getting-started[hidden] {
+  display: none;
+}
+
+.getting-started .section-title {
+  margin: 0;
+}
+
+.getting-started .result {
+  background: transparent;
+  border: 0;
+  padding: 0.25rem 0;
+}
+
+.result.gs-store {
+  grid-template-columns: 4.5rem 1fr;
+}
+
+.result.gs-check {
+  grid-template-columns: 1.5rem 1fr;
+  align-items: start;
+}
+
+.gs-tick {
+  color: var(--muted);
+  font-weight: 700;
+  text-align: center;
+}
+
+.gs-tick.done {
+  color: var(--accent);
+}
+
+.gs-check .primary-button {
+  margin: 0.4rem 0 0;
+  min-height: var(--tap);
+}
+
+.gs-link {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.6rem;
+  font-size: 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.getting-started .link {
+  justify-self: start;
+  min-height: var(--tap);
+}
+
+@media (min-width: 40rem)` at the end adds the wider layout.
  * Tap targets are at least 24 px (WCAG 2.2 AA), 44 px (--tap) for the controls used most.
  */
 :root {
@@ -120,11 +184,11 @@ body {
   background: var(--accent);
 }
 
-.topbar nav a[href="/list.html"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'/%3E%3C/svg%3E"); }
-.topbar nav a[href="/trip.html"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2'/%3E%3Ccircle cx='9' cy='20' r='1.2'/%3E%3Ccircle cx='17' cy='20' r='1.2'/%3E%3C/svg%3E"); }
-.topbar nav a[href="/"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); }
-.topbar nav a[href="/offers.html"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'/%3E%3Ccircle cx='7.5' cy='7.5' r='1.5'/%3E%3C/svg%3E"); }
-.topbar nav a[href="/more.html"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='none' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='5' cy='12' r='1.8'/%3E%3Ccircle cx='12' cy='12' r='1.8'/%3E%3Ccircle cx='19' cy='12' r='1.8'/%3E%3C/svg%3E"); }
+.topbar nav a[href="/list.html"] { --icon: url("/icons/list.svg"); }
+.topbar nav a[href="/trip.html"] { --icon: url("/icons/trip.svg"); }
+.topbar nav a[href="/"] { --icon: url("/icons/search.svg"); }
+.topbar nav a[href="/offers.html"] { --icon: url("/icons/offers.svg"); }
+.topbar nav a[href="/more.html"] { --icon: url("/icons/more.svg"); }
 
 /* The More page: one row per page under More. */
 .result.more-link {
@@ -132,6 +196,12 @@ body {
   min-height: 3.5rem;
   color: inherit;
   text-decoration: none;
+}
+button.result.more-link {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 main {
@@ -313,8 +383,8 @@ a.name {
 .picked.on-trip {
   display: block;
   background: var(--accent);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2'/%3E%3Ccircle cx='9' cy='20' r='1.2'/%3E%3Ccircle cx='17' cy='20' r='1.2'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2'/%3E%3Ccircle cx='9' cy='20' r='1.2'/%3E%3Ccircle cx='17' cy='20' r='1.2'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("/icons/trip.svg") center / contain no-repeat;
+  mask: url("/icons/trip.svg") center / contain no-repeat;
 }
 
 .item > .picked { grid-area: 1 / 1; }
@@ -628,6 +698,18 @@ a.name {
   border-radius: 0.5rem;
 }
 
+/* A text field outside a .setting (links to copy, the password form): the width of the phone, 16px+ so iOS does not zoom. */
+.wide-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.3rem;
+  padding: 0.7rem 0.8rem;
+  font-size: 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
 /* The on-Offer banner on every page, and the rows of the Offers tab. */
 .offer-banner {
   display: block;
@@ -759,6 +841,30 @@ a.name {
  * Wider screens (tablet, desktop): the navigation goes back into the top bar with every page, and
  * rows put everything on one line.
  */
+/* What another Member just changed (ADR-0016): "Anna ticked Melk", and its row, for a few seconds. */
+.catch-up-note {
+  background: var(--accent-soft, #e3f3ea);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.changed {
+  animation: changed 4s ease-out;
+}
+
+@keyframes changed {
+  from {
+    background: #fff3b0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .changed {
+    animation: none;
+    outline: 2px solid #c9a400;
+  }
+}
+
 @media (min-width: 40rem) {
   body {
     padding-bottom: env(safe-area-inset-bottom);
@@ -869,4 +975,12 @@ a.name {
   .list-suggestion {
     grid-template-columns: 1fr auto;
   }
+}
+
+/* A setting that is one tick box (the update check): a box a thumb can hit. */
+.setting-check input {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  justify-self: start;
 }

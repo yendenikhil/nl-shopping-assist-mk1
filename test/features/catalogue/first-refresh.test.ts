@@ -18,11 +18,13 @@ describe('The first refresh after an update', () => {
   it('refreshes each Store never refreshed, and does not repeat that when run again', async () => {
     const [ah, jumbo, vomar] = [range('ah'), range('jumbo'), range('vomar')];
     const api = createTestApp({ connectors: [ah, jumbo, vomar] });
-    await api.post('/api/catalogue/refresh/ah');
+    await api.refresh('ah');
     api.clock.advanceDays(1);
 
     const first = await refreshNeverRefreshed(api.deps);
     api.clock.advanceDays(1);
+    // The Block lifts when the health check succeeds.
+    await api.checkHealth();
     const again = await refreshNeverRefreshed(api.deps);
 
     expect(first).toEqual([
@@ -38,7 +40,7 @@ describe('The first refresh after an update', () => {
     expect([ah.knownRefs.length, vomar.knownRefs.length]).toEqual([1, 1]);
   });
 
-  it('names a Store that fails with its reason, goes on to the others, and tries it again when run again', async () => {
+  it('names a Store that fails with its reason, goes on to the others, and tries it again when run again, once its health check succeeds', async () => {
     const ah = range('ah');
     const vomar = range('vomar');
     const api = createTestApp({ connectors: [ah, vomar] });
@@ -47,6 +49,9 @@ describe('The first refresh after an update', () => {
     const first = await refreshNeverRefreshed(api.deps);
     ah.failWith = undefined;
     api.clock.advanceDays(1);
+    // The Block lifts when the health check succeeds.
+    await api.checkHealth();
+    await api.checkHealth();
     const again = await refreshNeverRefreshed(api.deps);
 
     expect(first).toEqual([
@@ -96,7 +101,7 @@ describe('The first refresh while the scheduler fills a Store', () => {
     const scheduler = createTestApp({ db: connection(), connectors: [schedulers] });
     const update = createTestApp({ db: connection(), connectors: [updates], sleep: async () => answer() });
 
-    const running = scheduler.post('/api/catalogue/refresh/vomar');
+    const running = scheduler.refresh('vomar');
     await isAsked;
     const refreshes = await refreshNeverRefreshed(update.deps);
     await running;

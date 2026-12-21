@@ -35,7 +35,7 @@ describe("A Catalogue refresh of Vomar's", () => {
     const { connector } = fakeVomar();
     const api = createTestApp({ connectors: [connector] });
 
-    const res = await api.post('/api/catalogue/refresh/vomar');
+    const res = await api.refresh('vomar');
 
     expect(res.body).toEqual({ store: 'vomar', listings: 2, created: 2, updated: 0 });
     const expected = {
@@ -60,7 +60,7 @@ describe("A Catalogue refresh of Vomar's", () => {
     await api.post('/api/matches/link', { listingId: dirk.id, otherListingId: before.id });
     const linked = await atVomar(api, 'havermout');
 
-    await api.post('/api/catalogue/refresh/vomar');
+    await api.refresh('vomar');
 
     expect(await atVomar(api, 'havermout')).toMatchObject({ id: before.id, productId: linked.productId, priceCents: 239 });
     const { products } = (await api.get('/api/search?q=havermout')).body;
@@ -78,7 +78,7 @@ describe("A Catalogue refresh of Vomar's", () => {
       return Response.json({ articleNumber: 118213, description: 'Brinta Havermout', contents: '450', unit: 'gram', price: havermoutCosts });
     });
     const api = createTestApp({ connectors: [connector] });
-    await api.post('/api/catalogue/refresh/vomar');
+    await api.refresh('vomar');
     await api.post('/api/list/items', { listingId: (await atVomar(api, 'havermout')).id });
 
     havermoutCosts = 1.99;

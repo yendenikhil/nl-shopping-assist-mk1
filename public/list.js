@@ -6,12 +6,14 @@
 // An Item not on the Trip shows its best option (Store, Effective price, Offer, On Offer) and its
 // Suggestions, with Take it (puts that one Item on the Trip) and No thanks.
 import { CARD } from '/loyalty-card.js';
+import { keepCurrent, reloadKeepingMessage } from '/catch-up.js';
 
 const form = document.querySelector('#add-form');
 const input = document.querySelector('#add-input');
 const addStatus = document.querySelector('#add-status');
 const addResults = document.querySelector('#add-results');
 const listStatus = document.querySelector('#list-status');
+const noStore = document.querySelector('#no-store');
 const itemsEl = document.querySelector('#items');
 const itemCount = document.querySelector('#item-count');
 const pickAllLabel = document.querySelector('#pick-all-label');
@@ -67,7 +69,11 @@ async function api(method, path, body) {
   const res = await fetch(path, init);
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    // Another Member changed things first (the message names them): show why, and reload.
+    if (res.status === 409) reloadKeepingMessage(listStatus, loadList);
+    throw new Error(data?.error ?? `HTTP ${res.status}`);
+  }
   return data;
 }
 
@@ -128,10 +134,18 @@ function tapStatus() {
  * Appends what Jumbo's own search adds to the candidates shown. Dropped when the search text has
  * changed meanwhile; a Jumbo that fails leaves the local candidates as they are.
  */
-async function addFromJumbo(query, searchNo) {
+async function addFromJumbo(query, searchNo, retried = false) {
   let candidates;
   try {
-    ({ candidates } = await api('GET', `/api/list/autocomplete/jumbo?q=${encodeURIComponent(query)}`));
+    const res = await fetch(`/api/list/autocomplete/jumbo?q=${encodeURIComponent(query)}`);
+    const data = await res.json();
+    // Asked less than 2 s ago: the local candidates stand (the 429 carries them too), and one more try follows.
+    if (res.status === 429 && !retried) {
+      jumboPause = setTimeout(() => addFromJumbo(query, searchNo, true), data.retryAfterMs ?? 2000);
+      return;
+    }
+    if (!res.ok) return;
+    ({ candidates } = data);
   } catch {
     return;
   }
@@ -325,11 +339,12 @@ function clearSearch() {
 
 async function loadList() {
   try {
-    const [{ items }, trip] = await Promise.all([
+    const [{ items, noStoreToCompare }, trip] = await Promise.all([
       api('GET', '/api/list'),
       api('GET', '/api/trips/latest').catch(() => null),
     ]);
     tripOptions = optionsOnTrip(trip);
+    noStore.hidden = !noStoreToCompare;
     validateButton.hidden = items.length === 0;
     checkPricesButton.hidden = items.length === 0;
     pickAllLabel.hidden = items.length === 0;
@@ -350,6 +365,7 @@ async function loadList() {
 function renderItem(item) {
   const li = document.createElement('li');
   li.className = 'result item';
+  li.dataset.itemId = item.id;
 
   const product = itemListing(item);
   const picked = item.onTrip ? onTripMark(product) : pickedBox(item, product);
@@ -442,6 +458,7 @@ function tripNote({ option, quantity }) {
  * a Listing kept from Lidl, which is no longer a Store.
  */
 function priceNote(item, product) {
+  if (item.onlyAtUnusedStore) return note(`Only at ${item.onlyAtUnusedStore.name}, which ${item.onlyAtUnusedStore.withdrawn ? 'is withdrawn' : "you don't use"}`);
   if (product.store.code === 'lidl') return note('Lidl is no longer in the app');
   if (!product.priceCents) return note(`No price at ${product.store.name}`);
   return note(`${euro.format((product.priceCents * item.quantity) / 100)} at ${product.store.name}`);
@@ -754,6 +771,8 @@ async function start() {
 }
 
 start();
+// No push (ADR-0012): ask every 30 s, and reload on coming back into view.
+keepCurrent({ get: (path) => fetch(path).then((res) => res.json()), reload: loadList, everyMs: 30000 });
 
 // Clear all: an in-page confirm. When an open Trip has Items that would leave, it says how many.
 clearAllButton.addEventListener('click', async () => {

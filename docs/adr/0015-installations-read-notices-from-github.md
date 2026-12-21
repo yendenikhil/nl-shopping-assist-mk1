@@ -42,4 +42,4 @@ The app is being made ready for others to run (#84), with no server run by the m
 
 - Replaces ADR-0009's "Installations already running cannot be switched off from here": they can, wherever the check is on.
 - Every Installation depends on `notices.json` staying valid on `main`, so a careless change reaches all of them the next morning.
-- Not yet built: until it is, the app asks GitHub for nothing.
+- The check, the Owner switch and the version in Settings are built (#140); `broken` and `withdrawn` notices are shown (#141).

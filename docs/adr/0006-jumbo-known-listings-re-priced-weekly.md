@@ -6,7 +6,7 @@ The Jumbo mobile API that the first design planned on is gone: `mobileapi.jumbo.
 
 **Corrected on 2026-12-20 (ADR-0009)**: Jumbo wants a client name, but not its website's: it answered a search that gave this app's own name. The website's headers described here go away with #96.
 
-The endpoint answers an Apollo CSRF-prevention error unless the request carries the web client's Apollo headers. Sending them is a way of identifying as the site's own front end, which is not what plain polite fetching (ADR-0007) means. We accept that, for Jumbo only, because it is the one live route to Jumbo's prices and Offers. `robots.txt` does not disallow `/api/`.
+The endpoint answers an Apollo CSRF-prevention error unless the request carries Apollo client headers. We send them with our own name and version (ADR-0009), not the site's front end's. `robots.txt` does not disallow `/api/`.
 
 ## Exactly what is sent
 
@@ -15,12 +15,12 @@ Every request is `POST https://www.jumbo.com/api/graphql` with these headers and
 ```
 content-type: application/json
 accept: application/json
-apollographql-client-name: JUMBO_WEB-search
-apollographql-client-version: master
-user-agent: nl-shopping-assist/0.1 (personal household use)
+apollographql-client-name: shopping-assist-nl
+apollographql-client-version: <version>
+user-agent: shopping-assist-nl/<version> (+https://github.com/yendenikhil/shopping-assist-nl)
 ```
 
-The first four are what the endpoint needs. The User-Agent is ours and says so: we do not present a browser's. Cookies the site sets are not stored or sent back. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, 8 s timeout.
+The first four are what the endpoint needs (the Apollo pair names this app and its `package.json` version). The User-Agent is ours and says so: we do not present a browser's. Cookies the site sets are not stored or sent back. Requests go through `PoliteHttp`: one at a time, at least 1 s apart, 8 s timeout.
 
 ## How much is asked
 

@@ -18,7 +18,7 @@ describe('Daily Connector health check', () => {
       connectors: [brokenConnector('ah', 'AH: HTTP 410'), new FakeConnector('dirk')],
     });
 
-    const res = await api.post('/api/connectors/health-check');
+    const res = await api.checkHealth();
 
     expect(res).toEqual({
       status: 200,
@@ -29,7 +29,8 @@ describe('Daily Connector health check', () => {
         ],
       },
     });
-    expect((await api.get('/api/connectors')).body).toEqual({
+    expect((await api.get('/api/connectors')).body).toMatchObject({
+      stopped: [],
       broken: [{ store: AH, since: '2026-12-09T06:00:00.000Z', error: 'AH: HTTP 410' }],
     });
   });
@@ -37,13 +38,13 @@ describe('Daily Connector health check', () => {
   it('clears "Connector broken" at the next successful check', async () => {
     const ah = brokenConnector('ah', 'AH: HTTP 503');
     const api = createTestApp({ connectors: [ah] });
-    await api.post('/api/connectors/health-check');
+    await api.checkHealth();
 
     ah.failWith = undefined;
     api.clock.advanceDays(1);
-    await api.post('/api/connectors/health-check');
+    await api.checkHealth();
 
-    expect((await api.get('/api/connectors')).body).toEqual({ broken: [] });
+    expect((await api.get('/api/connectors')).body).toMatchObject({ broken: [], stopped: [] });
   });
 
   it('still checks the other Connectors when a check throws, and marks that Store broken', async () => {
@@ -53,7 +54,7 @@ describe('Daily Connector health check', () => {
     };
     const api = createTestApp({ connectors: [ah, new FakeConnector('dirk')] });
 
-    const res = await api.post('/api/connectors/health-check');
+    const res = await api.checkHealth();
 
     expect(res.body.connectors).toEqual([
       { store: 'ah', ok: false, error: 'Unexpected token < in JSON' },
@@ -68,7 +69,7 @@ describe('Daily Connector health check', () => {
       connectors: [brokenConnector('ah', 'down'), brokenConnector('dirk', 'down')],
     });
 
-    await api.post('/api/connectors/health-check');
+    await api.checkHealth();
 
     expect((await api.get('/api/connectors')).body.broken.map((b: { since: string }) => b.since)).toEqual([
       '2026-12-09T06:00:00.000Z',

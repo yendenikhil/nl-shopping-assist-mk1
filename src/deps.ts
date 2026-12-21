@@ -12,6 +12,8 @@ export interface AppDeps {
   priceSources: PriceSources;
   /** How long the Price checks of Validation and the Trip wait for each Store (default: PRICE_CHECK_TIMEOUT_MS). */
   priceCheckTimeoutMs?: number;
+  /** The setup code of this start, while no Owner exists (written to the log by src/server.ts). */
+  setupCode?: string;
   /** How the health check waits between Connectors (default: a real timer). */
   sleep?: (ms: number) => Promise<void>;
 }

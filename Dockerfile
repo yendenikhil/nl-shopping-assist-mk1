@@ -1,6 +1,6 @@
-# NL Shopping Assist in Docker (#49). Node runs the TypeScript directly: nothing to compile.
-#   docker build --target check .   # typecheck + tests (deploy/docker-install.sh runs this first)
-#   docker compose up -d --build     # the app and the daily jobs, see compose.yaml
+# Shopping Assist NL in Docker. Node runs the TypeScript directly: nothing to compile.
+#   docker build --target check .   # typecheck + tests (run this to test the image)
+#   docker run --rm -p 3000:3000 <image>  # compose.yaml runs the published image: it has no build:
 FROM node:24-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -11,7 +11,7 @@ COPY . .
 RUN npm run check
 
 FROM node:24-slim
-LABEL app=nl-shopping-assist
+LABEL app=shopping-assist-nl
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
@@ -27,5 +27,5 @@ RUN mkdir -p data && chown node:node data
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD node -e "fetch('http://127.0.0.1:' + process.env.PORT + '/api/list').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:' + process.env.PORT + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 CMD ["node", "src/server.ts"]

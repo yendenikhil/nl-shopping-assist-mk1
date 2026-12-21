@@ -1,6 +1,6 @@
 /**
  * The Vomar Connector: Listings from the JSON API behind www.vomar.nl. Endpoints are in the
- * README ("Vomar Connector").
+ * how-it-works ("Vomar Connector").
  *
  * - The whole range (`fetchRange`): the department list, then the products of each main group.
  * - Particular Listings: `/api/products/<article number>`, one request each, the data the product
@@ -9,10 +9,11 @@
  * - Every request goes through PoliteHttp (one at a time, at least 1 s apart). No key or cookie
  *   is needed, and the User-Agent names this app.
  */
-import type { Connector, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import { healthFailure, type Connector, type HealthStatus, type ListingRef, type SourceListing, type SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { parseVomarDepartments, parseVomarProduct, parseVomarProducts } from './vomar-parser.ts';
+import { USER_AGENT } from '../user-agent.ts';
 
 const API = 'https://www.vomar.nl/api';
 /** A product that has been in the range for years (Brinta Havermout), for the health check. */
@@ -20,7 +21,7 @@ const HEALTH_CHECK_ARTICLE = '118213';
 
 const HEADERS = {
   accept: 'application/json',
-  'user-agent': 'nl-shopping-assist/0.1 (personal household use)',
+  'user-agent': USER_AGENT,
 };
 
 export interface VomarConnectorOptions {
@@ -68,7 +69,7 @@ export class VomarConnector implements Connector {
       const listing = await this.fetchProduct(HEALTH_CHECK_ARTICLE);
       return listing ? { ok: true } : { ok: false, error: 'Vomar gave no price for a known product' };
     } catch (error) {
-      return { ok: false, error: (error as Error).message };
+      return healthFailure(error);
     }
   }
 

@@ -2,6 +2,7 @@
 // (tick Items off, then close the Trip), or a closed Trip's record.
 // Shows /trip.html?id=N, or the latest Trip without an id.
 import { CARD } from '/loyalty-card.js';
+import { keepCurrent, reloadKeepingMessage } from '/catch-up.js';
 
 const title = document.querySelector('#trip-title');
 const status = document.querySelector('#trip-status');
@@ -34,7 +35,11 @@ async function api(method, path, body) {
   const res = await fetch(path, init);
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    // Another Member got there first ("Anna closed this Trip at 14:40"): the page shows why, and reloads.
+    if (res.status === 409) reloadKeepingMessage(status, load);
+    throw new Error(data?.error ?? `HTTP ${res.status}`);
+  }
   return data;
 }
 
@@ -169,17 +174,23 @@ function render(next) {
 function tripState() {
   const created = new Date(trip.createdAt).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   if (trip.status === 'draft') return textEl('span', 'trip-state draft', `Draft · validated ${created} · not confirmed yet`);
-  if (trip.status === 'closed') return textEl('span', 'trip-state closed', 'Closed');
+  if (trip.status === 'closed') return textEl('span', 'trip-state closed', trip.closedBy ? `Closed by ${trip.closedBy}, ${clock(trip.closedAt)}` : 'Closed');
   const items = trip.storeLists.flatMap((list) => list.items);
   const ticked = items.filter((item) => item.ticked).length;
-  return textEl('span', 'trip-state shopping', `Shopping · ${ticked} of ${items.length} ticked · ${trip.storeLists.length} Store${trip.storeLists.length === 1 ? '' : 's'}`);
+  const confirmed = trip.confirmedBy ? ` · Confirmed by ${trip.confirmedBy}, ${clock(trip.confirmedAt)}` : '';
+  return textEl('span', 'trip-state shopping', `Shopping · ${ticked} of ${items.length} ticked · ${trip.storeLists.length} Store${trip.storeLists.length === 1 ? '' : 's'}${confirmed}`);
+}
+
+/** The time of day, "14:02". */
+function clock(iso) {
+  return new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Takes an unticked Item off the Trip only; it stays on the List, unpicked (#42, #53). */
 function removeButton(item) {
   return linkButton('Remove', `Take ${item.name} off the Trip (it stays on the List)`, (event) => {
     event.preventDefault(); // inside a Store list row's label: do not tick
-    if (!confirm(`Take ${item.name} off the Trip? It stays on the List, unpicked.`)) return;
+    // No question: the Activity can undo it (ADR-0016).
     change('DELETE', `/api/trips/${trip.id}/items/${item.itemId}`);
   });
 }
@@ -194,6 +205,13 @@ function renderNotMatched(item) {
   name.append(textEl('span', 'size', notMatchedText(item)));
   link.append(name, textEl('span', 'price', 'Substitute ›'));
   li.append(link);
+  if (item.reason === 'unused_store') {
+    const settings = document.createElement('a');
+    settings.className = 'note';
+    settings.href = '/settings.html';
+    settings.textContent = 'Choose Stores in Settings';
+    li.append(settings);
+  }
   if (item.reason === 'store_cap') {
     const raise = document.createElement('a');
     raise.className = 'note';
@@ -208,6 +226,8 @@ function renderNotMatched(item) {
 function notMatchedText(item) {
   const stores = item.soldAt.map((store) => store.name).join(', ');
   switch (item.reason) {
+    case 'unused_store':
+      return `Only at ${stores}, which you don't use`;
     case 'excluded_store':
       return `Only sold at ${stores}, which you excluded for this Trip`;
     case 'rejected':
@@ -340,6 +360,7 @@ function renderStoreList(list) {
 function renderStoreListItem(item) {
   const row = document.createElement(trip.status === 'confirmed' ? 'label' : 'div');
   row.className = `result store-list-item${item.ticked ? ' ticked' : ''}`;
+  row.dataset.itemId = item.itemId;
   if (trip.status === 'confirmed') {
     row.classList.add('tickable');
     const box = document.createElement('input');
@@ -359,6 +380,8 @@ function renderStoreListItem(item) {
   }
   const name = optionName(item.quantity, item.option);
   if (trip.status === 'confirmed' && !item.ticked) name.append(removeButton(item));
+  // Who ticked it, and when: "Nik · 14:02".
+  if (item.ticked && item.tickedBy) name.append(textEl('span', 'size', `${item.tickedBy} · ${clock(item.tickedAt)}`));
   row.append(name, optionPrice(item.option));
   return row;
 }
@@ -428,3 +451,10 @@ function textEl(tag, className, text) {
 }
 
 load();
+// No push (ADR-0012): ask every 5 s while a Trip is being shopped, and reload on coming back into view.
+keepCurrent({
+  get: (path) => fetch(path).then((res) => res.json()),
+  reload: load,
+  everyMs: 5000,
+  active: () => trip?.status === 'confirmed',
+});

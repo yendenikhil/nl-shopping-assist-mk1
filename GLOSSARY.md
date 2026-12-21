@@ -1,4 +1,4 @@
-# NL Shopping Assist
+# Shopping Assist NL
 
 A household grocery assistant for the Netherlands: it keeps a running shopping list, compares prices across supermarket chains, and splits the list into one list per store for each shopping run.
 
@@ -20,9 +20,25 @@ _Avoid_: User, account
 A **Member** who runs the **Installation**: decides which **Stores** are **Allowed**, and which **Households** and **Members** it has.
 _Avoid_: Admin, operator
 
+**Setup code**:
+The one-time code an **Installation** writes to its container log at every start until it has an **Owner**. The setup page asks for it before making the first Owner and their **Household**, so whoever finds a fresh install first cannot take it.
+_Avoid_: Setup password, install key
+
 **Invitation**:
 A link that lets one person become a **Member** of a given **Household**: one that already exists, or a new one an **Owner** has made. It is made by an Owner or by a Member of that Household.
 _Avoid_: Invite code, sign-up link
+
+**Reset link**:
+A link that lets one **Member** choose a new password, made by an **Owner** or, for an Owner, by a command in the container. It works once, for 24 hours, and using it ends the Member's other sign-ins.
+_Avoid_: Recovery code, forgot-password e-mail
+
+**Getting started card**:
+The card at the top of the **List** after setup or joining: how each Store a **Household** uses is filling, a short checklist, and for a **Member** who joined a first line. Hiding it is per Member; it is also under More.
+_Avoid_: Onboarding, wizard
+
+**Fill state**:
+How one **Store**'s Listings are coming in on the **Getting started card**: _filling_ (the first **Catalogue refresh** is running; the card says about how many minutes are left), _ready_ (its Listings are in), _no answer_ (the Store could not be reached; the app tries again later) or _refused_ (a **Block**). Jumbo is _learning_ instead: it is never read in full.
+_Avoid_: Progress, sync status
 
 **Activity**:
 The **Household**'s record of every change its **Members** made to its data: who, what and when. The **Installation**'s own record, of what **Owners** did, is its **Installation activity**.
@@ -64,6 +80,14 @@ _Avoid_: Enabled, active, on
 Said of a **Store** whose **Connector** the app no longer ships because the Store objected. No **Installation** may ask it; its data is kept in case it agrees and comes back.
 _Avoid_: Removed, dropped, deprecated
 
+**Stopped**:
+Said of a **Store** the **Installation** no longer asks, whatever the **Household** chose: a **Block** that lasts, the **Owner** no longer **Allowing** it, a **Withdrawn** Store, or one no **Household** uses. Settings and the **Getting started card** say why.
+_Avoid_: Disabled, paused, off
+
+**Notice**:
+An entry in `notices.json`, the file at the root of `main` that every **Installation** reads once a day. It can say a **Connector** is broken for everyone, with the issue and the version that fixes it, or **Withdraw** a **Store**. Settings shows the Notices about the **Stores** an Installation has.
+_Avoid_: Announcement, alert, banner
+
 **Chosen**:
 Said of an **Allowed** **Store** a **Household** compares and shops at. To that Household, a Store it has not chosen is not there.
 _Avoid_: Selected, enabled, my store
@@ -87,6 +111,10 @@ _Avoid_: Placeholder, hidden Listing
 **Match**:
 The link asserting that Listings at different Stores are the same Product. One made automatically is shared by the **Installation**; one a **Household** confirms, rejects or makes is its own, and overrides the automatic one for it alone.
 _Avoid_: Mapping, equivalence
+
+**Household pair**:
+A **Household**'s own stored decision about two Listings, each named by its **Store** and the Store's own id: "same" or "not same". Its **Match** decisions are read from its pairs, so another Household never sees them.
+_Avoid_: Override, link row
 
 **Pack size**:
 The amount of a Product in one purchasable unit, e.g. 250 g or 6 × 1.5 L.

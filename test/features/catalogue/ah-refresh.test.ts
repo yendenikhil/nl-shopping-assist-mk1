@@ -59,7 +59,7 @@ describe("A Catalogue refresh of AH's", () => {
     const before = await atAh(api, 'popcorn');
     const nurofenBefore = await atAh(api, 'nurofen');
 
-    const res = await api.post('/api/catalogue/refresh/ah');
+    const res = await api.refresh('ah');
 
     expect(res.body).toEqual({ store: 'ah', listings: 4, created: 2, updated: 2 });
     expect(await atAh(api, 'popcorn')).toMatchObject({ id: before.id, productId: before.productId, priceCents: 279 });
@@ -79,7 +79,7 @@ describe("A Catalogue refresh of AH's", () => {
       await api.post('/api/list/items', { listingId: (await atAh(api, listing.name)).id });
     }
 
-    await api.post('/api/catalogue/refresh/ah');
+    await api.refresh('ah');
 
     const expected = {
       [popcorn.name]: 'ah',
@@ -99,7 +99,7 @@ describe("A Catalogue refresh of AH's", () => {
   it('changes nothing when AH blocks a request partway', async () => {
     const api = await holdingAhListings((path) => (path.includes('taxonomyId=1057&') ? new Response('', { status: 403 }) : recordedAh(path)));
 
-    const res = await api.post('/api/catalogue/refresh/ah');
+    const res = await api.refresh('ah');
 
     expect(res).toEqual({ status: 502, body: { error: 'AH /mobile-services/product/search/v2: HTTP 403', kind: 'blocked' } });
     expect(await atAh(api, 'popcorn')).toMatchObject({ priceCents: 50 });
@@ -112,11 +112,11 @@ describe("A Catalogue refresh of AH's", () => {
       if (!shrunk || !path.includes('taxonomyId=')) return recordedAh(path);
       return categoryAnswer([{ webshopId: 54074, title: 'AH Komkommer', priceBeforeBonus: 0.89 }]);
     });
-    await api.post('/api/catalogue/refresh/ah');
+    await api.refresh('ah');
 
     shrunk = true;
     api.clock.set('2026-12-25T02:00:00Z');
-    const res = await api.post('/api/catalogue/refresh/ah');
+    const res = await api.refresh('ah');
 
     // Komkommer from the categories, and the one AH still returns by id.
     expect(res.body).toEqual({ error: 'Only 2 Listings, under 80% of the 4 of the last refresh', kind: 'other' });
@@ -139,7 +139,7 @@ describe('A Listing AH still sells but gives no price for', () => {
     const api = createTestApp({ connectors: [connector], listings: unpriced });
     await api.refreshCatalogue();
     api.clock.set('2026-12-19T02:00:00Z');
-    expect((await api.post('/api/catalogue/refresh/ah')).status).toBe(200);
+    expect((await api.refresh('ah')).status).toBe(200);
     return api;
   }
 

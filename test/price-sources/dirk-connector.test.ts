@@ -7,6 +7,7 @@ import { PoliteHttp } from '../../src/price-sources/polite-http.ts';
 import { StoreBlockedError, StoreNetworkError } from '../../src/price-sources/price-source.ts';
 import { dirkRefs, fakeDirk, fakeDirkRange, recordedDirkRange } from '../support/fake-dirk.ts';
 import { readRecording } from '../support/recordings.ts';
+import { USER_AGENT } from '../../src/price-sources/user-agent.ts';
 
 describe('Dirk Connector', () => {
   it("asks the web gateway for the products, priced with the website's store id 66", async () => {
@@ -104,7 +105,14 @@ describe("Dirk Connector, Dirk's whole range", () => {
 
     expect(sent.map((r) => r.productIds?.length)).toEqual([undefined, 50, 50, 6]);
     for (let i = 1; i < sent.length; i++) expect(sent[i]!.at - sent[i - 1]!.at).toBeGreaterThanOrEqual(1000);
-    for (const request of sent) expect(request.headers['user-agent']).toBe('nl-shopping-assist/0.1 (personal household use)');
+    expect(sent[0]!.headers).toEqual({ accept: 'application/xml', 'user-agent': USER_AGENT });
+    for (const request of sent.slice(1)) {
+      expect(request.headers).toEqual({
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'user-agent': USER_AGENT,
+      });
+    }
   });
 
   const blockPage = () => new Response(readRecording('ah-blocked-403.html'), { status: 200 });

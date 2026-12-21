@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { StoreBlockedError, StoreNetworkError } from '../../../src/price-sources/price-source.ts';
 import { aListing, anOffer, FakeConnector } from '../../support/fake-price-source.ts';
 import { createTestApp } from '../../support/test-app.ts';
 
@@ -33,7 +34,7 @@ describe('Daily Offer fetch', () => {
     await api.refreshCatalogue();
     await addToList(api, 'roomboter');
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect(ah.requestedRefs[0]).toEqual(
       expect.arrayContaining([{ store: 'ah', storeListingId: 'wi1' }, { store: 'ah', storeListingId: 'wi500' }]),
@@ -46,7 +47,7 @@ describe('Daily Offer fetch', () => {
     const blueBandId = await addToList(api, 'blue band');
     const witlofId = await addToList(api, 'witlof');
 
-    const fetched = await api.post('/api/offers/fetch');
+    const fetched = await api.fetchOffers();
 
     expect(fetched.status).toBe(200);
     expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: true, listings: 2, offers: 2 }]);
@@ -76,7 +77,7 @@ describe('Daily Offer fetch', () => {
     const items = (await api.get('/api/list')).body.items as Array<{ id: number; product: { listingId: number } }>;
     await api.delete(`/api/list/items/${items.find((i) => i.product?.listingId === oreoId)!.id}`);
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect(ah.requestedRefs).toEqual([
       [
@@ -91,7 +92,7 @@ describe('Daily Offer fetch', () => {
     const api = await aShopper(ah);
     await addToList(api, 'botergoud');
 
-    const fetched = await api.post('/api/offers/fetch');
+    const fetched = await api.fetchOffers();
 
     expect(ah.requestedRefs).toEqual([]);
     expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: true, listings: 0, offers: 0 }]);
@@ -102,14 +103,14 @@ describe('Daily Offer fetch', () => {
     const api = await aShopper(ah);
     const id = await addToList(api, 'blue band');
 
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect((await api.get(`/api/listings/${id}/price-history`)).body.points).toEqual([{ date: '2026-12-09', priceCents: 209 }]);
     expect((await api.get('/api/search?q=blue band')).body.results[0]).toMatchObject({ priceCents: 209 });
 
     api.clock.advanceDays(1);
     ah.listings = [{ ...blueBand, priceCents: 219 }];
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     expect((await api.get(`/api/listings/${id}/price-history`)).body.points).toEqual([
       { date: '2026-12-09', priceCents: 209 },
       { date: '2026-12-10', priceCents: 219 },
@@ -121,12 +122,12 @@ describe('Daily Offer fetch', () => {
     const api = await aShopper(ah);
     await addToList(api, 'blue band');
 
-    await api.post('/api/offers/fetch');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
+    await api.fetchOffers();
     expect((await api.get('/api/offers')).body.offers).toHaveLength(1);
 
     ah.offers = [];
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
     expect((await api.get('/api/offers')).body.offers).toEqual([]);
   });
 
@@ -140,7 +141,7 @@ describe('Daily Offer fetch', () => {
     const api = await aShopper(ah);
     await addToList(api, 'blue band');
     await addToList(api, 'witlof');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     expect((await api.get('/api/offers')).body.offers.map((o: { name: string }) => o.name)).toEqual([
       'Blue Band Voor koken, bakken en braden',
@@ -153,13 +154,60 @@ describe('Daily Offer fetch', () => {
     const ah = new FakeConnector('ah', [blueBand], [oneplusone]);
     const api = await aShopper(ah);
     await addToList(api, 'blue band');
-    await api.post('/api/offers/fetch');
+    await api.fetchOffers();
 
     ah.failWith = new Error('AH: HTTP 503');
-    const fetched = await api.post('/api/offers/fetch');
+    const fetched = await api.fetchOffers();
 
     expect(fetched.status).toBe(200);
-    expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: false, error: 'AH: HTTP 503' }]);
+    expect(fetched.body.connectors).toEqual([{ store: 'ah', ok: false, error: 'AH: HTTP 503', kind: 'other' }]);
     expect((await api.get('/api/offers')).body.offers).toHaveLength(1);
+  });
+});
+
+describe('A failed Offer fetch', () => {
+  async function twoStores(ah: FakeConnector, dirk: FakeConnector) {
+    const api = createTestApp({ now: '2026-12-09T07:30:00Z', listings: [blueBand, botergoud], connectors: [ah, dirk] });
+    await api.refreshCatalogue();
+    await addToList(api, 'blue band');
+    await addToList(api, 'botergoud');
+    return api;
+  }
+
+  it('retries only the Store that failed, after a network failure', async () => {
+    const ah = new FakeConnector('ah', [blueBand]);
+    const dirk = new FakeConnector('dirk', [botergoud]);
+    const api = await twoStores(ah, dirk);
+    ah.failWith = new StoreNetworkError('AH: timed out');
+    const dirkAsked = dirk.requestedRefs.length;
+    await api.fetchOffers();
+    expect(dirk.requestedRefs).toHaveLength(dirkAsked + 1);
+
+    ah.failWith = undefined;
+    const retried = await api.fetchOffers({ retry: true });
+
+    expect(retried.body.connectors).toEqual([{ store: 'ah', ok: true, listings: 1, offers: 0 }]);
+    expect(dirk.requestedRefs).toHaveLength(dirkAsked + 1);
+  });
+
+  it('is not retried after anything but a network failure', async () => {
+    const ah = new FakeConnector('ah', [blueBand]);
+    const dirk = new FakeConnector('dirk', [botergoud]);
+    const api = await twoStores(ah, dirk);
+    ah.failWith = new Error('AH: unexpected answer');
+    await api.fetchOffers();
+    ah.failWith = undefined;
+    const asked = ah.requestedRefs.length;
+
+    expect((await api.fetchOffers({ retry: true })).body.connectors).toEqual([]);
+    expect(ah.requestedRefs).toHaveLength(asked);
+  });
+
+  it('tells the command whether a retry is worth it: only a network failure is', async () => {
+    const ah = new FakeConnector('ah', [blueBand]);
+    const dirk = new FakeConnector('dirk', [botergoud]);
+    const api = await twoStores(ah, dirk);
+    dirk.failWith = new StoreBlockedError('Dirk: HTTP 403');
+    expect((await api.fetchOffers()).body.connectors[1]).toEqual({ store: 'dirk', ok: false, error: 'Dirk: HTTP 403', kind: 'blocked' });
   });
 });

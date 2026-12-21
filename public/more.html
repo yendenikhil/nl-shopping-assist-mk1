@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1f7a4d" />
-    <title>More · NL Shopping Assist</title>
+    <title>More · Shopping Assist NL</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header class="topbar">
-      <h1>NL Shopping Assist</h1>
+      <h1>Shopping Assist NL</h1>
       <nav>
         <a href="/list.html">List</a>
         <a href="/trip.html">Trip</a>
@@ -18,6 +18,7 @@
         <a class="nav-secondary" href="/review.html">Review</a>
         <a class="nav-secondary" href="/linked.html">Linked</a>
         <a class="nav-secondary" href="/settings.html">Settings</a>
+        <a class="nav-secondary" href="/activity.html">Activity</a>
         <a class="nav-more" href="/more.html" aria-current="page">More</a>
       </nav>
     </header>
@@ -28,9 +29,23 @@
         <li><a class="result more-link" href="/review.html"><span class="name">Review<span class="note">Same product? Matches to check</span></span></a></li>
         <li><a class="result more-link" href="/linked.html"><span class="name">Linked<span class="note">Products linked across Stores</span></span></a></li>
         <li><a class="result more-link" href="/settings.html"><span class="name">Settings<span class="note">Store assignment, Home branches, Offer alerts</span></span></a></li>
+        <li><button type="button" class="result more-link" id="getting-started-toggle"><span class="name">Getting started card<span class="note" id="getting-started-note">On the List</span></span></button></li>
+        <li><a class="result more-link" href="/activity.html"><span class="name">Activity<span class="note">Who changed what, and undo</span></span></a></li>
+        <li id="installation-activity-link" hidden><a class="result more-link" href="/installation-activity.html"><span class="name">Installation activity<span class="note">What Owners did, for Owners only</span></span></a></li>
+        <li><a class="result more-link" id="source-link" href="https://github.com/yendenikhil/nl-shopping-assist-mk1"><span class="name">Source code and licence<span class="note">AGPL-3.0-or-later</span></span></a></li>
+        <li><button type="button" class="result more-link" id="sign-out"><span class="name">Sign out<span class="note">This phone or computer only</span></span></button></li>
+        <li><button type="button" class="result more-link" id="sign-out-everywhere"><span class="name">Sign out everywhere<span class="note">Every phone and computer you are signed in on</span></span></button></li>
       </ul>
+      <h2 class="section-title">Change password</h2>
+      <form id="password-form" class="settings-form">
+        <label>Current password <input class="wide-input" type="password" id="current-password" autocomplete="current-password" required /></label>
+        <label>New password (15 to 256 characters) <input class="wide-input" type="password" id="new-password" autocomplete="new-password" minlength="15" maxlength="256" required /></label>
+        <button type="submit">Change password</button>
+        <p id="password-status" class="status" aria-live="polite">Your other sign-ins end when you change it.</p>
+      </form>
     </main>
 
     <script type="module" src="/banner.js"></script>
+    <script type="module" src="/more.js"></script>
   </body>
 </html>

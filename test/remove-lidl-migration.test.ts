@@ -8,7 +8,12 @@ import { createTestApp } from './support/test-app.ts';
 const DIR = new URL('../migrations/', import.meta.url);
 const REMOVAL = '202612191939_remove-lidl.sql';
 const migrationFiles = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort();
-const apply = (db: DatabaseSync, files: string[]) => files.forEach((file) => db.exec(readFileSync(new URL(file, DIR), 'utf8')));
+// With foreign keys off while they run, as the migration runner does, so a migration may rebuild a table others point to.
+function apply(db: DatabaseSync, files: string[]): void {
+  db.exec('PRAGMA foreign_keys = OFF');
+  files.forEach((file) => db.exec(readFileSync(new URL(file, DIR), 'utf8')));
+  db.exec('PRAGMA foreign_keys = ON');
+}
 
 const SEEN = '2026-12-08T06:00:00.000Z';
 
@@ -119,7 +124,8 @@ describe('removing Lidl from a database that used it', () => {
     expect(column('SELECT COUNT(*) FROM matches')).toEqual([0]);
     expect(column('SELECT COUNT(*) FROM pushed_offers')).toEqual([0]);
     expect(column('SELECT id FROM items ORDER BY id')).toEqual([1, 2, 3, 4, 6]);
-    expect(column('SELECT id FROM products ORDER BY id')).toEqual([1, 2, 3, 4, 7, 8]);
+    // 9: the Listing a later migration (#126) put on a Product of its own, as only a hand link held it to its Product.
+    expect(column('SELECT id FROM products ORDER BY id')).toEqual([1, 2, 3, 4, 7, 8, 9]);
   });
 
   it('has no Lidl in search, autocomplete, Offers, Review, Linked, warnings or Settings', async () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aListing, anOffer, FakeConnector } from '../../support/fake-price-source.ts';
 import { startFakeNtfy } from '../../support/fake-ntfy.ts';
 import { createTestApp } from '../../support/test-app.ts';
@@ -35,7 +35,7 @@ async function watch(api: Api, query: string): Promise<void> {
 }
 
 async function dailyFetch(api: Api) {
-  const res = await api.post('/api/offers/fetch');
+  const res = await api.fetchOffers();
   expect(res.status).toBe(200);
   return res.body;
 }
@@ -90,11 +90,24 @@ describe('ntfy push follows the List', () => {
   });
 });
 
-describe('ntfy push is off until the server and topic are set', () => {
+describe('ntfy server of the Installation', () => {
+  it('is https://ntfy.sh until an Owner chooses another, and the topic is one path segment', async () => {
+    const { api } = await aShopper();
+    await api.patch('/api/settings', { ntfyServerUrl: '', ntfyTopic: 'boodschappen' });
+    await watch(api, 'botergoud');
+    const sent = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
+
+    const fetched = await dailyFetch(api);
+
+    expect(fetched.push).toEqual({ status: 'sent', products: 1 });
+    expect(sent.mock.calls.map(([url, init]) => [url, init?.redirect])).toEqual([['https://ntfy.sh/boodschappen', 'manual']]);
+    sent.mockRestore();
+  });
+});
+
+describe('ntfy push is off until the Household sets a topic', () => {
   it.each([
-    ['neither is set', { ntfyServerUrl: '', ntfyTopic: '' }],
     ['there is no topic', { ntfyTopic: '' }],
-    ['there is no server', { ntfyServerUrl: '' }],
   ])('publishes nothing when %s', async (_, change) => {
     const { api } = await aShopper();
     await watch(api, 'botergoud');

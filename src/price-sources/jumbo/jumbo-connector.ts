@@ -1,7 +1,7 @@
 /**
  * The Jumbo Connector (ADR-0006, ADR-0007): Listings and Offers from the GraphQL API behind
- * www.jumbo.com. The Jumbo mobile API no longer exists, so this sends the website's own client
- * headers (ADR-0006 lists exactly which, and what we still refuse).
+ * www.jumbo.com. The Jumbo mobile API no longer exists. Like every Connector it names this app and
+ * borrows no identity: a User-Agent and the Apollo client name and version of this app (ADR-0009).
  *
  * - Search: `searchProducts(input)`, first page only.
  * - Listings and Offers for given refs: `product(sku)`, up to 20 aliased per request. One response
@@ -15,10 +15,11 @@
  *   challenge (403, 429, a non-JSON body, an answer without data) or any other failure ends the
  *   call at that request; there is no retry and no workaround.
  */
-import type { Connector, FolderOffer, HealthStatus, ListingRef, SourceListing, SourceOffer } from '../price-source.ts';
+import { healthFailure, type Connector, type FolderOffer, type HealthStatus, type ListingRef, type SourceListing, type SourceOffer } from '../price-source.ts';
 import { PoliteHttp } from '../polite-http.ts';
 import { statusError } from '../store-answers.ts';
 import { type JumboParsed, parseJumboFolder, parseJumboProducts } from './jumbo-parser.ts';
+import { USER_AGENT, VERSION } from '../user-agent.ts';
 
 const ENDPOINT = 'https://www.jumbo.com/api/graphql';
 const BATCH_SIZE = 20;
@@ -26,16 +27,15 @@ const BATCH_SIZE = 20;
 const HEALTH_CHECK_SEARCH = 'halfvolle melk';
 
 /**
- * The only client identification sent besides content negotiation: the two Apollo headers the
- * Jumbo website's own search client sends (without them the server answers with an Apollo
- * CSRF-prevention error), and a User-Agent that names this app. See ADR-0006.
+ * The only client identification sent besides content negotiation: the two Apollo headers that
+ * name this app (without them the server answers with an Apollo CSRF-prevention error), and a User-Agent that names this app. See ADR-0006.
  */
 export const JUMBO_HEADERS = {
   'content-type': 'application/json',
   accept: 'application/json',
-  'apollographql-client-name': 'JUMBO_WEB-search',
-  'apollographql-client-version': 'master',
-  'user-agent': 'nl-shopping-assist/0.1 (personal household use)',
+  'apollographql-client-name': 'shopping-assist-nl',
+  'apollographql-client-version': VERSION,
+  'user-agent': USER_AGENT,
 };
 
 const PRODUCT_FIELDS = `sku title packSizeDisplay link
@@ -108,7 +108,7 @@ export class JumboConnector implements Connector {
       const { listings } = await this.searchProducts(HEALTH_CHECK_SEARCH);
       return listings.length > 0 ? { ok: true } : { ok: false, error: 'Jumbo search returned no products' };
     } catch (error) {
-      return { ok: false, error: (error as Error).message };
+      return healthFailure(error);
     }
   }
 
