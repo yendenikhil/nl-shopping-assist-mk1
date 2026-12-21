@@ -1,3 +1,5 @@
+import { memberItem } from '/member-list.js';
+
 // Settings page: the Store assignment rules (move threshold, Store cap), which Validation uses,
 // the Home branch per Store, and where the push after the daily Offer fetch goes.
 const form = document.querySelector('#settings-form');
@@ -58,6 +60,8 @@ const allowedBox = document.querySelector('#allowed-stores');
 const usedBox = document.querySelector('#used-stores');
 const storesStatus = document.querySelector('#stores-status');
 
+// Only an Owner changes the allowed Stores and sees the Households; /api/members says which one this is.
+let youAreOwner = false;
 const noticesEl = document.querySelector('#store-notices');
 
 /** Stores the Owner stopped allowing that this Household chose: shown once, then marked told. */
@@ -73,8 +77,15 @@ function showNotices(notices = []) {
   if (notices.length > 0) api('POST', '/api/settings/stores/notices/told').catch(() => {});
 }
 
-function showStores({ stores, notices }) {
-  showNotices(notices);
+let storesLoaded;
+function showStores(data) {
+  storesLoaded = data;
+  showNotices(data.notices);
+  renderStores();
+}
+
+function renderStores() {
+  const { stores } = storesLoaded;
   const render = (box, key, enabled) => {
     box.replaceChildren(
       ...stores.map((store) => {
@@ -98,7 +109,7 @@ function showStores({ stores, notices }) {
       }),
     );
   };
-  render(allowedBox, 'allowed', () => true);
+  render(allowedBox, 'allowed', () => youAreOwner);
   render(usedBox, 'used', (store) => store.allowed);
 }
 
@@ -107,10 +118,11 @@ const ticked = (box) => [...box.querySelectorAll('input:checked')].map((input) =
 async function saveStores() {
   storesStatus.textContent = 'Saving…';
   try {
-    const allowed = ticked(allowedBox);
+    // Only an Owner changes the allowed Stores; a Member's own choice is checked against them.
+    const allowed = youAreOwner ? ticked(allowedBox) : storesLoaded.stores.filter((store) => store.allowed).map((store) => store.code);
     // A Store no longer allowed cannot be used.
     const used = ticked(usedBox).filter((code) => allowed.includes(code));
-    showStores(await api('PATCH', '/api/settings/stores', { allowed, used }));
+    showStores(await api('PATCH', '/api/settings/stores', youAreOwner ? { allowed, used } : { used }));
     storesStatus.textContent = 'Saved.';
   } catch (error) {
     storesStatus.textContent = `Could not save: ${error.message}`;
@@ -130,31 +142,69 @@ const membersStatus = document.querySelector('#members-status');
 const invitationBox = document.querySelector('#invitation');
 const invitationLink = document.querySelector('#invitation-link');
 
+function memberContext() {
+  return {
+    youAreOwner,
+    origin: location.origin,
+    api,
+    confirm: (text) => confirm(text),
+    say: (text) => {
+      membersStatus.textContent = text;
+      householdsStatus.textContent = text;
+    },
+    reload: loadMembers,
+  };
+}
+
 function showMembers({ members }) {
-  membersEl.replaceChildren(
-    ...members.map((member) => {
+  membersEl.replaceChildren(...members.map((member) => memberItem(document, member, memberContext())));
+}
+
+const householdsEl = document.querySelector('#households');
+const householdsStatus = document.querySelector('#households-status');
+
+function showHouseholds({ households }) {
+  householdsEl.replaceChildren(
+    ...households.map((household) => {
       const li = document.createElement('li');
-      li.append(`${member.name}${member.you ? ' (you)' : ''}${member.owner ? ' · Owner' : ''} `);
-      if (!member.you) {
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'primary-button secondary';
-        remove.textContent = 'Remove';
-        remove.addEventListener('click', async () => {
-          if (!confirm(`Remove ${member.name}? They are signed out at once. Your Household's data stays.`)) return;
-          try {
-            await api('DELETE', `/api/members/${member.id}`);
-            showMembers(await api('GET', '/api/members'));
-            membersStatus.textContent = `${member.name} was removed.`;
-          } catch (error) {
-            membersStatus.textContent = `Could not remove: ${error.message}`;
-          }
-        });
-        li.append(remove);
+      li.append(household.name);
+      if (household.you) {
+        li.append(' (yours, see Members above)');
+        return li;
       }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'primary-button secondary';
+      remove.textContent = 'Delete Household';
+      remove.addEventListener('click', async () => {
+        if (!confirm(`Delete the Household ${household.name}? Its List, Trips and Matches go, and its Members can no longer sign in. Old backups keep it until you remove them.`)) return;
+        try {
+          await api('DELETE', `/api/households/${household.id}`);
+          await loadMembers();
+          householdsStatus.textContent = `${household.name} was deleted.`;
+        } catch (error) {
+          householdsStatus.textContent = `Could not delete: ${error.message}`;
+        }
+      });
+      const people = document.createElement('ul');
+      people.append(...household.members.map((member) => memberItem(document, member, memberContext())));
+      li.append(' ', remove, people);
       return li;
     }),
   );
+}
+
+/** Loads the Members, and for an Owner the Households and the allowed Stores they may change. */
+async function loadMembers() {
+  const data = await api('GET', '/api/members');
+  youAreOwner = data.youAreOwner;
+  showMembers(data);
+  document.querySelector('#owner-section').hidden = !youAreOwner;
+  document.querySelector('#allowed-hint').textContent = youAreOwner
+    ? 'The Stores this Installation may ask for prices.'
+    : 'The Stores this Installation may ask for prices. Only an Owner changes them.';
+  if (storesLoaded) renderStores();
+  if (youAreOwner) showHouseholds(await api('GET', '/api/households'));
 }
 
 document.querySelector('#invite').addEventListener('click', async () => {
@@ -169,8 +219,19 @@ document.querySelector('#invite').addEventListener('click', async () => {
 });
 invitationLink.addEventListener('focus', () => invitationLink.select());
 
-api('GET', '/api/members')
-  .then(showMembers)
+document.querySelector('#invite-household').addEventListener('click', async () => {
+  try {
+    const { token } = await api('POST', '/api/households');
+    const link = document.querySelector('#household-invitation-link');
+    link.value = `${location.origin}/join.html#${token}`;
+    document.querySelector('#household-invitation').hidden = false;
+    link.select();
+  } catch (error) {
+    householdsStatus.textContent = `Could not make an Invitation: ${error.message}`;
+  }
+});
+
+loadMembers()
   .catch((error) => {
     membersStatus.textContent = `Could not load the Members: ${error.message}`;
   });

@@ -32,8 +32,20 @@
         <input id="invitation-link" type="text" readonly size="40" aria-label="Invitation link" />
       </div>
 
+      <section id="owner-section" hidden>
+        <h2 class="section-title">Households</h2>
+        <p class="size">You run this Installation. You see each Household's name and its Members' names, never its List, Trips or Matches.</p>
+        <ul id="households" class="size"></ul>
+        <p id="households-status" class="status" aria-live="polite"></p>
+        <button type="button" class="primary-button secondary" id="invite-household">Invite a new Household</button>
+        <div id="household-invitation" hidden>
+          <p class="size">Send this link to the person who will start the Household. It works once, for 7 days. Select it to copy it.</p>
+          <input id="household-invitation-link" type="text" readonly size="40" aria-label="New Household invitation link" />
+        </div>
+      </section>
+
       <h2 class="section-title">Allowed Stores</h2>
-      <p class="size">The Stores this Installation may ask for prices.</p>
+      <p class="size" id="allowed-hint">The Stores this Installation may ask for prices.</p>
       <form id="allowed-form" class="settings-form"><div id="allowed-stores"></div></form>
       <h2 class="section-title">Stores we use</h2>
       <p class="size">The allowed Stores your household compares and shops at. A Store nobody uses is not asked.</p>

@@ -5,7 +5,7 @@
  * request, and this is the one place that reads it.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Database } from '../../db/database.ts';
+import { type Database, transaction } from '../../db/database.ts';
 
 const requestHousehold = new AsyncLocalStorage<number>();
 
@@ -51,4 +51,46 @@ export function createHousehold(db: Database, name: string): number {
 
 export function renameHousehold(db: Database, id: number, name: string): void {
   db.prepare('UPDATE households SET name = ? WHERE id = ?').run(name, id);
+}
+
+export interface HouseholdMemberRow {
+  id: number;
+  name: string;
+  owner: boolean;
+}
+
+/** Every Household with its Members' names, for an Owner: never what is in the Household (ADR-0012). */
+export function householdsWithMembers(db: Database): Array<HouseholdRow & { members: HouseholdMemberRow[] }> {
+  return listHouseholds(db).map((household) => ({
+    ...household,
+    members: db
+      .prepare('SELECT id, name, is_owner FROM members WHERE household_id = ? ORDER BY id')
+      .all(household.id)
+      .map((row) => ({ id: Number(row.id), name: String(row.name), owner: Number(row.is_owner) === 1 })),
+  }));
+}
+
+export class LastOwnerError extends Error {}
+
+/**
+ * Deletes a Household with everything it holds and its Members' sign-ins. False when there is no such
+ * Household; refused when it holds the last Owner. The shared Catalogue stays, and so do old backups.
+ */
+export function deleteHousehold(db: Database, id: number): boolean {
+  if (!db.prepare('SELECT 1 FROM households WHERE id = ?').get(id)) return false;
+  const others = Number(db.prepare('SELECT COUNT(*) AS n FROM members WHERE is_owner = 1 AND household_id != ?').get(id)?.n);
+  if (others === 0 && db.prepare('SELECT 1 FROM members WHERE is_owner = 1 AND household_id = ?').get(id)) {
+    throw new LastOwnerError('The last Owner cannot be removed');
+  }
+  transaction(db, () => {
+    // Trips take their own lines with them; Items are what the rest refers to.
+    db.prepare('DELETE FROM trips WHERE household_id = ?').run(id);
+    db.prepare('DELETE FROM item_rejected_suggestions WHERE household_id = ?').run(id);
+    for (const table of ['items', 'household_pairs', 'settings', 'pushed_offers', 'household_stores', 'household_store_notices', 'invitations']) {
+      db.prepare(`DELETE FROM ${table} WHERE household_id = ?`).run(id);
+    }
+    db.prepare('DELETE FROM members WHERE household_id = ?').run(id);
+    db.prepare('DELETE FROM households WHERE id = ?').run(id);
+  });
+  return true;
 }

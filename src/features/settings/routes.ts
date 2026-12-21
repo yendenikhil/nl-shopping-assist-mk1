@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
 import type { AppDeps } from '../../deps.ts';
 import { currentHousehold } from '../households/households.ts';
+import type { SignInVariables } from '../members/auth.ts';
+import { isOwner } from '../members/members.ts';
 import { InvalidStoresError, markNoticesTold, pendingNotices, storeChoices, updateStoresAndCheck } from '../stores/chosen-stores.ts';
 import { getSettings, InvalidSettingsError, updateSettings } from './settings.ts';
 
-export function settingsRoutes(deps: AppDeps): Hono {
-  const routes = new Hono();
+export function settingsRoutes(deps: AppDeps): Hono<SignInVariables> {
+  const routes = new Hono<SignInVariables>();
 
   /** Every setting's current value (defaults included). */
   routes.get('/settings', (c) => c.json(getSettings(deps.db, currentHousehold())));
@@ -52,6 +54,8 @@ export function settingsRoutes(deps: AppDeps): Hono {
   routes.patch('/settings/stores', async (c) => {
     const body: unknown = await c.req.json().catch(() => undefined);
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return c.json({ error: 'Body must be an object' }, 400);
+    // Only an Owner changes which Stores the Installation allows (ADR-0012).
+    if ('allowed' in body && !isOwner(deps.db, c.get('member'))) return c.json({ error: 'Only an Owner can do that' }, 403);
     try {
       const household = currentHousehold();
       return c.json({ ...(await updateStoresAndCheck(deps, household, body)), notices: pendingNotices(deps.db, household) });

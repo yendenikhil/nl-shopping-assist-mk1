@@ -167,14 +167,15 @@ describe("the Household's Members", () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM households').get()).toEqual(households);
   });
 
-  it("cannot remove another Household's Member, or the last Owner", async () => {
+  it("a plain Member cannot remove another Household's Member, and nobody the last Owner", async () => {
     const { db, inside } = household();
     db.exec("INSERT INTO households (id, name) VALUES (2, 'The neighbours')");
     const other = createMember(db, { household: 2, name: 'Elsewhere', passwordHash: 'x', owner: false, now: new Date() });
     const self = (await inside.get('/api/members')).body.members[0];
 
-    expect((await inside.delete(`/api/members/${other}`)).status).toBe(404);
+    const neighbour = createTestApp({ db, householdId: 2 }); // Household 2's own plain Member
+    expect((await neighbour.delete(`/api/members/${self.id}`)).status).toBe(404);
     expect((await inside.delete(`/api/members/${self.id}`)).status).toBe(400);
-    expect(db.prepare('SELECT COUNT(*) AS n FROM members').get()).toEqual({ n: 2 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM members WHERE id IN (?, ?)').get(other, self.id)).toEqual({ n: 2 });
   });
 });
