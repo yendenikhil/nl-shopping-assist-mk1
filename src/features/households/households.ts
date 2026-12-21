@@ -7,21 +7,28 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Database } from '../../db/database.ts';
 
-const requestHousehold = new AsyncLocalStorage<number>();
+const requestHousehold = new AsyncLocalStorage<{ household: number; member: number | undefined }>();
 
-/** Runs `work` for a request of a Member of this Household. */
-export function forHousehold<T>(household: number, work: () => T): T {
-  return requestHousehold.run(household, work);
+/** Runs `work` for a request of a Member of this Household (`member`: who, for the Activity). */
+export function forHousehold<T>(household: number, work: () => T, member?: number): T {
+  return requestHousehold.run({ household, member }, work);
+}
+
+/** The signed-in Member of the request being served: the one an Activity entry names. */
+export function currentMember(): number {
+  const member = requestHousehold.getStore()?.member;
+  if (member === undefined) throw new Error('No Member: nobody is signed in');
+  return member;
 }
 
 /** The Household of the request being served, or undefined outside one (the scheduler and the commands). */
 export function requestedHousehold(): number | undefined {
-  return requestHousehold.getStore();
+  return requestHousehold.getStore()?.household;
 }
 
 /** The signed-in Member's Household. Only a request that passed the sign-in check has one. */
 export function currentHousehold(): number {
-  const household = requestHousehold.getStore();
+  const household = requestHousehold.getStore()?.household;
   if (household === undefined) throw new Error('No Household: nobody is signed in');
   return household;
 }
